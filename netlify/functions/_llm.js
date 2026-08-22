@@ -72,6 +72,14 @@ const PAID_PROVIDERS = [
 
 function envKey(names) {
   for (const n of names) { const v = process.env[n]; if (v && v.trim()) return v.trim(); }
+  // Env var names are case-sensitive on Lambda, but a name typed by hand into a
+  // dashboard often is not — "google_api_key" silently matches nothing. Retry
+  // case-insensitively so a lowercase entry still works.
+  const byLower = new Map(Object.keys(process.env).map((k) => [k.toLowerCase(), k]));
+  for (const n of names) {
+    const hit = byLower.get(n.toLowerCase());
+    if (hit) { const v = process.env[hit]; if (v && v.trim()) return v.trim(); }
+  }
   return null;
 }
 
