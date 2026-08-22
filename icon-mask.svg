@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Spartan Go">
-  <rect width="512" height="512" fill="#17171b"/>
+  <rect width="512" height="512" fill="#f5f5f7"/>
   <g transform="rotate(-90 256 256)" fill="none" stroke-width="66" stroke-linecap="butt">
     <circle cx="256" cy="256" r="128" stroke="#0071e3" stroke-dasharray="106.0 698.3" stroke-dashoffset="0.0"/>
     <circle cx="256" cy="256" r="128" stroke="#0fb5ba" stroke-dasharray="106.0 698.3" stroke-dashoffset="-114.9"/>
@@ -9,5 +9,5 @@
     <circle cx="256" cy="256" r="128" stroke="#ff375f" stroke-dasharray="106.0 698.3" stroke-dashoffset="-574.5"/>
     <circle cx="256" cy="256" r="128" stroke="#5e5ce6" stroke-dasharray="106.0 698.3" stroke-dashoffset="-689.4"/>
   </g>
-  <line x1="296" y1="329" x2="339" y2="408" stroke="#ffffff" stroke-width="18" stroke-linecap="round"/>
+  <line x1="296" y1="329" x2="339" y2="408" stroke="#1c1c1e" stroke-width="18" stroke-linecap="round"/>
 </svg>
