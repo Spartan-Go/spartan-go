@@ -5,17 +5,41 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "portrait",
-  "theme_color": "#f5f3f0",
-  "background_color": "#f5f3f0",
-  "categories": ["education", "productivity"],
+  "theme_color": "#e5e5e7",
+  "background_color": "#e5e5e7",
+  "categories": [
+    "education",
+    "productivity"
+  ],
   "icons": [
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "/icon-mask.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-mask.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
   ],
   "shortcuts": [
-    { "name": "Calendar", "short_name": "Calendar", "url": "/?calendar" },
-    { "name": "Settings", "short_name": "Settings", "url": "/?settings" }
+    {
+      "name": "Calendar",
+      "short_name": "Calendar",
+      "url": "/?calendar"
+    },
+    {
+      "name": "Settings",
+      "short_name": "Settings",
+      "url": "/?settings"
+    }
   ]
 }

@@ -213,12 +213,7 @@ main{width:min(96vw,1200px);margin:0 auto;padding:124px 20px 92px}
 .modal-title{font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.2;margin-bottom:10px;padding-right:30px}
 .modal-row{font-size:14px;color:var(--text-2);margin-top:8px}
 .modal-row a{color:var(--accent);text-decoration:none}.modal-row a:hover{text-decoration:underline}
-/* week at a glance */
-.wk-cell{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:var(--radius-sm);border:.5px solid var(--border);background:var(--fill-soft)}
-.wk-cell.today{box-shadow:inset 0 0 0 2px var(--accent)}
 
-.greet-main{display:flex;flex-direction:column;gap:10px;min-width:0}
-.greet-counts{display:flex;flex-direction:column;gap:10px;align-items:flex-end;text-align:right;flex:0 0 auto}
 .sched-pill{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;
   padding:8px 12px;border-radius:var(--radius-pill);background:var(--fill-soft);border:.5px solid var(--border)}
 .sched-pill .swatch{width:9px;height:9px;border-radius:50%}
@@ -561,16 +556,28 @@ main{width:min(96vw,1200px);margin:0 auto;padding:124px 20px 92px}
 .brief.thinking .brief-text{opacity:.62;transition:opacity var(--t-med)}
 /* Greeting + briefing sit side by side on wide screens, equal height */
 @keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
-.log-entry{padding:16px 0;border-top:.5px solid var(--border)}
-.log-entry:first-child{border-top:none;padding-top:8px}
-.log-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}
-.log-ver{font-size:13px;font-weight:700;color:#fff;background:var(--accent);border-radius:var(--radius-pill);padding:2px 10px;font-variant-numeric:tabular-nums}
+/* Native <details> — no JS needed to open and close a disclosure. */
+.log-card{width:min(100%,580px);max-height:min(82vh,780px);display:flex;flex-direction:column}
+#logList{overflow-y:auto;overscroll-behavior:contain;margin-top:var(--space-2);padding-right:2px}
+.log-item{border-top:.5px solid var(--border)}
+.log-item:first-child{border-top:none}
+.log-item>summary{display:flex;align-items:center;gap:var(--space-3);cursor:pointer;
+  padding:var(--space-3) 0;list-style:none;user-select:none;border-radius:var(--radius-xs)}
+.log-item>summary::-webkit-details-marker{display:none}
+.log-item>summary:hover .log-title{color:var(--accent)}
+.log-ver{flex:0 0 auto;font-size:12px;font-weight:700;color:#fff;background:var(--accent);
+  border-radius:var(--radius-pill);padding:2px 9px;font-variant-numeric:tabular-nums}
 .log-ver.old{background:var(--fill);color:var(--text-2)}
-.log-title{font-size:15px;font-weight:600}
-.log-date{font-size:12px;color:var(--text-3);margin-left:auto;font-variant-numeric:tabular-nums}
-.log-items{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
-.log-items li{font-size:13px;line-height:1.5;color:var(--text-2)}
+.log-title{flex:1 1 auto;min-width:0;font-size:15px;font-weight:600;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:color var(--t-fast)}
+.log-date{flex:0 0 auto;font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.log-chev{flex:0 0 auto;display:inline-flex;color:var(--text-3);transition:transform var(--t-fast)}
+.log-chev svg{width:16px;height:16px}
+.log-item[open] .log-chev{transform:rotate(180deg)}
+.log-items{margin:0 0 var(--space-4);padding-left:18px;display:flex;flex-direction:column;gap:5px}
+.log-items li{font-size:13px;line-height:1.55;color:var(--text-2)}
 .log-items li b{color:var(--text);font-weight:600}
+@media(max-width:520px){.log-date{display:none}}
 
 @media(max-width:540px){
   .brand{font-size:13px}.navbtn{padding:8px 10px;font-size:12px}.hdr-inner{padding:0 8px 0 12px;gap:6px}
@@ -794,8 +801,11 @@ main{width:min(96vw,1200px);margin:0 auto;padding:124px 20px 92px}
       </div>
 
       <div class="glass card">
-        <div class="eyebrow" style="margin-bottom:4px">What's new</div>
-        <div id="changelog"></div>
+        <div class="setting" style="border-top:none;padding-top:2px">
+          <div><div class="lbl">Update log</div>
+            <div class="desc">Everything that has changed, newest first.</div></div>
+          <button class="mini-btn" data-action="log-open">View</button>
+        </div>
       </div>
 
       <div class="footer">Made by a student · inspired by LCHS Go</div>
@@ -809,6 +819,14 @@ main{width:min(96vw,1200px);margin:0 auto;padding:124px 20px 92px}
 </button>
 
 <div class="modal-backdrop" id="evModal"><div class="modal-card" id="evModalCard"></div></div>
+<div class="modal-backdrop" id="logModal">
+  <div class="modal-card log-card">
+    <button class="modal-close" data-action="log-close" aria-label="Close">&times;</button>
+    <div class="modal-date">Update log</div>
+    <div class="modal-title">What&rsquo;s new</div>
+    <div id="logList"></div>
+  </div>
+</div>
 
 <script>
 "use strict";
@@ -1409,6 +1427,7 @@ function icon(name,size){
     gear:'<circle cx="12" cy="12" r="3.4"/><path d="M17.4 12h2.4M4.2 12h2.4M12 17.4v2.4M12 4.2v2.4M15.82 15.82l1.7 1.7M6.48 6.48l1.7 1.7M8.18 15.82l-1.7 1.7M17.52 6.48l-1.7 1.7"/>',
     pin:'<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
     left:'<path d="M15 18 9 12l6-6"/>', right:'<path d="M9 18l6-6-6-6"/>',
+    down:'<path d="M6 9l6 6 6-6"/>',
     spark:'<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>',
     refresh:'<path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>',
     home:'<path d="M3 10.2 12 3l9 7.2"/><path d="M5.6 8.5V20h12.8V8.5"/><path d="M9.6 20v-6.2h4.8V20"/>',
@@ -1546,14 +1565,20 @@ const CHANGELOG=[
   ]}
 ];
 function renderChangelog(){
-  const el=G("changelog"); if(!el) return;
+  const el=G("logList"); if(!el) return;
   el.innerHTML=CHANGELOG.map((e,i)=>
-    '<div class="log-entry"><div class="log-head">'+
-    '<span class="log-ver'+(i?" old":"")+'">v'+e.v+'</span>'+
-    '<span class="log-title">'+escapeHTML(e.title)+'</span>'+
-    '<span class="log-date">'+escapeHTML(e.date)+'</span></div>'+
-    '<ul class="log-items">'+e.items.map(x=>'<li>'+x+'</li>').join("")+'</ul></div>').join("");
+    '<details class="log-item"'+(i===0?" open":"")+'>'+
+      '<summary>'+
+        '<span class="log-ver'+(i?" old":"")+'">v'+e.v+'</span>'+
+        '<span class="log-title">'+escapeHTML(e.title)+'</span>'+
+        '<span class="log-date">'+escapeHTML(e.date)+'</span>'+
+        '<span class="log-chev">'+icon("down",16)+'</span>'+
+      '</summary>'+
+      '<ul class="log-items">'+e.items.map(x=>'<li>'+x+'</li>').join("")+'</ul>'+
+    '</details>').join("");
 }
+function openLog(){ renderChangelog(); const m=G("logModal"); if(m) m.classList.add("open"); }
+function closeLog(){ const m=G("logModal"); if(m) m.classList.remove("open"); }
 
 /* ===== 11. THEME + NAV ===== */
 function systemDark(){return window.matchMedia&&matchMedia("(prefers-color-scheme:dark)").matches;}
@@ -1626,6 +1651,8 @@ function setSetting(key,val){settings[key]=val;saveJSON("spartan.settings",setti
 document.addEventListener("click",e=>{
   if(e.target.id==="evModal"){closeEventDetail();return;}
   const evClose=e.target.closest('[data-action="ev-close"]');if(evClose){closeEventDetail();return;}
+  if(e.target.closest('[data-action="log-open"]')){ openLog(); return; }
+  if(e.target.closest('[data-action="log-close"]')||e.target.id==="logModal"){ closeLog(); return; }
   if(e.target.closest("#askFab")){ focusAsk(); return; }
   const aq=e.target.closest("[data-askq]"); if(aq){ askSubmit(aq.dataset.askq); return; }
   const gd=e.target.closest("[data-goday]");
@@ -1638,7 +1665,7 @@ document.addEventListener("click",e=>{
 });
 document.addEventListener("change",e=>{const t=e.target;if(t.id==="setP0")setSetting("showP0",t.checked);else if(t.id==="set24")setSetting("h24",t.checked);else if(t.id==="setNotify")enableNotify(t.checked);else if(t.id==="wallInput"){handleWallpaperFile(t.files&&t.files[0]);t.value="";}});
 document.addEventListener("keydown",e=>{
-  if(e.key==="Escape")closeEventDetail();
+  if(e.key==="Escape"){closeEventDetail();closeLog();}
   if(e.key==="Enter"&&e.target&&e.target.id==="askInput"){e.preventDefault();askSubmit(e.target.value);}
   // "/" opens Ask from anywhere, unless you are already typing somewhere.
   const t=e.target||{}, typing=t.tagName==="INPUT"||t.tagName==="TEXTAREA"||t.isContentEditable;
