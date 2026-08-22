@@ -418,10 +418,6 @@ main{width:min(96vw,1200px);margin:0 auto;padding:124px 20px 92px}
 .rail-note{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--text-2);
   padding:0 0 var(--space-3);margin-bottom:var(--space-2);border-bottom:.5px solid var(--border)}
 .rail-note .swatch{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
-.rail-evs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:var(--space-3)}
-.rail-ev{font-size:11px;font-weight:600;color:var(--text-2);padding:3px 9px;
-  border-radius:var(--radius-pill);background:var(--fill-soft);border:.5px solid var(--border);
-  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rail-prog{height:6px;border-radius:6px;background:var(--ring-track);margin-top:6px;overflow:hidden}
 .rail-prog>i{display:block;height:100%;border-radius:4px;transition:width 1s linear}
 
@@ -1109,8 +1105,8 @@ function paintRail(M){
 function renderDayRail(M){
   const el=G("railRows"), sub=G("railSub"), ttl=G("railTitle"); if(!el) return;
   const live=M.real.length>0;
-  const src=live?{real:M.real,end:M.dayEnd,events:null}
-                :(M.next?{real:M.next.real,end:M.next.dayEnd,events:M.next.events}:null);
+  const src=live?{real:M.real,end:M.dayEnd}
+                :(M.next?{real:M.next.real,end:M.next.dayEnd}:null);
   if(ttl) ttl.textContent=live?"Today":(M.next?longDateLine(M.next.y,M.next.m,M.next.d):"Today");
   if(!src){
     el.innerHTML='<div class="faint" style="font-size:13px">No classes scheduled.</div>';
@@ -1122,9 +1118,6 @@ function renderDayRail(M){
     html+='<div class="rail-note"><span class="swatch" style="background:'+
       (SCHEDTYPE_COLORS[M.next.type]||"var(--text-2)")+'"></span>'+
       escapeHTML(SCHEDULE_LABELS[M.next.type]||M.next.type)+' schedule</div>';
-    if(src.events&&src.events.length)
-      html+='<div class="rail-evs">'+src.events.slice(0,3)
-        .map(e=>'<span class="rail-ev">'+escapeHTML(e.t)+'</span>').join("")+'</div>';
   }
   html+=src.real.map(x=>{
     const isNow=live&&M.nowMin>=x.start&&M.nowMin<x.end, done=live&&M.nowMin>=x.end;

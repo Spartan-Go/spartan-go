@@ -35,7 +35,25 @@ function buildPrompt(question, facts) {
   );
 }
 
+// Presence-only diagnostic: reports WHICH key names the running function can
+// see. It never returns, logs, or hints at a value — only a boolean per name.
+function envDiag() {
+  const NAMES = ["GOOGLE_API_KEY","GEMINI_API_KEY","ZHIPU_API_KEY","GLM_API_KEY",
+                 "LLM_API_KEY","XIAOMI_API_KEY","MOONSHOT_API_KEY","DASHSCOPE_API_KEY"];
+  const seen = {};
+  for (const n of NAMES) seen[n] = Boolean(process.env[n] && process.env[n].trim());
+  return { seen, anyKey: Object.values(seen).some(Boolean),
+           context: process.env.CONTEXT || null, deployId: process.env.DEPLOY_ID || null };
+}
+
 exports.handler = async function (event) {
+  const q0 = (event && event.queryStringParameters) || {};
+  if (q0.diag === "1") {
+    return { statusCode: 200,
+      headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+      body: JSON.stringify(envDiag()) };
+  }
+
   let q = "", facts = "";
   try {
     const b = event && event.body ? JSON.parse(event.body) : (event && event.queryStringParameters) || {};
