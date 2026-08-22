@@ -973,6 +973,69 @@ function askChips(){
   el.innerHTML=opts.slice(0,4).map(t=>'<button class="ask-chip" data-askq="'+escAttr(t)+'"><span>'+escapeHTML(t)+'</span></button>').join("");
 }
 
+/* The grounded fact sheet the model is allowed to answer from. Everything here
+   is computed locally, so the model is only ever rephrasing facts we already
+   know — it can never invent a bell time, a date or an event. Kept compact:
+   the server caps this at 20k characters. */
+function askFacts(){
+  const p=nowParts(), L=[];
+  const dayStr=(y,m,d)=>new Date(Date.UTC(y,m-1,d))
+    .toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric",timeZone:"UTC"});
+
+  L.push("TODAY: "+dayStr(p.y,p.m,p.d)+", current time "+fmtTime(minutesOfDay(p))+".");
+  L.push("The student is in grade band "+(settings.grade==="middleSchool"?"7-8":"9-12")+
+         " and has the "+activeLunchSlot()+" lunch.");
+
+  const {type,periods}=buildPeriods(p.y,p.m,p.d);
+  const real=periods.filter(x=>!x.passing&&x.end>x.start);
+  L.push("Today's schedule type: "+(SCHEDULE_LABELS[type]||type)+".");
+  if(real.length){
+    L.push("Today's periods, in order:");
+    real.forEach(x=>{ const r=roomLine(x);
+      L.push("  - "+nameOf(x)+": "+fmtTime(x.start)+" to "+fmtTime(x.end)+(r?" ("+r+")":"")); });
+    L.push("School starts at "+fmtTime(real[0].start)+" and ends at "+fmtTime(real[real.length-1].end)+".");
+  } else {
+    L.push("There is no school today.");
+  }
+
+  const todayEvs=eventsFor(dateKey(p.y,p.m,p.d));
+  if(todayEvs.length) L.push("Events today: "+todayEvs.map(e=>e.t).join("; ")+".");
+
+  // The student's own class names, so "do I have Chemistry tomorrow" resolves.
+  const named=Object.keys(customNames).filter(k=>customNames[k]);
+  if(named.length) L.push("The student's named classes: "+
+    named.map(k=>(PERIOD_LABELS[k]||k)+" is \""+customNames[k]+"\"").join("; ")+".");
+
+  // The next three weeks, so date questions are answerable. For the first week
+  // every class is listed by name — on a block day only half the periods meet,
+  // so "do I have Chemistry on Thursday" cannot be answered from the type alone.
+  L.push("The next 21 days:");
+  const dt=new Date(Date.UTC(p.y,p.m-1,p.d));
+  for(let i=0;i<21;i++){
+    const y=dt.getUTCFullYear(), m=dt.getUTCMonth()+1, d=dt.getUTCDate();
+    const t=scheduleTypeFor(y,m,d), {periods:pp}=buildPeriods(y,m,d);
+    const rr=pp.filter(x=>!x.passing&&x.end>x.start);
+    const evs=eventsFor(dateKey(y,m,d)).map(e=>e.t);
+    let line="  - "+dayStr(y,m,d)+": "+(SCHEDULE_LABELS[t]||t)+
+      (rr.length?(", "+fmtTime(rr[0].start)+" to "+fmtTime(rr[rr.length-1].end)):", no school");
+    if(rr.length&&i<8)
+      line+=". Classes that meet: "+rr.map(x=>nameOf(x)+" "+fmtTime(x.start)).join("; ");
+    if(evs.length) line+=". Events: "+evs.join("; ");
+    L.push(line);
+    dt.setUTCDate(dt.getUTCDate()+1);
+  }
+  L.push("A class only meets on a day if it is listed under \"Classes that meet\" for that day.");
+
+  const off=nextDayOff();
+  if(off) L.push("Next day with no school: "+dayStr(off.y,off.m,off.d)+
+    " ("+holidayLabel(off.name)+"), in "+off.days+" day"+(off.days===1?"":"s")+".");
+  const last=lastDayOfSchool();
+  if(last) L.push("Last day of school: "+dayStr(last.y,last.m,last.d)+".");
+
+  L.push("If the answer is not in these facts, say so rather than guessing.");
+  return L.join("\n");
+}
+
 async function askSubmit(q){
   q=String(q||"").trim(); if(!q) return;
   const box=G("askAnswer"), src=G("askSrc"); if(!box) return;
