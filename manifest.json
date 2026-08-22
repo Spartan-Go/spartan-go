@@ -1,0 +1,21 @@
+{
+  "name": "Spartan Go",
+  "short_name": "Spartan Go",
+  "description": "A smarter bell schedule for La Cañada — live countdown, a day timeline, and an auto-syncing calendar.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "theme_color": "#f5f3f0",
+  "background_color": "#f5f3f0",
+  "categories": ["education", "productivity"],
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon-mask.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Calendar", "short_name": "Calendar", "url": "/?calendar" },
+    { "name": "Settings", "short_name": "Settings", "url": "/?settings" }
+  ]
+}

@@ -1,0 +1,13 @@
+# Netlify config for Spartan Go.
+# Deploy: drag this whole "spartan-go" folder into Netlify, or `netlify deploy`.
+# The static site is served from the folder root; the calendar sync runs as a function.
+
+[build]
+  publish = "."
+  functions = "netlify/functions"
+
+# Cache the calendar response at the edge for 30 min so we don't hammer the feeds.
+[[headers]]
+  for = "/.netlify/functions/calendar"
+  [headers.values]
+    Cache-Control = "public, max-age=1800"

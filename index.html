@@ -1,0 +1,1676 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-nav="top">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="description" content="A smarter bell schedule for La Cañada — live countdown, a day timeline, and an auto-syncing calendar.">
+<meta name="theme-color" content="#e5e5e7">
+<title>Spartan Go</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
+<script>
+(function(){try{var s=JSON.parse(localStorage.getItem("spartan.settings"))||{};var a=s.appearance||"system";
+var d=a==="dark"||(a==="system"&&window.matchMedia&&matchMedia("(prefers-color-scheme:dark)").matches);
+document.documentElement.setAttribute("data-theme",d?"dark":"light");
+document.documentElement.setAttribute("data-nav",s.nav||"top");}catch(e){}})();
+</script>
+<style>
+/* ===== LIQUID GLASS TOKENS ===== */
+:root{
+  /* --- materials (two-axis: opaque 55% / standard 24% / clear 10%) --- */
+  --glass-opaque-light:rgba(245,245,247,0.55);
+  --glass-opaque-dark:rgba(28,28,32,0.62);
+  --glass-opaque-filter:saturate(220%) blur(16px);
+  --glass-standard-light:rgba(245,245,247,0.24);
+  --glass-standard-dark:rgba(28,28,32,0.30);
+  --glass-standard-filter:saturate(175%) blur(10px);
+  --glass-clear-light:rgba(255,255,255,0.10);
+  --glass-clear-dark:rgba(28,28,32,0.14);
+  --glass-clear-filter:saturate(150%) blur(8px);
+
+  --border:rgba(0,0,0,0.05);
+  --border-strong:rgba(0,0,0,0.12);
+  --shadow-standard:0 10px 40px rgba(0,0,0,0.10);
+
+  --text:rgba(0,0,0,0.92);
+  --text-2:rgba(0,0,0,0.58);
+  --text-3:rgba(0,0,0,0.42);
+  --accent:#0071e3;
+  --bg:#e5e5e7;
+  /* La Cañada High School — cardinal & gold, sampled from lchsspartans.net */
+  --lchs-cardinal:#9e0426;
+  --lchs-cardinal-deep:#6d0219;
+  --lchs-cardinal-dark:#2f020b;
+  --lchs-gold:#f6ca3f;
+  --lchs-gold-deep:#c9a02a;
+  /* one hue per period, Apple system palette */
+  --blk-0:#af52de;  --blk-1:#0071e3;  --blk-2:#0fb5ba;
+  --blk-3:#34c759;  --blk-4:#ff9500;  --blk-5:#ff375f;  --blk-6:#5e5ce6;
+  --blk-lunch:#ffcc00;
+  --blk-advisory:#30b0c7;
+  --blk-break:#c7c7cc;
+  --blk-none:#8e8e93;
+  --ring-track:rgba(0,0,0,0.09);
+  --fill-soft:rgba(0,0,0,0.04);
+  --fill:rgba(0,0,0,0.07);
+  /* interactive chrome = Opaque material (stays readable) */
+  --ctrl-bg:var(--fill);
+  --ctrl-bg-hover:rgba(0,0,0,0.12);
+  --ctrl-active:rgba(255,255,255,0.96);
+  --ctrl-active-text:rgba(0,0,0,0.92);
+  --ctrl-filter:none;
+
+  --glass-standard:var(--glass-standard-light);
+  --glass-opaque:var(--glass-opaque-light);
+  --glass-clear:var(--glass-clear-light);
+
+  --font-ui:ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Helvetica Neue",Arial,sans-serif;
+  --font-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --font-wordmark:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;
+
+  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;
+  --radius-xs:8px;--radius-sm:12px;--radius-md:16px;--radius-lg:20px;--radius-xl:28px;--radius-pill:999px;
+  --t-fast:150ms ease; --t-med:220ms cubic-bezier(.2,.9,.3,1);
+}
+:root[data-theme="dark"]{
+  --border:rgba(255,255,255,0.08);
+  --border-strong:rgba(255,255,255,0.15);
+  --shadow-standard:0 10px 40px rgba(0,0,0,0.45);
+  --text:rgba(255,255,255,0.92);
+  --text-2:rgba(255,255,255,0.62);
+  --text-3:rgba(255,255,255,0.45);
+  --bg:#0a0a0a;
+  --blk-break:#6a6a72;
+  --blk-none:#6a6a72;
+  --ring-track:rgba(255,255,255,0.13);
+  --fill-soft:rgba(255,255,255,0.05);
+  --fill:rgba(255,255,255,0.09);
+  --ctrl-bg-hover:rgba(255,255,255,0.16);
+  --ctrl-active:rgba(255,255,255,0.22);
+  --ctrl-active-text:rgba(255,255,255,0.98);
+  --glass-standard:var(--glass-standard-dark);
+  --glass-opaque:var(--glass-opaque-dark);
+  --glass-clear:var(--glass-clear-dark);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html{min-height:100%}
+body{font-family:var(--font-ui);
+  color:var(--text);background:var(--bg);min-height:100vh;font-size:15px;line-height:1.5;letter-spacing:-.01em;overflow-x:hidden;overscroll-behavior:none;
+  -webkit-font-smoothing:antialiased;transition:background-color var(--t-med),color var(--t-med)}
+.bg{position:fixed;inset:0;z-index:-1;background:var(--bg);transition:background-color var(--t-med)}
+
+/* ===== GLASS SURFACE ===== */
+.glass{position:relative;overflow:hidden;border-radius:var(--radius-lg);border:.5px solid var(--border);box-shadow:var(--shadow-standard)}
+.glass::before{content:"";position:absolute;inset:0;z-index:0;border-radius:inherit;
+  backdrop-filter:var(--glass-standard-filter);-webkit-backdrop-filter:var(--glass-standard-filter);background:var(--glass-standard)}
+.glass>*{position:relative;z-index:1}
+.glass[data-material="opaque"]::before{backdrop-filter:var(--glass-opaque-filter);-webkit-backdrop-filter:var(--glass-opaque-filter);background:var(--glass-opaque)}
+.card{padding:var(--space-6)}
+.muted{color:var(--text-2)}.faint{color:var(--text-3)}
+.eyebrow{font-size:13px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--text-3)}
+
+/* ===== HEADER (top nav) ===== */
+.site-header{position:fixed;top:14px;left:50%;transform:translateX(-50%);width:calc(100% - 28px);max-width:940px;
+  height:54px;z-index:100;border-radius:var(--radius-pill);border:.5px solid var(--border);box-shadow:var(--shadow-standard);overflow:hidden}
+.site-header::before{content:"";position:absolute;inset:0;z-index:0;border-radius:inherit;
+  backdrop-filter:var(--glass-standard-filter);-webkit-backdrop-filter:var(--glass-standard-filter);background:var(--glass-standard)}
+.hdr-inner{position:relative;z-index:1;height:100%;padding:0 8px 0 16px;display:flex;align-items:center;gap:10px}
+.brand{display:flex;align-items:center;font-weight:700;font-size:15px;letter-spacing:-.01em;flex:0 0 auto}
+.brand b span{color:var(--accent)}
+.tabs{flex:1 1 auto;display:flex;justify-content:center;gap:2px}
+.navbtn{appearance:none;border:none;background:transparent;color:var(--text-2);cursor:pointer;font-family:inherit;
+  font-size:13px;font-weight:600;letter-spacing:-.005em;padding:8px 14px;border-radius:var(--radius-pill);transition:background var(--t-fast),color var(--t-fast)}
+.navbtn:hover{color:var(--text);background:var(--ctrl-bg)}
+.navbtn.on{background:var(--ctrl-active);color:var(--ctrl-active-text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.icon-btn{appearance:none;flex:0 0 auto;width:36px;height:36px;border-radius:var(--radius-pill);cursor:pointer;border:.5px solid var(--border-strong);
+  background:var(--ctrl-bg);backdrop-filter:var(--ctrl-filter);-webkit-backdrop-filter:var(--ctrl-filter);color:var(--text);display:inline-flex;align-items:center;justify-content:center;
+  transition:background var(--t-fast),transform var(--t-fast);font-size:17px;font-family:inherit}
+.icon-btn:hover{background:var(--ctrl-bg-hover)}.icon-btn:active{transform:scale(.94)}
+.icon-btn svg{width:17px;height:17px;display:block}
+
+/* ===== MIXED MODE: full-width progressive-blur band behind the pill ===== */
+.nav-blur-band{position:fixed;top:0;left:0;right:0;height:96px;z-index:99;pointer-events:none;display:none}
+[data-nav="top"] .nav-blur-band,[data-nav="side"] .nav-blur-band{display:block}
+[data-nav="side"] .nav-blur-band{height:72px}
+.nbb{position:absolute;left:0;right:0;top:0;height:calc(100% + 24px);
+  backdrop-filter:blur(var(--b));-webkit-backdrop-filter:blur(var(--b));
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-size:100% 100%;mask-size:100% 100%}
+.nbb1{--b:1px;-webkit-mask-image:linear-gradient(to bottom,#000 0%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,transparent 100%)}
+.nbb2{--b:1.5px;-webkit-mask-image:linear-gradient(to bottom,#000 0%,transparent 78%);mask-image:linear-gradient(to bottom,#000 0%,transparent 78%)}
+.nbb3{--b:2.5px;-webkit-mask-image:linear-gradient(to bottom,#000 0%,transparent 56%);mask-image:linear-gradient(to bottom,#000 0%,transparent 56%)}
+.nbb4{--b:4px;-webkit-mask-image:linear-gradient(to bottom,#000 0%,transparent 38%);mask-image:linear-gradient(to bottom,#000 0%,transparent 38%)}
+.nbb5{--b:8px;-webkit-mask-image:linear-gradient(to bottom,#000 0%,transparent 22%);mask-image:linear-gradient(to bottom,#000 0%,transparent 22%)}
+
+/* ===== BOTTOM EDGE BLUR (always on — pairs with the top band for both-edge effect) ===== */
+.edge-bottom{position:fixed;left:0;right:0;bottom:0;height:74px;z-index:90;pointer-events:none}
+.eb{position:absolute;left:0;right:0;bottom:0;height:calc(100% + 24px);
+  backdrop-filter:blur(var(--b));-webkit-backdrop-filter:blur(var(--b));
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-size:100% 100%;mask-size:100% 100%}
+.eb1{--b:1px;-webkit-mask-image:linear-gradient(to top,#000 0%,transparent 100%);mask-image:linear-gradient(to top,#000 0%,transparent 100%)}
+.eb2{--b:1.5px;-webkit-mask-image:linear-gradient(to top,#000 0%,transparent 78%);mask-image:linear-gradient(to top,#000 0%,transparent 78%)}
+.eb3{--b:2.5px;-webkit-mask-image:linear-gradient(to top,#000 0%,transparent 56%);mask-image:linear-gradient(to top,#000 0%,transparent 56%)}
+.eb4{--b:4px;-webkit-mask-image:linear-gradient(to top,#000 0%,transparent 38%);mask-image:linear-gradient(to top,#000 0%,transparent 38%)}
+.eb5{--b:8px;-webkit-mask-image:linear-gradient(to top,#000 0%,transparent 22%);mask-image:linear-gradient(to top,#000 0%,transparent 22%)}
+
+/* ===== WALLPAPER ===== */
+.bg.has-wall{background-size:cover;background-position:center;background-repeat:no-repeat}
+.bg.has-wall::after{content:"";position:absolute;inset:0;background:rgba(245,243,240,0.14)}
+[data-theme="dark"] .bg.has-wall::after{background:rgba(8,8,10,0.34)}
+.mini-btn{appearance:none;border:.5px solid var(--border-strong);background:var(--ctrl-bg);backdrop-filter:var(--ctrl-filter);-webkit-backdrop-filter:var(--ctrl-filter);color:var(--text);font-family:inherit;
+  font-weight:600;font-size:13px;padding:8px 14px;border-radius:var(--radius-pill);cursor:pointer;transition:background var(--t-fast),transform var(--t-fast)}
+.mini-btn:hover{background:var(--ctrl-bg-hover)}.mini-btn:active{transform:scale(.96)}
+
+/* ===== SIDEBAR (side nav) ===== */
+.site-sidebar{position:fixed;top:14px;left:14px;bottom:14px;width:212px;z-index:100;border-radius:var(--radius-lg);
+  border:.5px solid var(--border);box-shadow:var(--shadow-standard);overflow:hidden;display:none;flex-direction:column}
+.site-sidebar::before{content:"";position:absolute;inset:0;z-index:0;border-radius:inherit;
+  backdrop-filter:var(--glass-standard-filter);-webkit-backdrop-filter:var(--glass-standard-filter);background:var(--glass-standard)}
+.sb-inner{position:relative;z-index:1;height:100%;display:flex;flex-direction:column;padding:16px 14px;gap:8px}
+.sb-brand{display:flex;align-items:center;font-weight:700;font-size:16px;padding:4px 8px 12px}
+.sb-brand b span{color:var(--accent)}
+.navlink{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px;border-radius:var(--radius-sm);border:none;
+  background:transparent;color:var(--text-2);font-family:inherit;font-weight:600;font-size:14px;cursor:pointer;
+  transition:background var(--t-fast),color var(--t-fast)}
+.navlink .ic{width:18px;text-align:center;font-size:15px;opacity:.9}
+.navlink:hover{color:var(--text);background:var(--fill-soft)}
+.navlink.on{color:var(--text);background:var(--fill);box-shadow:inset 0 0 0 .5px var(--border-strong)}
+
+[data-nav="side"] .site-header{display:none}
+[data-nav="side"] .site-sidebar{display:flex}
+[data-nav="side"] main{padding-left:244px;padding-top:60px}
+@media(max-width:860px){
+  [data-nav="side"] .site-header{display:block}
+  [data-nav="side"] .site-sidebar{display:none}
+  [data-nav="side"] main{padding-left:20px;padding-top:124px}
+}
+
+/* ===== LAYOUT ===== */
+main{width:min(96vw,1200px);margin:0 auto;padding:124px 20px 92px}
+/* The calendar earns more width than a column of prose does. */
+:root[data-view="cal"] main{width:min(97vw,1560px)}
+.page{animation:fade .32s ease}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.hidden{display:none}
+.now-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.ev-row{display:grid;grid-template-columns:96px 1fr;gap:12px;align-items:baseline;padding:12px 2px;border-top:.5px solid var(--border)}
+.ev-row:first-child{border-top:none}
+.ev-row .ev-date{font-size:12px;font-weight:700;color:var(--text-2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ev-row .ev-date.is-today{color:var(--accent)}
+.ev-row .ev-name{font-size:14px;font-weight:500}
+.ev-row.clickable{cursor:pointer;border-radius:var(--radius-xs);transition:background var(--t-fast)}
+.ev-row.clickable:hover{background:var(--fill-soft)}
+.dd-events li.clickable{cursor:pointer;border-radius:var(--radius-xs);transition:color var(--t-fast)}
+.dd-events li.clickable:hover{color:var(--accent)}
+/* event detail modal */
+.modal-backdrop{position:fixed;inset:0;z-index:200;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.45)}
+.modal-backdrop.open{display:flex;animation:fade .2s ease}
+.modal-card{position:relative;overflow:hidden;width:min(100%,400px);padding:24px;border-radius:var(--radius-lg);border:.5px solid var(--border-strong);box-shadow:var(--shadow-standard)}
+.modal-card::before{content:"";position:absolute;inset:0;z-index:0;border-radius:inherit;backdrop-filter:var(--glass-opaque-filter);-webkit-backdrop-filter:var(--glass-opaque-filter);background:var(--glass-opaque)}
+.modal-card>*{position:relative;z-index:1}
+.modal-close{position:absolute;top:12px;right:12px;z-index:2;width:30px;height:30px;border-radius:50%;border:.5px solid var(--border-strong);background:var(--ctrl-bg);color:var(--text);font-size:18px;line-height:1;cursor:pointer;font-family:inherit}
+.modal-date{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);margin-bottom:6px}
+.modal-title{font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.2;margin-bottom:10px;padding-right:30px}
+.modal-row{font-size:14px;color:var(--text-2);margin-top:8px}
+.modal-row a{color:var(--accent);text-decoration:none}.modal-row a:hover{text-decoration:underline}
+/* week at a glance */
+.wk-cell{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 4px;border-radius:var(--radius-sm);border:.5px solid var(--border);background:var(--fill-soft)}
+.wk-cell.today{box-shadow:inset 0 0 0 2px var(--accent)}
+
+.greet-main{display:flex;flex-direction:column;gap:10px;min-width:0}
+.greet-counts{display:flex;flex-direction:column;gap:10px;align-items:flex-end;text-align:right;flex:0 0 auto}
+.sched-pill{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;
+  padding:8px 12px;border-radius:var(--radius-pill);background:var(--fill-soft);border:.5px solid var(--border)}
+.sched-pill .swatch{width:9px;height:9px;border-radius:50%}
+
+/* ===== TIMELINE VIEW (default) ===== */
+
+/* ===== WHEEL VIEW (option) ===== */
+.legend{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:var(--space-4);
+  padding-top:var(--space-4);border-top:.5px solid var(--border)}
+.legend:empty{display:none}
+.legend .chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text-2);
+  background:var(--fill-soft);border:.5px solid var(--border);border-radius:var(--radius-pill);padding:4px 10px}
+.legend .chip i{width:8px;height:8px;border-radius:50%}
+
+/* ===== PERIOD LIST ===== */
+.list-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.period{display:grid;grid-template-columns:5px 1fr auto;align-items:center;gap:12px;padding:12px;border-radius:var(--radius-md);
+  margin-bottom:6px;border:.5px solid transparent;transition:background var(--t-fast)}
+.period .bar{width:5px;height:34px;border-radius:5px;align-self:center}
+.period .pname{font-weight:600;font-size:15px}
+.period .ptime{font-variant-numeric:tabular-nums;font-size:13px;color:var(--text-2);text-align:right;line-height:1.4}
+.period.now{background:var(--fill);border-color:var(--border-strong)}
+.period.done{opacity:.45}
+.period .miniprog{height:5px;border-radius:5px;background:var(--ring-track);margin-top:7px;overflow:hidden;width:100%;max-width:240px}
+.period .miniprog>i{display:block;height:100%;border-radius:5px}
+
+/* ===== CALENDAR ===== */
+.cal-wrap{display:grid;gap:var(--space-3);grid-template-columns:1.75fr 1fr;align-items:start}
+.cal-side{display:flex;flex-direction:column;gap:var(--space-3);min-width:0}
+@media(max-width:820px){.cal-wrap{grid-template-columns:1fr}}
+.cal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.cal-head .m{font-size:20px;font-weight:700;letter-spacing:-.02em;text-align:center;flex:1}
+.cal-today-btn{appearance:none;border:.5px solid var(--border-strong);background:var(--ctrl-bg);
+  backdrop-filter:var(--ctrl-filter);-webkit-backdrop-filter:var(--ctrl-filter);
+  color:var(--text-2);font-family:inherit;font-weight:600;font-size:12px;padding:6px 12px;
+  border-radius:var(--radius-pill);cursor:pointer;transition:background var(--t-fast),color var(--t-fast)}
+.cal-today-btn:hover{background:var(--ctrl-bg-hover);color:var(--text)}
+.dow{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:8px}
+.dow span{text-align:center;font-size:11px;font-weight:700;color:var(--text-3);text-transform:uppercase;letter-spacing:.05em}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+
+/* Day cells sit INSIDE a glass card, so they are plain fills — glass on glass
+   would turn to mud. Colour carries the schedule type; the ring carries today. */
+.cell{aspect-ratio:1/.92;border-radius:var(--radius-sm);border:.5px solid var(--border);
+  background:var(--fill-soft);padding:8px 8px 7px 14px;cursor:pointer;position:relative;
+  display:flex;flex-direction:column;align-items:stretch;gap:3px;overflow:hidden;
+  transition:transform var(--t-fast),background var(--t-fast),box-shadow var(--t-fast)}
+/* A 3px spine reads as a vertical pattern down the month. The old per-cell
+   label pill put thirty tiny words on screen and none of them were read. */
+.cell .spine{position:absolute;left:5px;top:7px;bottom:7px;width:3px;border-radius:2px}
+.cell.quiet .spine{opacity:.4}
+.cell:hover{transform:translateY(-2px);background:var(--fill);box-shadow:var(--shadow-standard)}
+.cell.empty{background:transparent;border-color:transparent;cursor:default}
+.cell.empty:hover{transform:none;box-shadow:none;background:transparent}
+.cell.weekend{opacity:.42}
+.cell .dnum{font-size:15px;font-weight:700;line-height:1;letter-spacing:-.01em}
+.cell.today{box-shadow:inset 0 0 0 2px var(--accent)}
+.cell.today .dnum{color:var(--accent)}
+.cell.sel{box-shadow:inset 0 0 0 2px var(--text-3),var(--shadow-standard)}
+.cell.today.sel{box-shadow:inset 0 0 0 2px var(--accent),var(--shadow-standard)}
+/* The word only appears on days that are NOT what that weekday usually is. */
+.cell .clabel{margin-top:auto;font-size:10px;font-weight:700;line-height:1.15;color:var(--text-2);
+  letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell.quiet .clabel{color:var(--text-3)}
+/* Month-at-a-glance counters, all computed locally — no network, always right. */
+.cal-stats{display:flex;flex-wrap:wrap;gap:var(--space-2);margin:0 0 var(--space-4)}
+.cal-stat{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--text-2);
+  padding:5px 11px;border-radius:var(--radius-pill);background:var(--fill-soft);border:.5px solid var(--border)}
+.cal-stat b{color:var(--text);font-weight:700;font-variant-numeric:tabular-nums}
+.cal-stat i{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+.cell .evcount{position:absolute;top:7px;right:7px;min-width:16px;height:16px;padding:0 4px;
+  border-radius:var(--radius-pill);background:var(--accent);color:#fff;font-size:10px;font-weight:700;
+  display:grid;place-items:center;line-height:1}
+@media(max-width:520px){
+  .cell{padding:6px 5px 5px}
+  .cell .dnum{font-size:13px}
+  .cell .clabel{font-size:9px}
+}
+.cal-detail{min-height:0}
+/* 50-odd events in a month would otherwise stretch the page forever */
+#monthEventsList{max-height:min(56vh,560px);overflow-y:auto;scrollbar-width:thin}
+.dd-head{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;margin-bottom:10px}
+.dd-dow{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}
+.dd-day{font-size:27px;font-weight:700;letter-spacing:-.025em;line-height:1}
+.dd-rail{position:relative;display:flex;gap:2px;height:16px;border-radius:var(--radius-pill);
+  background:var(--ring-track);margin-top:var(--space-4)}
+.dd-rail i{height:100%;border-radius:3px;min-width:3px;display:block}
+.dd-rail i:first-child{border-top-left-radius:var(--radius-pill);border-bottom-left-radius:var(--radius-pill)}
+.dd-rail i:last-child{border-top-right-radius:var(--radius-pill);border-bottom-right-radius:var(--radius-pill)}
+.dd-ends{display:flex;justify-content:space-between;font-size:12px;color:var(--text-3);
+  font-variant-numeric:tabular-nums;margin-top:6px}
+.dd-date{font-size:17px;font-weight:700;margin-bottom:10px}
+.dd-events{margin:12px 0 0;padding:0;list-style:none}
+.dd-events li{display:flex;gap:8px;align-items:flex-start;font-size:14px;padding:8px 0;border-top:.5px solid var(--border)}
+.dd-events li:before{content:"";flex:0 0 auto;width:6px;height:6px;border-radius:50%;background:#ffb300;margin-top:8px}
+.dd-mini{margin-top:16px}
+.dd-mini .row{display:grid;grid-template-columns:3px 1fr auto;gap:10px;align-items:center;
+  font-size:13px;padding:7px 0;color:var(--text-2);border-top:.5px solid var(--border)}
+.dd-mini .row .sp{align-self:stretch;border-radius:2px;min-height:15px}
+.dd-mini .row b{color:var(--text);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dd-mini .row span{font-variant-numeric:tabular-nums}
+.cal-foot{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+.cal-foot .mini-btn{padding:6px 14px;font-size:12px}
+.cal-status{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--text-2);
+  padding:4px 10px;border-radius:var(--radius-pill);background:var(--fill-soft);border:.5px solid var(--border)}
+.cal-status .led{width:7px;height:7px;border-radius:50%;background:#34c759;box-shadow:0 0 7px #34c759}
+
+/* ===== SETTINGS ===== */
+.settings-wrap{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:var(--space-3)}
+.settings-wrap .card{padding:var(--space-4) var(--space-5)}
+.set-title{font-size:24px;font-weight:700;letter-spacing:-.02em;margin:2px 4px}
+.setting{display:flex;align-items:center;justify-content:space-between;gap:var(--space-5);padding:11px 0;border-top:.5px solid var(--border)}
+.setting:first-of-type{border-top:none}
+.setting .lbl{font-weight:600;font-size:15px}
+.setting .desc{font-size:13px;color:var(--text-3);margin-top:2px}
+.seg{display:inline-flex;background:var(--ctrl-bg);border:.5px solid var(--border-strong);backdrop-filter:var(--ctrl-filter);-webkit-backdrop-filter:var(--ctrl-filter);border-radius:var(--radius-pill);padding:3px;gap:2px;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end}
+.seg button{appearance:none;border:none;background:transparent;color:var(--text-2);font-family:inherit;font-weight:600;font-size:13px;
+  padding:8px 14px;border-radius:var(--radius-pill);cursor:pointer;transition:background var(--t-fast),color var(--t-fast);white-space:nowrap}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--ctrl-active);color:var(--ctrl-active-text);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.switch{position:relative;width:50px;height:30px;flex:0 0 auto}
+.switch input{opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.switch .track{position:absolute;inset:0;background:var(--ring-track);border-radius:var(--radius-pill);transition:.2s;pointer-events:none}
+.switch .knob{position:absolute;top:3px;left:3px;width:24px;height:24px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 2px 5px rgba(0,0,0,.3);pointer-events:none}
+.switch input:checked + .track{background:var(--accent)}
+.switch input:checked + .track + .knob{transform:translateX(20px)}
+.swatches{display:inline-flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.swatch-btn{width:26px;height:26px;border-radius:50%;border:.5px solid var(--border-strong);cursor:pointer;padding:0;
+  transition:transform var(--t-fast);position:relative}
+.swatch-btn:hover{transform:scale(1.08)}
+.swatch-btn.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--text)}
+.names-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+@media(max-width:520px){.names-grid{grid-template-columns:1fr}}
+.class-row{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:var(--radius-md);background:var(--fill-soft);border:.5px solid var(--border)}
+.cl-label{font-size:12px;font-weight:700;color:var(--text-2);letter-spacing:.02em}
+.cl-input{width:100%;border:.5px solid var(--border);background:var(--fill);color:var(--text);border-radius:var(--radius-xs);padding:10px 12px;font-size:13px;font-family:inherit}
+.cl-input::placeholder{color:var(--text-3)}
+.cl-input:focus{outline:2px solid var(--accent);outline-offset:0}
+.cl-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.psub{font-size:12px;color:var(--text-3);margin-top:2px}
+.footer{text-align:center;font-size:12px;color:var(--text-3);margin-top:8px;line-height:1.7}
+.about-p{font-size:13px;line-height:1.6;color:var(--text-2);margin:0 0 10px}
+.about-p:last-child{margin-bottom:0}
+.about-p b{color:var(--text);font-weight:700}
+/* ===== THE STAGE — the first screen is type on bare background, not cards ===== */
+.stage{min-height:calc(100vh - 300px);min-height:calc(100svh - 300px);display:grid;
+  grid-template-columns:minmax(0,1.35fr) minmax(300px,.65fr);gap:var(--space-8);align-items:start}
+@media(max-width:1080px){.stage{grid-template-columns:1fr;min-height:0;gap:var(--space-6)}}
+.stage-main{display:flex;flex-direction:column;gap:var(--space-5);min-width:0}
+.stage-eyebrow{font-size:13px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--text-3);
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stage-eyebrow .swatch{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+.stage-state{font-size:13px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
+.stage-state{margin-bottom:var(--space-2)}
+/* line-height .95 puts the "y" of "Monday" below the line box, so the space
+   under the headline has to be explicit or it collides with the meta line. */
+.stage-title{font-size:clamp(40px,7.5vw,92px);font-weight:600;letter-spacing:-.035em;
+  line-height:.95;margin:0 0 var(--space-4)}
+.stage-meta{font-size:15px;color:var(--text-2)}
+.stage-clock{font-size:clamp(64px,13vw,168px);font-weight:600;letter-spacing:-.05em;line-height:.88;
+  font-variant-numeric:tabular-nums;margin:0}
+.stage-clock .sec{color:var(--text-2)}
+.stage-clock.urgent{color:var(--accent)}
+.stage-clock.urgent .sec{animation:stageBreathe 1s ease-in-out infinite}
+@keyframes stageBreathe{0%,100%{opacity:1}50%{opacity:.72}}
+.stage-clock-label{font-size:13px;color:var(--text-3);margin-top:var(--space-2)}
+/* The day bar. Thick enough that the SHAPE of the day reads at a glance —
+   long blocks vs short ones — while the ends stay capsule-round. */
+.stage-rail{position:relative;display:flex;gap:2px;height:22px;border-radius:var(--radius-pill);
+  background:var(--ring-track);overflow:visible}
+.stage-rail i{height:100%;border-radius:3px;min-width:3px;display:block}
+.stage-rail i:first-child{border-top-left-radius:var(--radius-pill);border-bottom-left-radius:var(--radius-pill)}
+.stage-rail i:last-child{border-top-right-radius:var(--radius-pill);border-bottom-right-radius:var(--radius-pill)}
+.stage-rail i.past{opacity:.34}.stage-rail i.future{opacity:.55}
+.stage-rail .nowmark{position:absolute;top:-5px;bottom:-5px;width:3px;border-radius:3px;background:var(--text);
+  box-shadow:0 0 0 2px var(--bg);transform:translateX(-50%);transition:left 1s linear}
+.stage-ends{display:flex;justify-content:space-between;font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums}
+
+/* the single glass surface on the first screen */
+.stage-side{display:flex;flex-direction:column;gap:var(--space-3);min-width:0}
+.day-rail{border-radius:var(--radius-xl);padding:var(--space-5);max-height:calc(100svh - 430px);
+  min-height:220px;overflow-y:auto;overscroll-behavior:contain}
+@media(max-width:1080px){.day-rail{max-height:none}}
+/* In a narrow column a horizontal scroll rail is useless — stack them. */
+.stage-side .chip-rail{flex-direction:column;overflow:visible;gap:var(--space-2)}
+/* <button> defaults to text-align:center, which floated every event title
+   into the middle of its row instead of forming a column. */
+.stage-side .ev-chip{width:100%;max-width:none;flex-direction:row;align-items:baseline;
+  gap:var(--space-3);padding:9px 14px;text-align:left}
+.stage-side .ev-chip .d{flex:0 0 auto;min-width:62px}
+.stage-side .ev-chip .t{flex:1 1 auto;min-width:0}
+.rail-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:var(--space-3)}
+.rail-sub{font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums}
+.rail-row{display:grid;grid-template-columns:52px 3px 1fr;gap:var(--space-3);padding:var(--space-2) 0;align-items:stretch}
+.rail-row .t{font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums;padding-top:2px}
+.rail-row .spine{border-radius:2px}
+.rail-row .n{font-size:15px;font-weight:600;line-height:1.3}
+.rail-row .r{font-size:12px;color:var(--text-3);margin-top:1px}
+.rail-row.done{opacity:.38}
+.rail-row.now{background:var(--fill);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-2)}
+/* Shown only when the card is previewing a future day, never for "today". */
+.rail-note{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--text-2);
+  padding:0 0 var(--space-3);margin-bottom:var(--space-2);border-bottom:.5px solid var(--border)}
+.rail-note .swatch{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+.rail-evs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:var(--space-3)}
+.rail-ev{font-size:11px;font-weight:600;color:var(--text-2);padding:3px 9px;
+  border-radius:var(--radius-pill);background:var(--fill-soft);border:.5px solid var(--border);
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rail-prog{height:6px;border-radius:6px;background:var(--ring-track);margin-top:6px;overflow:hidden}
+.rail-prog>i{display:block;height:100%;border-radius:4px;transition:width 1s linear}
+
+.stage-greet{font-size:clamp(22px,3vw,34px);font-weight:600;letter-spacing:-.02em;color:var(--text-2);line-height:1.1}
+/* ===== ASK ===== */
+.ask-card{display:flex;flex-direction:column;gap:var(--space-3)}
+.aipanel{gap:var(--space-4)}
+.ask-fab{position:fixed;z-index:90;left:50%;transform:translateX(-50%);overflow:hidden;cursor:pointer;
+  bottom:calc(var(--space-6) + env(safe-area-inset-bottom,0px));
+  display:inline-flex;align-items:center;gap:var(--space-2);height:50px;padding:0 var(--space-4);
+  border-radius:var(--radius-pill);border:.5px solid var(--border-strong);background:transparent;
+  font-family:var(--font-ui);font-size:15px;font-weight:600;color:var(--text);
+  box-shadow:var(--shadow-standard);transition:transform var(--t-fast)}
+.ask-fab::before{content:"";position:absolute;inset:0;z-index:0;border-radius:inherit;background:var(--glass-opaque);
+  backdrop-filter:var(--glass-opaque-filter);-webkit-backdrop-filter:var(--glass-opaque-filter)}
+.ask-fab[data-material="clear"]::before{background:var(--glass-clear);
+  backdrop-filter:var(--glass-clear-filter);-webkit-backdrop-filter:var(--glass-clear-filter)}
+.ask-fab>*{position:relative;z-index:1}
+.ask-fab .ic{display:inline-flex;color:var(--accent)}
+.ask-fab .ic svg{width:17px;height:17px}
+.ask-fab kbd{font-family:var(--font-mono);font-size:11px;font-weight:600;color:var(--text-3);
+  border:.5px solid var(--border-strong);border-radius:var(--radius-xs);padding:1px 5px;line-height:1.5}
+.ask-fab:hover{transform:translateX(-50%) translateY(-2px)}
+.ask-fab:active{transform:translateX(-50%) scale(.97)}
+@media(max-width:520px){.ask-fab .lbl,.ask-fab kbd{display:none}
+  .ask-fab{width:50px;padding:0;justify-content:center}}
+.ask-field.flash{box-shadow:0 0 0 3px rgba(0,113,227,.28)}
+.aipanel-split{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);
+  font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--text-3);
+  padding-top:var(--space-4);border-top:.5px solid var(--border)}
+.aipanel-split .rail-sub{text-transform:none;letter-spacing:0;font-weight:500}
+.ask-field{display:flex;align-items:center;gap:var(--space-3);height:54px;padding:0 var(--space-2) 0 var(--space-4);
+  border-radius:var(--radius-pill);background:var(--fill-soft);border:.5px solid var(--border);
+  transition:box-shadow var(--t-fast),border-color var(--t-fast)}
+.ask-field:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,113,227,.18)}
+.ask-ic{display:inline-flex;color:var(--text-3);flex:0 0 auto}
+.ask-ic svg{width:18px;height:18px}
+#askInput{flex:1;min-width:0;border:none;background:transparent;outline:none;font-family:inherit;
+  font-size:17px;font-weight:600;letter-spacing:-.01em;color:var(--text)}
+#askInput::placeholder{color:var(--text-3);font-weight:500}
+.ask-go{width:38px;height:38px;flex:0 0 auto}
+.ask-chips{display:flex;gap:var(--space-2);overflow-x:auto;scrollbar-width:none}
+.ask-chips::-webkit-scrollbar{display:none}
+.ask-chip{flex:0 0 auto;padding:7px 14px;border-radius:var(--radius-pill);border:.5px solid var(--border-strong);
+  font-size:13px;font-weight:600;color:var(--text-2);cursor:pointer;font-family:inherit;
+  background:var(--fill-soft);white-space:nowrap}
+.ask-chip:hover{color:var(--text)}
+.ask-answer{background:var(--fill-soft);border:.5px solid var(--border);border-radius:var(--radius-md);
+  padding:var(--space-5);font-size:16px;line-height:1.55;animation:briefIn .4s cubic-bezier(.2,.9,.3,1)}
+.ask-answer .src{font-size:12px;color:var(--text-3);margin-top:var(--space-3)}
+.ask-answer.thinking{color:var(--text-3)}
+
+/* ===== THE MOSAIC — below the fold, deliberately unequal ===== */
+.mosaic{display:grid;grid-template-columns:repeat(12,1fr);gap:var(--space-3);margin-top:var(--space-10)}
+@media(max-width:1080px){.mosaic{grid-template-columns:repeat(6,1fr)}}
+@media(max-width:820px){.mosaic{grid-template-columns:1fr}.mosaic>*{grid-column:1/-1 !important}}
+.m7{grid-column:span 7}.m5{grid-column:span 5}.m4{grid-column:span 4}.m8{grid-column:span 8}.m12{grid-column:span 12}
+@media(max-width:1080px){.m7,.m8{grid-column:span 6}.m5,.m4{grid-column:span 3}.m12{grid-column:span 6}}
+/* Week strip. A hairline of colour per day, and a word ONLY when that weekday
+   is running something other than its usual schedule. The five stacked rainbows
+   it replaces were identical on a normal week, so they said nothing. */
+.stage-week{padding-top:var(--space-4);border-top:.5px solid var(--border)}
+.stage-week-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3);
+  margin-bottom:var(--space-3)}
+.wk-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--space-3)}
+/* Chrome UA-styles buttons with align-items:center, which collapses the bar
+   to zero width. Stretch has to be re-asserted. */
+.wk-cell{display:flex;flex-direction:column;align-items:stretch;gap:7px;min-width:0;padding:0;border:0;
+  background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.wk-cell .d{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--text-3);white-space:nowrap}
+.wk-cell .d b{color:var(--text-2);font-weight:700;margin-left:4px}
+.wk-cell .bar{height:4px;border-radius:var(--radius-pill);background:var(--ring-track)}
+.wk-cell .t{font-size:11px;font-weight:600;color:var(--text-2);min-height:14px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wk-cell .dot{display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--text-3);
+  margin-left:5px;vertical-align:middle}
+.wk-cell.today .d,.wk-cell.today .d b{color:var(--accent)}
+.wk-cell.today .bar{height:6px}
+.wk-cell.off{opacity:.45}
+.wk-cell:hover .t{color:var(--text)}
+
+/* One glass card, plain cells, hairline dividers — never one card per fact. */
+.stage-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));
+  border-radius:var(--radius-lg)}
+.stage-facts:empty{display:none}
+.stage-facts .fcell{padding:var(--space-4) var(--space-5);border-left:.5px solid var(--border);min-width:0}
+.stage-facts .fcell:first-child{border-left:0}
+.stage-facts .k{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--text-3);margin-bottom:5px}
+.stage-facts .v{font-size:15px;font-weight:700;color:var(--text);line-height:1.25;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stage-facts .w{font-size:12px;color:var(--text-2);margin-top:3px;line-height:1.35}
+@media(max-width:760px){
+  .stage-facts{grid-template-columns:1fr}
+  .stage-facts .fcell{border-left:0;border-top:.5px solid var(--border)}
+  .stage-facts .fcell:first-child{border-top:0}
+}
+/* coming-up becomes a scrolling chip rail */
+.chip-rail{display:flex;gap:var(--space-2);overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.chip-rail::-webkit-scrollbar{display:none}
+.ev-chip{flex:0 0 auto;display:flex;flex-direction:column;gap:2px;padding:8px 14px;border-radius:var(--radius-md);
+  border:.5px solid var(--border-strong);cursor:pointer;background:var(--fill-soft);max-width:230px}
+.ev-chip .d{font-size:11px;font-weight:700;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+.ev-chip .t{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile-next .v{font-size:20px;font-weight:600;letter-spacing:-.01em}
+.tile-next .w{font-size:15px;color:var(--text-2);font-variant-numeric:tabular-nums}
+
+/* ===== DAILY BRIEFING ===== */
+.brief{display:flex;flex-direction:column;gap:12px}
+.brief-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brief-badge{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:700;
+  letter-spacing:.09em;text-transform:uppercase;color:var(--text-3)}
+.brief-badge svg{width:15px;height:15px;color:var(--accent)}
+.brief-text{font-size:16px;line-height:1.55;letter-spacing:-.01em;color:var(--text);margin:0;max-width:68ch}
+.brief-src{font-size:12px;color:var(--text-3);margin-top:2px}
+.brief-refresh{appearance:none;width:32px;height:32px;border-radius:var(--radius-pill);cursor:pointer;
+  border:.5px solid var(--border-strong);background:var(--ctrl-bg);color:var(--text-2);
+  backdrop-filter:var(--ctrl-filter);-webkit-backdrop-filter:var(--ctrl-filter);
+  display:inline-flex;align-items:center;justify-content:center;transition:background var(--t-fast),transform var(--t-fast)}
+.brief-refresh:hover{background:var(--ctrl-bg-hover);color:var(--text)}
+.brief-refresh:active{transform:scale(.94)}
+.brief-refresh svg{width:15px;height:15px}
+.brief-refresh.spin svg{animation:spin 900ms linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.brief-skel{height:16px;border-radius:var(--radius-xs);background:var(--fill);
+  animation:pulse 1.4s ease-in-out infinite}
+.brief-skel + .brief-skel{margin-top:8px;width:72%}
+.brief-text.in{animation:briefIn .45s cubic-bezier(.2,.9,.3,1)}
+@keyframes briefIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.brief.thinking .brief-badge svg{animation:spin 1.6s linear infinite}
+.brief.thinking .brief-text{opacity:.62;transition:opacity var(--t-med)}
+/* Greeting + briefing sit side by side on wide screens, equal height */
+@keyframes pulse{0%,100%{opacity:.55}50%{opacity:1}}
+.log-entry{padding:16px 0;border-top:.5px solid var(--border)}
+.log-entry:first-child{border-top:none;padding-top:8px}
+.log-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.log-ver{font-size:13px;font-weight:700;color:#fff;background:var(--accent);border-radius:var(--radius-pill);padding:2px 10px;font-variant-numeric:tabular-nums}
+.log-ver.old{background:var(--fill);color:var(--text-2)}
+.log-title{font-size:15px;font-weight:600}
+.log-date{font-size:12px;color:var(--text-3);margin-left:auto;font-variant-numeric:tabular-nums}
+.log-items{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.log-items li{font-size:13px;line-height:1.5;color:var(--text-2)}
+.log-items li b{color:var(--text);font-weight:600}
+
+@media(max-width:540px){
+  .brand{font-size:13px}.navbtn{padding:8px 10px;font-size:12px}.hdr-inner{padding:0 8px 0 12px;gap:6px}
+}
+@media(max-width:360px){.brand{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="nav-blur-band" aria-hidden="true"><div class="nbb nbb1"></div><div class="nbb nbb2"></div><div class="nbb nbb3"></div><div class="nbb nbb4"></div><div class="nbb nbb5"></div></div>
+<div class="edge-bottom" aria-hidden="true"><div class="eb eb1"></div><div class="eb eb2"></div><div class="eb eb3"></div><div class="eb eb4"></div><div class="eb eb5"></div></div>
+
+<!-- TOP NAV -->
+<header class="site-header">
+  <div class="hdr-inner">
+    <div class="brand"><b>Spartan<span> Go</span></b></div>
+    <nav class="tabs">
+      <button class="navbtn" data-page="now">Home</button>
+      <button class="navbtn" data-page="cal">Calendar</button>
+      <button class="navbtn" data-page="set">Settings</button>
+    </nav>
+  </div>
+</header>
+
+<!-- SIDE NAV -->
+<aside class="site-sidebar">
+  <div class="sb-inner">
+    <div class="sb-brand"><b>Spartan<span> Go</span></b></div>
+    <nav>
+      <button class="navlink" data-page="now"><span class="ic" data-icon="home"></span> Home</button>
+      <button class="navlink" data-page="cal"><span class="ic" data-icon="grid"></span> Calendar</button>
+      <button class="navlink" data-page="set"><span class="ic" data-icon="gear"></span> Settings</button>
+    </nav>
+  </div>
+</aside>
+
+<main>
+  <!-- NOW -->
+  <section id="page-now" class="page">
+
+    <!-- ZONE 1 — THE STAGE. The left column is deliberately NOT a card: bare
+         type on the page background, so the one glass surface (the day rail)
+         has nothing competing with it. -->
+    <div class="stage">
+      <div class="stage-main">
+        <div class="stage-eyebrow" id="stageEyebrow"></div>
+        <div class="stage-greet" id="stageGreet"></div>
+        <div>
+          <div class="stage-state" id="stageState"></div>
+          <h1 class="stage-title" id="stageTitle">—</h1>
+          <div class="stage-meta" id="stageMeta"></div>
+        </div>
+        <div>
+          <div class="stage-clock" id="stageClock"></div>
+          <div class="stage-clock-label" id="stageClockLabel"></div>
+        </div>
+        <div>
+          <div class="stage-rail" id="stageRail"></div>
+          <div class="stage-ends" id="stageEnds"></div>
+        </div>
+        <div class="stage-week" id="stageWeek">
+          <div class="stage-week-head"><span class="eyebrow">This week</span><span class="rail-sub" id="weekHint"></span></div>
+          <div class="wk-strip" id="weekBars"></div>
+        </div>
+        <div class="glass stage-facts" id="stageFacts"></div>
+      </div>
+
+      <div class="stage-side">
+        <div class="glass day-rail" id="dayRail">
+          <div class="rail-head">
+            <div class="eyebrow" id="railTitle">Today</div>
+            <div class="rail-sub" id="railSub"></div>
+          </div>
+          <div id="railRows"></div>
+        </div>
+
+        <div class="glass card" id="comingCard">
+          <div class="list-head"><div class="eyebrow">Coming up</div></div>
+          <div class="chip-rail" id="comingList"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ZONE 2 — THE MOSAIC, below the fold and deliberately denser -->
+    <div class="mosaic">
+      <!-- One AI surface: it tells you about the day, then you ask it a
+           follow-up in the same card. Two separate panels made the reader
+           hunt for the briefing. -->
+      <div class="glass card brief m12 aipanel" id="briefCard">
+        <div class="brief-head">
+          <span class="brief-badge" data-icon="spark">Today's briefing</span>
+          <button class="brief-refresh" data-action="brief-refresh" data-icon="refresh" aria-label="Rewrite briefing"></button>
+        </div>
+        <div id="briefBody"><div class="brief-skel"></div><div class="brief-skel"></div></div>
+
+        <div class="aipanel-split"><span>Ask a follow-up</span><span class="rail-sub" id="askSrc"></span></div>
+        <div class="ask-card" id="askCard">
+          <div class="ask-field">
+            <span class="ask-ic" data-icon="ask"></span>
+            <input id="askInput" type="text" enterkeyhint="go" autocomplete="off"
+                   placeholder="Ask anything">
+            <button class="icon-btn ask-go" data-action="ask-send" data-icon="right" aria-label="Ask"></button>
+          </div>
+          <div class="ask-chips" id="askChips"></div>
+          <div class="ask-answer" id="askAnswer" hidden></div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- CALENDAR -->
+  <section id="page-cal" class="page hidden">
+    <div class="cal-wrap">
+      <div class="glass card cal-main">
+        <div class="cal-head">
+          <button class="icon-btn" data-action="cal-prev" aria-label="Previous month" data-icon="left"></button>
+          <div class="m" id="calMonthLabel">—</div>
+          <button class="cal-today-btn" data-action="cal-today" style="margin-right:8px">Today</button><button class="icon-btn" data-action="cal-next" aria-label="Next month" data-icon="right"></button>
+        </div>
+        <div class="cal-stats" id="calStats"></div>
+        <div class="dow"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div>
+        <div class="grid" id="calGrid"></div>
+        <div class="legend" id="calLegend"></div>
+        <div class="cal-foot"><div id="calStatus"></div><button class="mini-btn" id="calRefresh" data-action="cal-refresh">Update</button></div>
+      </div>
+      <div class="cal-side">
+      <div class="glass card cal-detail" id="dayDetail"><div class="faint">Tap any day to see its schedule and events.</div></div>
+      <div class="glass card" id="monthEventsCard">
+        <div class="list-head"><div class="eyebrow" id="monthEventsTitle">Events</div></div>
+        <div id="monthEventsList"></div>
+      </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="page-set" class="page hidden">
+    <div class="settings-wrap">
+      <div class="set-title">Settings</div>
+
+      <div class="glass card">
+        <div class="eyebrow" style="margin-bottom:4px">Your school</div>
+        <div class="setting">
+          <div><div class="lbl">Grade level</div><div class="desc">7/8 and 9–12 have different bell times.</div></div>
+          <div class="seg" data-seg="grade"><button data-v="middleSchool">7 / 8</button><button data-v="highSchool">9–12</button></div>
+        </div>
+        <div class="setting">
+          <div><div class="lbl">Lunch</div><div class="desc">7/8 and 9–12 share a campus and swap which one eats first each year.</div></div>
+          <div class="seg" data-seg="lunchSlot"><button data-v="auto">Auto</button><button data-v="early">Early</button><button data-v="late">Late</button></div>
+        </div>
+        <div class="setting">
+          <div><div class="lbl">Show Period 0</div><div class="desc">Only if you have a zero period.</div></div>
+          <label class="switch"><input type="checkbox" id="setP0"><span class="track"></span><span class="knob"></span></label>
+        </div>
+        <div class="setting">
+          <div><div class="lbl">24-hour time</div><div class="desc">Show 15:30 instead of 3:30 PM.</div></div>
+          <label class="switch"><input type="checkbox" id="set24"><span class="track"></span><span class="knob"></span></label>
+        </div>
+      </div>
+
+      <div class="glass card">
+        <div class="eyebrow" style="margin-bottom:4px">Display</div>
+        <div class="setting">
+          <div><div class="lbl">Navigation</div><div class="desc">Top bar, or a left sidebar on wide screens.</div></div>
+          <div class="seg" data-seg="nav"><button data-v="top">Top bar</button><button data-v="side">Sidebar</button></div>
+        </div>
+      </div>
+
+      <div class="glass card">
+        <div class="eyebrow" style="margin-bottom:4px">Appearance</div>
+        <div class="setting">
+          <div><div class="lbl">Theme</div><div class="desc">Light, dark, or match your device.</div></div>
+          <div class="seg" data-seg="appearance"><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="system">Auto</button></div>
+        </div>
+        <div class="setting">
+          <div><div class="lbl">Accent color</div><div class="desc">Tints buttons, today, and highlights.</div></div>
+          <div class="swatches" data-seg="accent" id="accentRow"></div>
+        </div>
+        <div class="setting">
+          <div><div class="lbl">Wallpaper</div><div class="desc">Use a photo as your background.</div></div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="mini-btn" data-action="wall-import">Import</button>
+            <button class="mini-btn" id="wallRemove" data-action="wall-remove" style="display:none">Remove</button>
+          </div>
+        </div>
+        <input type="file" accept="image/*" id="wallInput" style="display:none">
+      </div>
+
+      <div class="glass card">
+        <div class="eyebrow" style="margin-bottom:4px">Notifications</div>
+        <div class="setting">
+          <div><div class="lbl">Class reminders</div><div class="desc">Alerts before each class — while Spartan Go is open in a tab.</div></div>
+          <label class="switch"><input type="checkbox" id="setNotify"><span class="track"></span><span class="knob"></span></label>
+        </div>
+        <div class="setting">
+          <div><div class="lbl">Remind me before</div><div class="desc">How early to alert you.</div></div>
+          <div class="seg" data-seg="notifyMin"><button data-v="2">2 min</button><button data-v="5">5 min</button><button data-v="10">10 min</button></div>
+        </div>
+      </div>
+
+      <div class="glass card">
+        <div class="eyebrow" style="margin-bottom:4px">My classes</div>
+        <div class="desc" style="font-size:13px">Add your class name, room, and teacher for each period. Leave blank to reset.</div>
+        <div class="names-grid" id="namesGrid"></div>
+      </div>
+
+      <div class="glass card">
+        <div class="eyebrow" style="margin-bottom:4px">Share</div>
+        <div class="desc" style="font-size:13px">Send your classes + settings to a friend — opening the link sets up their app instantly.</div>
+        <div style="margin-top:10px"><button class="mini-btn" data-action="share-copy">Copy share link</button></div>
+        <input class="cl-input" id="shareLink" readonly placeholder="Your link will appear here" style="margin-top:10px;display:none">
+      </div>
+
+      <div class="glass card">
+        <div class="eyebrow" style="margin-bottom:8px">About</div>
+        <p class="about-p"><b>Spartan Go</b> is a student-built bell-schedule app for La Cañada, inspired by LCHS Go.</p>
+        <p class="about-p">What's different: it <b>auto-syncs the school's live calendar</b>, so minimum days, assemblies, and no-school days update themselves — no one has to type them in. Add your own class names, rooms, and teachers, pick a theme or wallpaper, and install it like an app.</p>
+        <p class="about-p faint">Not an official school app. Schedule and events come from the LCUSD calendar feed.</p>
+      </div>
+
+      <div class="glass card">
+        <div class="eyebrow" style="margin-bottom:4px">What's new</div>
+        <div id="changelog"></div>
+      </div>
+
+      <div class="footer">Made by a student · inspired by LCHS Go</div>
+    </div>
+  </section>
+</main>
+
+<!-- Ask is the point of the app, so it follows you off the Home page. -->
+<button class="ask-fab" id="askFab" data-material="clear" aria-label="Ask your schedule">
+  <span class="ic" data-icon="ask"></span><span class="lbl">Ask</span><kbd>/</kbd>
+</button>
+
+<div class="modal-backdrop" id="evModal"><div class="modal-card" id="evModalCard"></div></div>
+
+<script>
+"use strict";
+/* ===== 1. SCHEDULE DATA (real LCHS bell times) ===== */
+const SCHEDULE = {
+  "version":43,"timezone":"America/Los_Angeles",
+  "defaults":{"0":"NONE","1":"REGULAR","2":"REGULAR","3":"BLOCK_ODD","4":"BLOCK_EVEN","5":"REGULAR","6":"NONE"},
+  "customWeeks":{
+    "BLOCK_SWITCH":{"0":"NONE","1":"REGULAR","2":"REGULAR","3":"BLOCK_EVEN","4":"BLOCK_ODD","5":"REGULAR","6":"NONE"},
+    "CAASPP_WEEK":{"0":"NONE","1":"CAASPP_REVERSE_ODD","2":"CAASPP_REVERSE_EVEN","3":"CAASPP_NORMAL_ODD","4":"CAASPP_NORMAL_EVEN","5":"REGULAR","6":"NONE"}
+  },
+  "overrides":{"all":{"08/13/2026":"REGULAR","08/19/2026":"REGULAR","08/20/2026":"REGULAR","09/04/2026":"MINIMUM","09/07/2026":"NONE","10/19/2026":"NONE","11/10/2026":"BLOCK_ODD","11/11/2026":"NONE","11/18/2026":"BLOCK_EVEN","11/19/2026":"BLOCK_ODD","12/02/2026":"BLOCK_EVEN","12/03/2026":"BLOCK_ODD","12/09/2026":"REGULAR","12/10/2026":"REGULAR","12/16/2026":"FINALS","12/17/2026":"FINALS","12/18/2026":"FINALS","01/04/2027":"NONE","01/18/2027":"NONE","01/22/2027":"ASSEMBLY","02/12/2027":"NONE","02/15/2027":"NONE","03/05/2027":"ASSEMBLY","04/05/2027":"NONE","04/09/2027":"MINIMUM","04/12/2027":"BLOCK_ODD","04/13/2027":"BLOCK_EVEN","05/26/2027":"REGULAR","05/27/2027":"REGULAR","05/28/2027":"ASSEMBLY","05/31/2027":"NONE","06/01/2027":"FINALS","06/02/2027":"FINALS","06/03/2027":"FINALS"}},
+  "dateRanges":{
+    "breaks":{"SUMMER_BREAK":["06/05/2026","08/12/2026"],"FALL_BREAK":["11/23/2026","11/27/2026"],"WINTER_BREAK":["12/21/2026","01/01/2027"],"SPRING_BREAK":["03/29/2027","04/02/2027"],"SUMMER_BREAK_2027":["06/05/2027","08/11/2027"]},
+    "customWeeks":{"BLOCK_SWITCH":["01/06/2027","02/16/2027"]}},
+  "gradeLevels":{
+    "middleSchool":{
+      "REGULAR":{"PERIOD_0":["07:28 AM","08:24 AM"],"PERIOD_1":["08:30 AM","09:26 AM"],"PERIOD_2":["09:32 AM","10:29 AM"],"BREAK":["10:29 AM","10:39 AM"],"PERIOD_3":["10:44 AM","11:40 AM"],"LUNCH":["11:40 AM","12:10 PM"],"PERIOD_4":["12:15 PM","01:11 PM"],"PERIOD_5":["01:17 PM","02:13 PM"],"PERIOD_6":["02:19 PM","03:15 PM"]},
+      "BLOCK_ODD":{"PERIOD_0":["07:28 AM","08:24 AM"],"PERIOD_1":["08:30 AM","10:14 AM"],"BREAK":["10:14 AM","10:24 AM"],"PERIOD_3":["10:29 AM","12:13 PM"],"LUNCH":["12:13 PM","12:43 PM"],"ADVISORY":["12:48 PM","01:23 PM"],"PERIOD_5":["01:29 PM","03:13 PM"]},
+      "BLOCK_EVEN":{"PERIOD_0":["07:28 AM","08:24 AM"],"PERIOD_2":["08:30 AM","10:14 AM"],"BREAK":["10:14 AM","10:24 AM"],"PERIOD_4":["10:29 AM","12:13 PM"],"LUNCH":["12:13 PM","12:43 PM"],"ADVISORY":["12:48 PM","01:23 PM"],"PERIOD_6":["01:29 PM","03:13 PM"]},
+      "ASSEMBLY":{"PERIOD_0":["07:27 AM","08:15 AM"],"PERIOD_1":["08:30 AM","09:18 AM"],"PERIOD_2_OR_ASSEMBLY_8":["09:24 AM","10:12 AM"],"PERIOD_2_OR_ASSEMBLY_7":["10:12 AM","11:00 AM"],"BREAK":["11:00 AM","11:09 AM"],"PERIOD_3":["11:15 AM","12:03 PM"],"LUNCH":["12:03 PM","12:33 PM"],"PERIOD_4":["12:39 PM","01:27 PM"],"PERIOD_5":["01:33 PM","02:21 PM"],"PERIOD_6":["02:27 PM","03:15 PM"]},
+      "MINIMUM":{"PERIOD_0":["07:45 AM","08:23 AM"],"PERIOD_1":["08:30 AM","09:08 AM"],"PERIOD_2":["09:15 AM","09:53 AM"],"PERIOD_3":["10:00 AM","10:38 AM"],"BREAK":["10:38 AM","10:48 AM"],"PERIOD_4":["10:55 AM","11:33 AM"],"PERIOD_5":["11:40 AM","12:18 PM"],"PERIOD_6":["12:25 PM","01:03 PM"]},"FINALS":{"FINALS_AM":["08:30 AM","10:35 AM"],"BREAK":["10:35 AM","11:00 AM"],"FINALS_PM":["11:00 AM","01:03 PM"]}
+    },
+    "highSchool":{
+      "REGULAR":{"PERIOD_0":["07:28 AM","08:24 AM"],"PERIOD_1":["08:30 AM","09:26 AM"],"PERIOD_2":["09:32 AM","10:29 AM"],"BREAK":["10:29 AM","10:39 AM"],"PERIOD_3":["10:44 AM","11:40 AM"],"PERIOD_4":["11:46 AM","12:42 PM"],"LUNCH":["12:42 PM","01:12 PM"],"PERIOD_5":["01:17 PM","02:13 PM"],"PERIOD_6":["02:19 PM","03:15 PM"]},
+      "BLOCK_ODD":{"PERIOD_0":["07:28 AM","08:24 AM"],"PERIOD_1":["08:30 AM","10:14 AM"],"BREAK":["10:14 AM","10:24 AM"],"PERIOD_3":["10:29 AM","12:13 PM"],"ADVISORY":["12:19 PM","12:54 PM"],"LUNCH":["12:54 PM","01:24 PM"],"PERIOD_5":["01:29 PM","03:13 PM"]},
+      "BLOCK_EVEN":{"PERIOD_0":["07:28 AM","08:24 AM"],"PERIOD_2":["08:30 AM","10:14 AM"],"BREAK":["10:14 AM","10:24 AM"],"PERIOD_4":["10:29 AM","12:13 PM"],"ADVISORY":["12:19 PM","12:54 PM"],"LUNCH":["12:54 PM","01:24 PM"],"PERIOD_6":["01:29 PM","03:13 PM"]},
+      "ASSEMBLY":{"PERIOD_0":["07:27 AM","08:15 AM"],"PERIOD_1":["08:30 AM","09:18 AM"],"PERIOD_2":["09:24 AM","10:12 AM"],"ASSEMBLY":["10:12 AM","11:00 AM"],"BREAK":["11:00 AM","11:09 AM"],"PERIOD_3":["11:15 AM","12:03 PM"],"PERIOD_4":["12:09 PM","12:57 PM"],"LUNCH":["12:57 PM","01:27 PM"],"PERIOD_5":["01:33 PM","02:21 PM"],"PERIOD_6":["02:27 PM","03:15 PM"]},
+      "MINIMUM":{"PERIOD_0":["07:45 AM","08:23 AM"],"PERIOD_1":["08:30 AM","09:08 AM"],"PERIOD_2":["09:15 AM","09:53 AM"],"PERIOD_3":["10:00 AM","10:38 AM"],"BREAK":["10:38 AM","10:48 AM"],"PERIOD_4":["10:55 AM","11:33 AM"],"PERIOD_5":["11:40 AM","12:18 PM"],"PERIOD_6":["12:25 PM","01:03 PM"]},"FINALS":{"FINALS_AM":["08:30 AM","10:35 AM"],"BREAK":["10:35 AM","11:00 AM"],"FINALS_PM":["11:00 AM","01:03 PM"]},
+      "CAASPP_NORMAL_EVEN":{"PERIOD_0":["07:28 AM","08:24 AM"],"PERIOD_2":["08:30 AM","10:14 AM"],"BREAK":["10:14 AM","10:24 AM"],"PERIOD_4":["10:29 AM","12:54 PM"],"LUNCH":["12:54 PM","01:24 PM"],"PERIOD_6":["01:29 PM","03:13 PM"]},
+      "CAASPP_NORMAL_ODD":{"PERIOD_0":["07:28 AM","08:24 AM"],"PERIOD_1":["08:30 AM","10:14 AM"],"BREAK":["10:14 AM","10:24 AM"],"PERIOD_3":["10:29 AM","12:54 PM"],"LUNCH":["12:54 PM","01:24 PM"],"PERIOD_5":["01:29 PM","03:13 PM"]},
+      "CAASPP_REVERSE_EVEN":{"PERIOD_0":["07:28 AM","08:24 AM"],"PERIOD_4":["08:30 AM","10:14 AM"],"BREAK":["10:14 AM","10:24 AM"],"PERIOD_2":["10:29 AM","12:54 PM"],"LUNCH":["12:54 PM","01:24 PM"],"PERIOD_6":["01:29 PM","03:13 PM"]},
+      "CAASPP_REVERSE_ODD":{"PERIOD_0":["07:28 AM","08:24 AM"],"PERIOD_3":["08:30 AM","10:14 AM"],"BREAK":["10:14 AM","10:24 AM"],"PERIOD_1":["10:29 AM","12:54 PM"],"LUNCH":["12:54 PM","01:24 PM"],"PERIOD_5":["01:29 PM","03:13 PM"]}
+    }
+  }
+};
+// LCHS 7/8 and 9-12 share a campus and stagger lunch. Which band eats early
+// FLIPS between school years (7/8 early in 2026-27; 9-12 early in 2021-22), so
+// this is a Settings toggle rather than a hardcoded assumption.
+const LUNCH_PATTERNS={
+  REGULAR:{
+    early:{"PERIOD_3":["10:44 AM","11:40 AM"],"LUNCH":["11:40 AM","12:10 PM"],"PERIOD_4":["12:15 PM","01:11 PM"]},
+    late: {"PERIOD_3":["10:44 AM","11:40 AM"],"PERIOD_4":["11:46 AM","12:42 PM"],"LUNCH":["12:42 PM","01:12 PM"]}
+  },
+  ASSEMBLY:{
+    early:{"PERIOD_3":["11:15 AM","12:03 PM"],"LUNCH":["12:03 PM","12:33 PM"],"PERIOD_4":["12:39 PM","01:27 PM"]},
+    late: {"PERIOD_3":["11:15 AM","12:03 PM"],"PERIOD_4":["12:09 PM","12:57 PM"],"LUNCH":["12:57 PM","01:27 PM"]}
+  }
+};
+function defaultLunchSlot(grade){ return grade==="middleSchool" ? "early" : "late"; }
+function activeLunchSlot(){ return settings.lunchSlot==="auto"||!settings.lunchSlot ? defaultLunchSlot(settings.grade) : settings.lunchSlot; }
+
+const EVENTS_FALLBACK={"05/25/2026":["Memorial Day — No School"],"05/29/2026":["Senior Awards Assembly"],"06/04/2026":["Last Day of School — Minimum Day"],"06/05/2026":["Graduation"]};
+const SCHEDULE_LABELS={REGULAR:"Regular",BLOCK_ODD:"Block (odd)",BLOCK_EVEN:"Block (even)",ASSEMBLY:"Assembly",MINIMUM:"Minimum Day",FINALS:"Finals Week",NONE:"No School",CAASPP_NORMAL_ODD:"CAASPP (odd)",CAASPP_NORMAL_EVEN:"CAASPP (even)",CAASPP_REVERSE_ODD:"CAASPP rev (odd)",CAASPP_REVERSE_EVEN:"CAASPP rev (even)",SUMMER_BREAK:"Summer Break",SUMMER_BREAK_2027:"Summer Break",FALL_BREAK:"Fall Break",WINTER_BREAK:"Winter Break",SPRING_BREAK:"Spring Break"};
+const PERIOD_LABELS={PERIOD_0:"Period 0",PERIOD_1:"Period 1",PERIOD_2:"Period 2",PERIOD_3:"Period 3",PERIOD_4:"Period 4",PERIOD_5:"Period 5",PERIOD_6:"Period 6",BREAK:"Break",LUNCH:"Lunch",ADVISORY:"Advisory",ASSEMBLY:"Assembly",FINALS_AM:"Morning Final",FINALS_PM:"Afternoon Final",PERIOD_2_OR_ASSEMBLY_7:"Period 2 / Assembly",PERIOD_2_OR_ASSEMBLY_8:"Period 2 / Assembly",BEFORE_SCHOOL:"Before school",AFTER_SCHOOL:"After school",NONE:"No school"};
+const PERIOD_COLORS={PERIOD_0:"var(--blk-0)",PERIOD_1:"var(--blk-1)",PERIOD_2:"var(--blk-2)",PERIOD_3:"var(--blk-3)",PERIOD_4:"var(--blk-4)",PERIOD_5:"var(--blk-5)",PERIOD_6:"var(--blk-6)",PERIOD_2_OR_ASSEMBLY_7:"var(--blk-2)",PERIOD_2_OR_ASSEMBLY_8:"var(--blk-2)",FINALS_AM:"var(--blk-1)",FINALS_PM:"var(--blk-5)",ADVISORY:"var(--blk-advisory)",ASSEMBLY:"var(--blk-0)",BREAK:"var(--blk-break)",LUNCH:"var(--blk-lunch)"};
+/* Distinct enough to read a month of 3px spines at a glance. */
+const SCHEDTYPE_COLORS={REGULAR:"var(--blk-1)",BLOCK_ODD:"var(--blk-6)",BLOCK_EVEN:"var(--blk-0)",ASSEMBLY:"var(--blk-advisory)",MINIMUM:"var(--blk-4)",FINALS:"var(--lchs-cardinal)",CAASPP_NORMAL_ODD:"var(--blk-2)",CAASPP_NORMAL_EVEN:"var(--blk-2)",CAASPP_REVERSE_ODD:"var(--blk-2)",CAASPP_REVERSE_EVEN:"var(--blk-2)",NONE:"var(--blk-none)",SUMMER_BREAK:"var(--blk-none)",SUMMER_BREAK_2027:"var(--blk-none)",FALL_BREAK:"var(--blk-none)",WINTER_BREAK:"var(--blk-none)",SPRING_BREAK:"var(--blk-none)"};
+/* Cardinal is deep enough to fail against a near-black page, so the dark theme
+   lifts it. Only the accents that actually need it are listed. */
+const ACCENTS_DARK={spartan:"#e8637c",indigo:"#7d7bff",teal:"#22d3d8"};
+const ACCENTS={blue:"#0071e3",indigo:"#5e5ce6",purple:"#af52de",teal:"#0fb5ba",green:"#34c759",orange:"#ff9500",pink:"#ff375f",spartan:"#9e0426"};
+
+/* ===== 2. SETTINGS ===== */
+const DEFAULT_SETTINGS={grade:"highSchool",showP0:false,h24:false,appearance:"system",lunchSlot:"auto",nav:"top",accent:"blue",notify:false,notifyMin:"5"};
+let settings=loadJSON("spartan.settings",DEFAULT_SETTINGS);
+let customNames=loadJSON("spartan.names",{});
+let customMeta=loadJSON("spartan.meta",{});
+let liveEvents={},liveOverrides={},liveNotes={},lastSyncOk=false;
+let wallpaper="";try{wallpaper=localStorage.getItem("spartan.wallpaper")||"";}catch(e){}
+function loadJSON(k,fb){try{const v=JSON.parse(localStorage.getItem(k));return v&&typeof v==="object"?Object.assign({},fb,v):Object.assign({},fb);}catch{return Object.assign({},fb);}}
+function saveJSON(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+
+/* ===== 3. TIME HELPERS ===== */
+const TZ=SCHEDULE.timezone;
+function partsInTZ(date){const fmt=new Intl.DateTimeFormat("en-US",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false});const p={};for(const part of fmt.formatToParts(date)){if(part.type!=="literal")p[part.type]=part.value;}let h=parseInt(p.hour,10);if(h===24)h=0;return{y:+p.year,m:+p.month,d:+p.day,hour:h,min:+p.minute,sec:+p.second};}
+function nowParts(){return partsInTZ(new Date());}
+function minutesOfDay(p){return p.hour*60+p.min+p.sec/60;}
+function dateKey(y,m,d){return String(m).padStart(2,"0")+"/"+String(d).padStart(2,"0")+"/"+y;}
+function weekdayOf(y,m,d){return new Date(Date.UTC(y,m-1,d)).getUTCDay();}
+function parseClock(str){const m=str.match(/(\d+):(\d+)\s*(AM|PM)/i);if(!m)return 0;let h=+m[1]%12;if(/PM/i.test(m[3]))h+=12;return h*60+(+m[2]);}
+function fmtTime(mins){let h=Math.floor(mins/60),mm=Math.round(mins%60);if(mm===60){mm=0;h++;}if(settings.h24)return String(h).padStart(2,"0")+":"+String(mm).padStart(2,"0");const ap=h>=12?"PM":"AM";let hh=h%12;if(hh===0)hh=12;return hh+":"+String(mm).padStart(2,"0")+" "+ap;}
+
+/* ===== 4. SCHEDULE ENGINE ===== */
+function inRange(y,m,d,r){const k=y*10000+m*100+d,a=r[0].split("/"),b=r[1].split("/");const ka=(+a[2])*10000+(+a[0])*100+(+a[1]),kb=(+b[2])*10000+(+b[0])*100+(+b[1]);return k>=ka&&k<=kb;}
+function scheduleTypeFor(y,m,d){const key=dateKey(y,m,d);if(liveOverrides[key])return liveOverrides[key];if(SCHEDULE.overrides.all[key])return SCHEDULE.overrides.all[key];for(const n in SCHEDULE.dateRanges.breaks){if(inRange(y,m,d,SCHEDULE.dateRanges.breaks[n]))return n;}for(const n in SCHEDULE.dateRanges.customWeeks){if(inRange(y,m,d,SCHEDULE.dateRanges.customWeeks[n]))return SCHEDULE.customWeeks[n][weekdayOf(y,m,d)];}return SCHEDULE.defaults[weekdayOf(y,m,d)];}
+function isNoSchool(t){return t==="NONE"||SCHEDULE.dateRanges.breaks.hasOwnProperty(t);}
+function buildPeriods(y,m,d){const type=scheduleTypeFor(y,m,d);if(isNoSchool(type))return{type,periods:[]};let map=SCHEDULE.gradeLevels[settings.grade][type]||SCHEDULE.gradeLevels.highSchool[type]||SCHEDULE.gradeLevels[settings.grade].REGULAR;if(!map)return{type,periods:[]};if(LUNCH_PATTERNS[type]){const pat=LUNCH_PATTERNS[type][activeLunchSlot()];if(pat)map=Object.assign({},map,pat);}let base=[];for(const key in map){if(key==="PERIOD_0"&&!settings.showP0)continue;base.push({key,name:PERIOD_LABELS[key]||key,start:parseClock(map[key][0]),end:parseClock(map[key][1]),passing:false});}base.sort((a,b)=>a.start-b.start);const out=[];for(let i=0;i<base.length;i++){if(i>0&&base[i].start>base[i-1].end)out.push({key:"PASSING",name:"Passing",start:base[i-1].end,end:base[i].start,passing:true});out.push(base[i]);}return{type,periods:out};}
+
+/* ===== 5. SHARED HELPERS ===== */
+function G(id){return document.getElementById(id);}
+function getCSS(v){return getComputedStyle(document.documentElement).getPropertyValue(v).trim()||(v==="--text"?"#000":"rgba(0,0,0,0.09)");}
+function segColor(p){if(p.passing)return getCSS("--ring-track");return PERIOD_COLORS[p.key]||"var(--blk-none)";}
+function nameOf(p){if(p.passing)return"Passing";return customNames[p.key]||PERIOD_LABELS[p.key]||p.name;}
+function roomLine(p){if(p.passing)return"";const m=customMeta[p.key]||{};return [m.room,m.teacher].filter(Boolean).join(" · ");}
+function durationHTML(mins){mins=Math.max(0,Math.ceil(mins));const h=Math.floor(mins/60),m=mins%60;if(h>0)return `${h}<span class="unit">h</span> ${m}<span class="unit">m</span>`;return `${m}<span class="unit">min</span>`;}
+function clockNow(){const p=nowParts();return fmtTime(minutesOfDay(p));}
+function escapeHTML(s){return s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+
+/* ===== 6. WHEEL VIEW ===== */
+function polar(cx,cy,r,a){const t=(a-90)*Math.PI/180;return[cx+r*Math.cos(t),cy+r*Math.sin(t)];}
+function donutPath(cx,cy,rO,rI,a0,a1){if(a1-a0>=359.999)a1=a0+359.999;const large=(a1-a0)>180?1:0;const[x1,y1]=polar(cx,cy,rO,a0),[x2,y2]=polar(cx,cy,rO,a1),[x3,y3]=polar(cx,cy,rI,a1),[x4,y4]=polar(cx,cy,rI,a0);return `M${x1.toFixed(2)} ${y1.toFixed(2)} A${rO} ${rO} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} L${x3.toFixed(2)} ${y3.toFixed(2)} A${rI} ${rI} 0 ${large} 0 ${x4.toFixed(2)} ${y4.toFixed(2)} Z`;}
+function arc(cx,cy,rO,rI,a0,a1,color,op){const p=document.createElementNS("http://www.w3.org/2000/svg","path");p.setAttribute("d",donutPath(cx,cy,rO,rI,a0,a1));p.setAttribute("fill",color);p.setAttribute("opacity",op);return p;}
+
+/* Instant answers for the questions students actually repeat. Returns a string
+   or null (null => hand it to the model). */
+function askLocal(qRaw){
+  const q=String(qRaw||"").toLowerCase().trim();
+  const M=stageModel();
+  const find=(k)=>M.real.find(x=>x.key===k);
+  if(/\b(next|upcoming)\b.*\b(class|period)\b|\bwhat.?s next\b/.test(q)){
+    const nxt=M.periods.find(x=>!x.passing&&x.start>M.nowMin);
+    if(!nxt) return "Nothing left today — school ends at "+fmtTime(M.dayEnd)+".";
+    const c=clockParts(nxt.start-M.nowMin), r=roomLine(nxt);
+    return nameOf(nxt)+" at "+fmtTime(nxt.start)+", in "+c.main+":"+c.sec+"."+(r?" "+r+".":"");
+  }
+  if(/\blunch\b/.test(q)){
+    const l=find("LUNCH");
+    if(!l) return "There's no lunch period on today's "+(SCHEDULE_LABELS[M.type]||M.type)+" schedule.";
+    if(/end|over|finish/.test(q)) return "Lunch ends at "+fmtTime(l.end)+".";
+    if(/start|begin|when/.test(q)) return "Lunch starts at "+fmtTime(l.start)+".";
+    return "Lunch is "+fmtTime(l.start)+" to "+fmtTime(l.end)+".";
+  }
+  if(/\b(right now|current class|what class am i)\b/.test(q)){
+    if(!M.cur||M.cur.passing) return M.state+" — "+M.title+".";
+    const r=roomLine(M.cur);
+    return M.title+" until "+fmtTime(M.cur.end)+"."+(r?" "+r+".":"");
+  }
+  if(/\b(day off|no school|holiday|break)\b/.test(q)&&/\b(next|when|how many|how long)\b/.test(q)){
+    const off=nextDayOff();
+    return off ? (holidayLabel(off.name)+" is in "+off.days+" day"+(off.days===1?"":"s")+".")
+               : "No day off found in the next few months.";
+  }
+  if(/\b(school (end|out|over)|last bell|dismiss)/.test(q)&&M.real.length) return "School ends at "+fmtTime(M.dayEnd)+" today.";
+  if(/\b(school start|first bell)/.test(q)&&M.real.length) return "First bell is "+fmtTime(M.dayStart)+" today.";
+  return null;
+}
+
+function askChips(){
+  const el=G("askChips"); if(!el) return;
+  const M=stageModel();
+  const opts=[];
+  if(M.real.length){ opts.push("What's my next class?"); if(M.real.some(x=>x.key==="LUNCH")) opts.push("When does lunch end?"); }
+  opts.push("When's the next day off?");
+  const named=Object.keys(customNames||{});
+  if(named.length) opts.push("Do I have "+customNames[named[0]]+" tomorrow?");
+  else opts.push("What's different about this week?");
+  el.innerHTML=opts.slice(0,4).map(t=>'<button class="ask-chip" data-askq="'+escAttr(t)+'"><span>'+escapeHTML(t)+'</span></button>').join("");
+}
+
+async function askSubmit(q){
+  q=String(q||"").trim(); if(!q) return;
+  const box=G("askAnswer"), src=G("askSrc"); if(!box) return;
+  const inp=G("askInput"); if(inp) inp.value=q;
+  box.hidden=false;
+  const local=askLocal(q);
+  if(local){ box.classList.remove("thinking"); box.textContent=local; if(src) src.textContent="answered instantly"; return; }
+  box.classList.add("thinking"); box.textContent="Thinking\u2026"; if(src) src.textContent="";
+  try{
+    if(!location.protocol.startsWith("http")) throw new Error("local file");
+    const r=await fetch("/.netlify/functions/ask",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({question:q,facts:askFacts()})});
+    const j=await r.json();
+    box.classList.remove("thinking");
+    if(j.answer){ box.textContent=j.answer; if(src) src.textContent="AI"; }
+    else { box.textContent="I couldn't reach the assistant. Try the Calendar tab for that date."; if(src) src.textContent=""; }
+  }catch(e){
+    box.classList.remove("thinking");
+    box.textContent="I couldn't reach the assistant. Try the Calendar tab for that date."; if(src) src.textContent="";
+  }
+}
+
+/* ===== THE STAGE =====
+   renderNow() used to innerHTML-rebuild the whole page every second, which
+   destroyed text selection and restarted every CSS animation — the reason
+   nothing ever felt like it *happened*. Now a cheap key decides: if the period
+   and state are unchanged we only patch the clock digits and the progress
+   widths; a real change runs the full render with a transition. */
+let lastStageKey = "";
+
+/* A weekend or a holiday is not an empty state — it is a day pointed at the
+   next one. Find that day and carry everything needed to preview it. */
+function nextSchoolDay(fromY,fromM,fromD){
+  const dt=new Date(Date.UTC(fromY,fromM-1,fromD+1));
+  for(let i=0;i<260;i++){
+    const y=dt.getUTCFullYear(),m=dt.getUTCMonth()+1,d=dt.getUTCDate();
+    const {type,periods}=buildPeriods(y,m,d);
+    const real=periods.filter(p=>!p.passing&&p.end>p.start);
+    if(real.length) return {y,m,d,type,periods,real,
+      days:Math.round((Date.UTC(y,m-1,d)-Date.UTC(fromY,fromM-1,fromD))/86400000),
+      dayStart:real[0].start, dayEnd:real[real.length-1].end,
+      events:eventsFor(dateKey(y,m,d))};
+    dt.setUTCDate(dt.getUTCDate()+1);
+  }
+  return null;
+}
+function relativeDayName(y,m,d,days){
+  const dt=new Date(Date.UTC(y,m-1,d));
+  if(days===1) return "Tomorrow";
+  if(days<7)  return dt.toLocaleDateString("en-US",{weekday:"long",timeZone:"UTC"});
+  return dt.toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"UTC"});
+}
+function longDateLine(y,m,d){
+  return new Date(Date.UTC(y,m-1,d)).toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric",timeZone:"UTC"});
+}
+/* Days and hours, not minutes and seconds — nobody counts down 62 days by the second. */
+function longCountdown(mins){
+  const t=Math.max(0,Math.round(mins));
+  const d=Math.floor(t/1440), h=Math.floor((t%1440)/60), mm=t%60;
+  if(d>0) return {main:d+"d", tail:String(h).padStart(2,"0")+"h"};
+  if(h>0) return {main:h+"h", tail:String(mm).padStart(2,"0")+"m"};
+  return {main:String(mm), tail:"min"};
+}
+
+function stageModel(){
+  const p=nowParts(), {type,periods}=buildPeriods(p.y,p.m,p.d), nowMin=minutesOfDay(p);
+  const real=periods.filter(x=>!x.passing);
+  const dayStart=periods.length?periods[0].start:0, dayEnd=periods.length?periods[periods.length-1].end:0;
+  const cur=periods.find(x=>nowMin>=x.start&&nowMin<x.end)||null;
+  let state,title,target,label,next=null,away=null;
+  if(!real.length){
+    next=nextSchoolDay(p.y,p.m,p.d);
+    if(next){
+      state="Next school day"; title=relativeDayName(next.y,next.m,next.d,next.days);
+      target=null;
+      away=(Date.UTC(next.y,next.m-1,next.d)+next.dayStart*60000
+           -(Date.UTC(p.y,p.m-1,p.d)+nowMin*60000))/60000;
+      label="until first bell "+(next.days===1?"tomorrow":"on "+longDateLine(next.y,next.m,next.d));
+    } else { state="No school"; title=SCHEDULE_LABELS[type]||"No school"; target=null; label=""; }
+  }
+  else if(nowMin<dayStart){ state="School starts in"; title=nameOf(real[0]); target=dayStart; label="until first bell"; }
+  else if(nowMin>=dayEnd||!cur){ state="Done for today"; title="School's out"; target=null; label="dismissed "+fmtTime(dayEnd); }
+  else if(cur.passing){ const nx=periods.find(x=>x.start===cur.end);
+    state="Passing to"; title=nx?nameOf(nx):"Next"; target=cur.end; label="until the bell"; }
+  else { state="Right now"; title=nameOf(cur); target=cur.end; label="until the bell"; }
+  return {p,type,periods,real,nowMin,dayStart,dayEnd,cur,state,title,target,label,next,away};
+}
+/* mm:ss so the number visibly moves — seconds are the cheapest way to feel live */
+function clockParts(minsLeft){
+  const total=Math.max(0,Math.round(minsLeft*60));
+  const h=Math.floor(total/3600), m=Math.floor((total%3600)/60), sec=total%60;
+  const pad=(n)=>String(n).padStart(2,"0");
+  return h>0 ? {main:h+":"+pad(m), sec:pad(sec)} : {main:String(m), sec:pad(sec)};
+}
+
+function paintClock(M){
+  const el=G("stageClock"), lab=G("stageClockLabel"); if(!el) return;
+  if(M.target===null){
+    if(M.away!=null){
+      const c=longCountdown(M.away);
+      el.innerHTML=escapeHTML(c.main)+'<span class="sec">\u2009'+escapeHTML(c.tail)+'</span>';
+    } else el.textContent="";
+    el.classList.remove("urgent");
+    if(lab) lab.textContent=M.label; return;
+  }
+  const left=M.target-M.nowMin;
+  const c=clockParts(left);
+  el.innerHTML=escapeHTML(c.main)+'<span class="sec">:'+c.sec+'</span>';
+  el.classList.toggle("urgent", left<=1);
+  if(lab) lab.textContent=M.label;
+}
+function paintRail(M){
+  const rail=G("stageRail"), ends=G("stageEnds"); if(!rail) return;
+  const live=M.real.length>0;
+  const src=live ? {periods:M.periods,start:M.dayStart,end:M.dayEnd}
+                 : (M.next?{periods:M.next.periods,start:M.next.dayStart,end:M.next.dayEnd}:null);
+  if(!src){ rail.style.display="none"; if(ends) ends.textContent=""; return; }
+  rail.style.display="flex";
+  const span=(src.end-src.start)||1;
+  let html="";
+  for(const x of src.periods){
+    const cls = !live ? "future" : (M.nowMin>=x.end ? "past" : (M.nowMin<x.start ? "future" : ""));
+    html+='<i class="'+cls+'" style="flex-basis:'+((x.end-x.start)/span*100)+'%;background:'+segColor(x)+'"></i>';
+  }
+  if(live&&M.nowMin>=src.start&&M.nowMin<=src.end)
+    html+='<span class="nowmark" style="left:'+Math.max(0,Math.min(100,(M.nowMin-src.start)/span*100))+'%"></span>';
+  rail.innerHTML=html;
+  if(ends) ends.innerHTML='<span>'+fmtTime(src.start)+'</span><span>'+fmtTime(src.end)+'</span>';
+}
+function renderDayRail(M){
+  const el=G("railRows"), sub=G("railSub"), ttl=G("railTitle"); if(!el) return;
+  const live=M.real.length>0;
+  const src=live?{real:M.real,end:M.dayEnd,events:null}
+                :(M.next?{real:M.next.real,end:M.next.dayEnd,events:M.next.events}:null);
+  if(ttl) ttl.textContent=live?"Today":(M.next?longDateLine(M.next.y,M.next.m,M.next.d):"Today");
+  if(!src){
+    el.innerHTML='<div class="faint" style="font-size:13px">No classes scheduled.</div>';
+    if(sub) sub.textContent=""; return;
+  }
+  if(sub) sub.textContent=src.real.length+" periods \u00b7 out "+fmtTime(src.end);
+  let html="";
+  if(!live&&M.next){
+    html+='<div class="rail-note"><span class="swatch" style="background:'+
+      (SCHEDTYPE_COLORS[M.next.type]||"var(--text-2)")+'"></span>'+
+      escapeHTML(SCHEDULE_LABELS[M.next.type]||M.next.type)+' schedule</div>';
+    if(src.events&&src.events.length)
+      html+='<div class="rail-evs">'+src.events.slice(0,3)
+        .map(e=>'<span class="rail-ev">'+escapeHTML(e.t)+'</span>').join("")+'</div>';
+  }
+  html+=src.real.map(x=>{
+    const isNow=live&&M.nowMin>=x.start&&M.nowMin<x.end, done=live&&M.nowMin>=x.end;
+    const pct=isNow?Math.min(100,Math.max(0,(M.nowMin-x.start)/(x.end-x.start)*100)):0;
+    const room=roomLine(x);
+    return '<div class="rail-row'+(isNow?" now":"")+(done?" done":"")+'">'+
+      '<div class="t">'+fmtTime(x.start)+'</div>'+
+      '<div class="spine" style="background:'+segColor(x)+'"></div>'+
+      '<div><div class="n">'+escapeHTML(nameOf(x))+'</div>'+
+      (room?'<div class="r">'+escapeHTML(room)+'</div>':'')+
+      (isNow?'<div class="rail-prog"><i style="width:'+pct+'%;background:'+segColor(x)+'"></i></div>':'')+
+      '</div></div>';
+  }).join("");
+  el.innerHTML=html;
+  const now=el.querySelector(".rail-row.now");
+  if(now&&now.scrollIntoView) try{ now.scrollIntoView({block:"center"}); }catch(e){}
+}
+/* week tile: bar height = how long that day actually is */
+function renderWeekBars(){
+  const el=G("weekBars"), hint=G("weekHint"); if(!el) return;
+  const np=nowParts(), base=new Date(Date.UTC(np.y,np.m-1,np.d));
+  const dow=base.getUTCDay(), mon=(dow===0?-6:1-dow);
+  // On a weekend, look at the week you are walking into, not the one that ended.
+  const shift=(dow===0||dow===6)?7:0;
+  const days=[];
+  for(let i=0;i<5;i++){
+    const dt=new Date(base); dt.setUTCDate(base.getUTCDate()+mon+shift+i);
+    const y=dt.getUTCFullYear(),m=dt.getUTCMonth()+1,d=dt.getUTCDate();
+    const t=scheduleTypeFor(y,m,d), wd=weekdayOf(y,m,d);
+    days.push({y,m,d,t,wd,off:isNoSchool(t),
+      odd:t!==SCHEDULE.defaults[wd],
+      evs:eventsFor(dateKey(y,m,d)).length,
+      today:(y===np.y&&m===np.m&&d===np.d),
+      letter:dt.toLocaleDateString("en-US",{weekday:"short",timeZone:"UTC"}).charAt(0)});
+  }
+  if(hint){
+    const odd=days.filter(x=>x.odd&&!x.off).length, off=days.filter(x=>x.off).length;
+    const bits=[]; if(odd) bits.push(odd+" not the usual"); if(off) bits.push(off+" off");
+    hint.textContent=bits.length?bits.join(" \u00b7 "):(shift?"next week \u00b7 all normal":"all normal");
+  }
+  el.innerHTML=days.map(x=>
+    '<button class="wk-cell'+(x.today?" today":"")+(x.off?" off":"")+'" data-goday="'+x.m+'/'+x.d+'/'+x.y+'">'+
+      '<span class="d">'+x.letter+'<b>'+x.d+'</b>'+(x.evs?'<span class="dot"></span>':"")+'</span>'+
+      '<span class="bar"'+(x.off?"":' style="background:'+(SCHEDTYPE_COLORS[x.t]||"var(--blk-none)")+'"')+'></span>'+
+      '<span class="t">'+((x.odd||x.off)?escapeHTML(cellLabel(x.t)):"")+'</span>'+
+    '</button>').join("");
+}
+
+/* Three facts, ranked. A cell is never rendered without a value, and the row
+   disappears entirely rather than showing a placeholder. */
+function renderFacts(M){
+  const el=G("stageFacts"); if(!el) return;
+  const cells=[];
+  const nxt=M.periods.find(x=>!x.passing&&x.start>M.nowMin);
+  if(nxt){
+    const c=clockParts(nxt.start-M.nowMin);
+    cells.push({k:"Next",v:nameOf(nxt),w:fmtTime(nxt.start)+" \u00b7 in "+c.main+":"+c.sec+(roomLine(nxt)?" \u00b7 "+roomLine(nxt):"")});
+  } else if(M.next){
+    const f=M.next.real[0];
+    cells.push({k:"Next",v:nameOf(f),
+      w:relativeDayName(M.next.y,M.next.m,M.next.d,M.next.days)+" \u00b7 "+fmtTime(f.start)+(roomLine(f)?" \u00b7 "+roomLine(f):"")});
+  }
+  if(M.real.length) cells.push({k:"Out at",v:fmtTime(M.dayEnd),w:M.real.length+" periods today"});
+  else if(M.next)   cells.push({k:"Out at",v:fmtTime(M.next.dayEnd),
+    w:"on "+relativeDayName(M.next.y,M.next.m,M.next.d,M.next.days)});
+  // Only mention the day after if it actually changes shape.
+  const after=M.next?null:nextSchoolDay(M.p.y,M.p.m,M.p.d);
+  if(after&&after.type!==M.type)
+    cells.push({k:relativeDayName(after.y,after.m,after.d,after.days),
+      v:SCHEDULE_LABELS[after.type]||after.type,
+      w:fmtTime(after.dayStart)+" \u2013 "+fmtTime(after.dayEnd)+" \u00b7 "+after.real.length+" periods"});
+  else{
+    const off=nextDayOff();
+    if(off){
+      const named=holidayLabel(off.name);
+      const dateStr=new Date(Date.UTC(off.y,off.m-1,off.d))
+        .toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",timeZone:"UTC"});
+      const when=off.days===0?"today":off.days===1?"tomorrow":("in "+off.days+" days");
+      // If the feed never named the holiday, the date IS the useful fact.
+      const generic=/^next holiday$/i.test(named);
+      cells.push({k:"Next day off",v:generic?dateStr:named,w:generic?when:(dateStr+" \u00b7 "+when)});
+    }
+  }
+  const last=lastDayOfSchool();
+  if(last){
+    const sd=schoolDaysUntil(last.y,last.m,last.d);
+    if(sd>0) cells.push({k:"Summer",
+      v:new Date(Date.UTC(last.y,last.m-1,last.d))
+        .toLocaleDateString("en-US",{month:"short",day:"numeric",timeZone:"UTC"}),
+      w:"in "+sd+" school day"+(sd===1?"":"s")});
+  }
+  const use=cells.slice(0,4);
+  el.style.setProperty("--facts-n",use.length);
+  el.innerHTML=use.map(c=>'<div class="fcell"><div class="k">'+escapeHTML(c.k)+'</div>'+
+    '<div class="v">'+escapeHTML(c.v)+'</div><div class="w">'+escapeHTML(c.w)+'</div></div>').join("");
+}function renderNow(){
+  const M=stageModel();
+  const key=(M.cur?M.cur.key:"-")+"|"+M.state+"|"+M.title+"|"+M.type+"|"+M.real.length+
+            "|"+(M.next?M.next.days+"@"+M.next.type:"-");
+  if(key===lastStageKey){ paintClock(M); paintRail(M);
+    const bar=document.querySelector(".rail-row.now .rail-prog>i");
+    if(bar&&M.cur){ bar.style.width=Math.min(100,Math.max(0,(M.nowMin-M.cur.start)/(M.cur.end-M.cur.start)*100))+"%"; }
+    return; }
+  lastStageKey=key;
+
+  const eb=G("stageEyebrow");
+  if(eb) eb.innerHTML=escapeHTML(new Date(Date.UTC(M.p.y,M.p.m-1,M.p.d))
+      .toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",timeZone:"UTC"}))+
+      ' <span class="swatch" style="background:'+(SCHEDTYPE_COLORS[M.type]||"var(--text-2)")+'"></span> '+
+      escapeHTML(SCHEDULE_LABELS[M.type]||M.type);
+  const gr=G("stageGreet");
+  if(gr){ const h=M.p.hour; gr.textContent = h<12 ? "Good morning" : (h<18 ? "Good afternoon" : "Good evening"); }
+  const st=G("stageState"); if(st) st.textContent=M.state;
+  const ti=G("stageTitle"); if(ti){ ti.textContent=M.title; ti.classList.remove("in"); void ti.offsetWidth; ti.classList.add("in"); }
+  const me=G("stageMeta");
+  if(me){ const bits=[];
+    if(M.cur&&!M.cur.passing){ const r=roomLine(M.cur); if(r) bits.push(r); bits.push("ends "+fmtTime(M.cur.end)); }
+    else if(M.real.length&&M.nowMin<M.dayStart) bits.push("first bell "+fmtTime(M.dayStart));
+    else if(!M.real.length&&M.next){
+      bits.push((SCHEDULE_LABELS[M.next.type]||M.next.type)+" schedule");
+      bits.push(fmtTime(M.next.dayStart)+" \u2013 "+fmtTime(M.next.dayEnd));
+      bits.push(M.next.real.length+" periods");
+    }
+    me.textContent=bits.join(" \u00b7 "); }
+
+  paintClock(M); paintRail(M); renderDayRail(M); renderWeekBars(); renderFacts(M);
+  renderComing(); askChips();
+}
+
+/* ===== 9. CALENDAR PAGE ===== */
+let calOffset=0,calSelected=null;
+function renderCalendar(){
+  const np=nowParts();let m=np.m-1+calOffset,y=np.y;y+=Math.floor(m/12);m=((m%12)+12)%12;const month0=m,year=y;
+  G("calMonthLabel").textContent=new Date(Date.UTC(year,month0,1)).toLocaleDateString("en-US",{month:"long",year:"numeric",timeZone:"UTC"});
+  const firstDow=weekdayOf(year,month0+1,1),daysIn=new Date(Date.UTC(year,month0+1,0)).getUTCDate(),grid=G("calGrid");grid.innerHTML="";
+  for(let i=0;i<firstDow;i++){const c=document.createElement("div");c.className="cell empty";grid.appendChild(c);}
+
+  const stats={school:0,irregular:0,off:0,early:0,events:0};
+  const ends=[];
+  for(let d=1;d<=daysIn;d++){
+    const mm=month0+1, type=scheduleTypeFor(year,mm,d), key=dateKey(year,mm,d);
+    const isToday=(year===np.y&&mm===np.m&&d===np.d), evs=eventsFor(key);
+    const wd=weekdayOf(year,mm,d), isWknd=(wd===0||wd===6), quiet=isNoSchool(type);
+    // "odd" = this weekday is not running the schedule it normally runs. That
+    // is the only thing worth spending a word on inside the cell.
+    const odd=!isWknd && type!==SCHEDULE.defaults[wd];
+    stats.events+=evs.length;
+    if(!isWknd){ if(quiet) stats.off++; else { stats.school++; if(odd) stats.irregular++;
+      const {periods}=buildPeriods(year,mm,d), real=periods.filter(p=>!p.passing&&p.end>p.start);
+      if(real.length) ends.push(real[real.length-1].end); } }
+
+    const c=document.createElement("div");
+    c.className="cell"+(isToday?" today":"")+(calSelected===key?" sel":"")+(isWknd?" weekend":"")+(quiet?" quiet":"");
+    const showSpine=!(isWknd&&quiet);
+    const label=(odd||(quiet&&!isWknd)) ? cellLabel(type) : "";
+    c.innerHTML=(showSpine?'<span class="spine" style="background:'+(SCHEDTYPE_COLORS[type]||"var(--blk-none)")+'"></span>':"")+
+      '<span class="dnum">'+d+'</span>'+
+      (evs.length?'<span class="evcount">'+evs.length+'</span>':"")+
+      (label?'<span class="clabel">'+escapeHTML(label)+'</span>':"");
+    c.onclick=()=>{calSelected=key;renderCalendar();renderDayDetail(year,mm,d);};
+    grid.appendChild(c);
+  }
+  if(ends.length){ const norm=Math.max(...ends); stats.early=ends.filter(e=>e<norm-25).length; }
+  renderCalStats(stats);
+  renderCalLegend(year,month0);
+  if(calSelected===null&&calOffset===0){renderDayDetail(np.y,np.m,np.d);calSelected=dateKey(np.y,np.m,np.d);}
+  renderMonthEvents(year,month0);
+}
+
+/* Inside a 90px cell "Reg" saves nothing and costs clarity. */
+const CELL_LABELS={REGULAR:"Regular",BLOCK_ODD:"1\u00b73\u00b75",BLOCK_EVEN:"2\u00b74\u00b76",
+  ASSEMBLY:"Assembly",MINIMUM:"Minimum",FINALS:"Finals",NONE:"No school"};
+function cellLabel(type){
+  if(CELL_LABELS[type]) return CELL_LABELS[type];
+  if(SCHEDULE.dateRanges.breaks.hasOwnProperty(type)) return (SCHEDULE_LABELS[type]||"Break").replace(/ Break$/,"");
+  return shortLabel(type);
+}
+
+/* The cells lost their per-day labels, so the month needs one key to decode
+   the colour spines. Only the types actually present that month are listed. */
+function renderCalLegend(year,month0){
+  const el=G("calLegend"); if(!el) return;
+  const daysIn=new Date(Date.UTC(year,month0+1,0)).getUTCDate(), seen=[];
+  for(let d=1;d<=daysIn;d++){
+    const wd=weekdayOf(year,month0+1,d); if(wd===0||wd===6) continue;
+    const t=scheduleTypeFor(year,month0+1,d);
+    if(seen.indexOf(t)<0) seen.push(t);
+  }
+  el.innerHTML=seen.map(function(t){
+    return '<span class="chip"><i style="background:'+(SCHEDTYPE_COLORS[t]||"var(--blk-none)")+'"></i>'+
+           escapeHTML(SCHEDULE_LABELS[t]||t)+'</span>';
+  }).join("");
+}
+
+function renderCalStats(s){
+  const el=G("calStats"); if(!el) return;
+  const out=[];
+  const stat=(color,num,word)=>'<span class="cal-stat">'+
+    (color?'<i style="background:'+color+'"></i>':"")+'<b>'+num+'</b> '+word+'</span>';
+  out.push(stat("",s.school,s.school===1?"school day":"school days"));
+  if(s.irregular) out.push(stat(SCHEDTYPE_COLORS.BLOCK_ODD,s.irregular,"off the usual schedule"));
+  if(s.early)     out.push(stat(SCHEDTYPE_COLORS.MINIMUM,s.early,"out early"));
+  if(s.off)       out.push(stat(SCHEDTYPE_COLORS.NONE,s.off,"no school"));
+  if(s.events)    out.push(stat("#ffb300",s.events,s.events===1?"event":"events"));
+  el.innerHTML=out.join("");
+}function shortLabel(type){const map={REGULAR:"Reg",BLOCK_ODD:"1·3·5",BLOCK_EVEN:"2·4·6",ASSEMBLY:"Assembly",MINIMUM:"Min",FINALS:"Finals",NONE:"—",CAASPP_NORMAL_ODD:"CAASPP",CAASPP_NORMAL_EVEN:"CAASPP",CAASPP_REVERSE_ODD:"CAASPP",CAASPP_REVERSE_EVEN:"CAASPP",SUMMER_BREAK:"Break",FALL_BREAK:"Break",WINTER_BREAK:"Break",SPRING_BREAK:"Break"};
+  if(map[type]) return map[type];
+  if(SCHEDULE.dateRanges.breaks.hasOwnProperty(type)) return "Break";
+  return type;}
+function evObj(e){return typeof e==="string"?{t:e}:(e&&typeof e==="object"&&e.t)?e:{t:String(e)};}
+function evTitle(e){return evObj(e).t;}
+function evData(ev,y,m,d){return encodeURIComponent(JSON.stringify({t:ev.t,time:ev.time||"",loc:ev.loc||"",url:ev.url||"",y,m,d}));}
+function eventsFor(key){const all=[...(liveEvents[key]||[]),...(EVENTS_FALLBACK[key]||[])].map(evObj);const seen=new Set(),out=[];for(const e of all){if(!seen.has(e.t)){seen.add(e.t);out.push(e);}}return out;}
+function allEventKeys(){return new Set([...Object.keys(EVENTS_FALLBACK),...Object.keys(liveEvents)]);}
+function keyToYMD(k){const a=k.split("/");return{m:+a[0],d:+a[1],y:+a[2]};}
+function ymdNum(y,m,d){return y*10000+m*100+d;}
+function evDateLabel(y,m,d){const np=nowParts(),diff=Math.round((Date.UTC(y,m-1,d)-Date.UTC(np.y,np.m-1,np.d))/86400000);if(diff===0)return"Today";if(diff===1)return"Tomorrow";if(diff>1&&diff<7)return"in "+diff+" days";return new Date(Date.UTC(y,m-1,d)).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric",timeZone:"UTC"});}
+function upcomingEvents(count){const np=nowParts(),todayNum=ymdNum(np.y,np.m,np.d);let arr=[];allEventKeys().forEach(k=>{const{y,m,d}=keyToYMD(k);if(ymdNum(y,m,d)>=todayNum)eventsFor(k).forEach(ev=>arr.push({y,m,d,ev,num:ymdNum(y,m,d)}));});arr.sort((a,b)=>a.num-b.num);return arr.slice(0,count);}
+function eventsInMonth(year,month0){let arr=[];allEventKeys().forEach(k=>{const{y,m,d}=keyToYMD(k);if(y===year&&m===month0+1)eventsFor(k).forEach(ev=>arr.push({y,m,d,ev}));});arr.sort((a,b)=>a.d-b.d);return arr;}
+function renderComing(){const el=G("comingList"),card=G("comingCard");if(!el)return;const list=upcomingEvents(5);if(!list.length){card.style.display="none";return;}card.style.display="";el.innerHTML=list.map(e=>{const lbl=evDateLabel(e.y,e.m,e.d);return `<button class="ev-chip" data-ev="${evData(e.ev,e.y,e.m,e.d)}"><span class="d">${lbl}</span><span class="t">${escapeHTML(e.ev.t)}</span></button>`;}).join("");}
+function renderMonthEvents(year,month0){const el=G("monthEventsList"),t=G("monthEventsTitle");if(!el)return;if(t)t.textContent="Events in "+new Date(Date.UTC(year,month0,1)).toLocaleDateString("en-US",{month:"long",timeZone:"UTC"});const list=eventsInMonth(year,month0);if(!list.length){el.innerHTML='<div class="faint" style="padding:6px 2px;font-size:13px">No events listed this month.</div>';return;}el.innerHTML=list.map(e=>`<div class="ev-row clickable" data-ev="${evData(e.ev,e.y,e.m,e.d)}"><div class="ev-date">${new Date(Date.UTC(e.y,e.m-1,e.d)).toLocaleDateString("en-US",{weekday:"short",day:"numeric",timeZone:"UTC"})}</div><div class="ev-name">${escapeHTML(e.ev.t)}</div></div>`).join("");}
+function escAttr(s){return String(s).replace(/"/g,"&quot;").replace(/</g,"&lt;");}
+function openEventDetail(o){const card=G("evModalCard");if(!card)return;const dateStr=new Date(Date.UTC(o.y,o.m-1,o.d)).toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",timeZone:"UTC"});const isUrl=s=>/^https?:\/\//i.test(s||"");let h=`<button class="modal-close" data-action="ev-close" aria-label="Close">×</button>`;h+=`<div class="modal-date">${dateStr}${o.time?(" · "+escapeHTML(o.time)):""}</div>`;h+=`<div class="modal-title">${escapeHTML(o.t)}</div>`;if(o.loc)h+=`<div class="modal-row">${isUrl(o.loc)?`<a href="${escAttr(o.loc)}" target="_blank" rel="noopener">Online link →</a>`:(icon("pin",15)+" "+escapeHTML(o.loc))}</div>`;if(o.url&&isUrl(o.url))h+=`<div class="modal-row"><a href="${escAttr(o.url)}" target="_blank" rel="noopener">View on school calendar →</a></div>`;card.innerHTML=h;G("evModal").classList.add("open");}
+function closeEventDetail(){const m=G("evModal");if(m)m.classList.remove("open");}
+function nextDayOff(){const np=nowParts();const dt=new Date(Date.UTC(np.y,np.m-1,np.d+1));for(let i=0;i<170;i++){const y=dt.getUTCFullYear(),m=dt.getUTCMonth()+1,d=dt.getUTCDate(),wd=dt.getUTCDay();if(wd!==0&&wd!==6){const t=scheduleTypeFor(y,m,d);if(t==="NONE"||SCHEDULE.dateRanges.breaks.hasOwnProperty(t)){const evs=eventsFor(dateKey(y,m,d));const name=evs.length?evs[0].t:(SCHEDULE_LABELS[t]||"No school");const days=Math.round((Date.UTC(y,m-1,d)-Date.UTC(np.y,np.m-1,np.d))/86400000);return{name,days,y,m,d};}}dt.setUTCDate(dt.getUTCDate()+1);}return null;}
+function lastDayOfSchool(){const np=nowParts(),todayNum=ymdNum(np.y,np.m,np.d);let best=null;allEventKeys().forEach(k=>{const{y,m,d}=keyToYMD(k);const n=ymdNum(y,m,d);if(n>=todayNum&&eventsFor(k).some(e=>/last day of school/i.test(e.t))){if(!best||n<best.num)best={y,m,d,num:n};}});return best;}
+function schoolDaysUntil(y,m,d){const np=nowParts();const cur=new Date(Date.UTC(np.y,np.m-1,np.d+1));const stop=new Date(Date.UTC(y,m-1,d));let n=0,g=0;while(cur<=stop&&g<400){const wd=cur.getUTCDay();if(wd>=1&&wd<=5){const t=scheduleTypeFor(cur.getUTCFullYear(),cur.getUTCMonth()+1,cur.getUTCDate());if(t!=="NONE"&&!SCHEDULE.dateRanges.breaks.hasOwnProperty(t))n++;}cur.setUTCDate(cur.getUTCDate()+1);g++;}return n;}
+/* Feed titles for days off are noisy ("No School - Teacher Workday",
+   "Thanksgiving Break - No School"). Strip the "no school" boilerplate so the
+   label can name the actual holiday, and fall back to "Next holiday". */
+function holidayLabel(raw){
+  let t=String(raw||"").replace(/\s*[-\u2013\u2014:]?\s*no\s+school\s*/ig," ")
+                       .replace(/^\s*[-\u2013\u2014:]\s*/,"")      // leading "- Memorial Day"
+                       .replace(/\s*[-\u2013\u2014:]\s*$/,"")      // trailing separator
+                       .replace(/\s{2,}/g," ").trim();
+  if(!t||/^(none|no school)$/i.test(t)) return "Next holiday";
+  return t;
+}
+/* The day detail is the Stage, time-travelled: same big date, same coloured
+   day bar, same period list — so the calendar teaches you nothing new to read. */
+function renderDayDetail(y,m,d){
+  const key=dateKey(y,m,d), type=scheduleTypeFor(y,m,d), {periods}=buildPeriods(y,m,d), evs=eventsFor(key);
+  const dt=new Date(Date.UTC(y,m-1,d));
+  const dow=dt.toLocaleDateString("en-US",{weekday:"long",timeZone:"UTC"});
+  const day=dt.toLocaleDateString("en-US",{month:"long",day:"numeric",timeZone:"UTC"});
+  const real=periods.filter(p=>!p.passing&&p.end>p.start);
+
+  let html='<div class="dd-head"><span class="dd-dow">'+dow+'</span><span class="dd-day">'+day+'</span></div>'+
+    '<span class="sched-pill"><span class="swatch" style="background:'+(SCHEDTYPE_COLORS[type]||"var(--text-2)")+'"></span>'+
+    (SCHEDULE_LABELS[type]||type)+(isNoSchool(type)?"":" schedule")+'</span>';
+
+  if(real.length){
+    const start=real[0].start, end=real[real.length-1].end, span=(end-start)||1;
+    html+='<div class="dd-rail">'+periods.filter(p=>p.end>p.start&&p.start>=start&&p.end<=end)
+      .map(p=>'<i style="flex-basis:'+((p.end-p.start)/span*100)+'%;background:'+segColor(p)+'"></i>').join("")+'</div>'+
+      '<div class="dd-ends"><span>'+fmtTime(start)+'</span><span>'+fmtTime(end)+'</span></div>';
+  }
+  if(evs.length)
+    html+='<ul class="dd-events">'+evs.map(ev=>'<li class="clickable" data-ev="'+evData(ev,y,m,d)+'">'+escapeHTML(ev.t)+'</li>').join("")+'</ul>';
+  if(real.length)
+    html+='<div class="dd-mini">'+real.map(p=>'<div class="row"><span class="sp" style="background:'+segColor(p)+'"></span>'+
+      '<b>'+escapeHTML(nameOf(p))+'</b><span>'+fmtTime(p.start)+' \u2013 '+fmtTime(p.end)+'</span></div>').join("")+'</div>';
+  G("dayDetail").innerHTML=html;
+}
+
+/* ===== 10. SETTINGS PAGE ===== */
+function renderSettings(){
+  buildAccents();
+  syncSegs();
+  G("setP0").checked=settings.showP0;G("set24").checked=settings.h24;
+  const sn=G("setNotify");if(sn)sn.checked=settings.notify;
+  const lr=document.querySelector('[data-seg="lunchSlot"]');
+  if(lr){const d=lr.closest(".setting").querySelector(".desc");
+    const pat=LUNCH_PATTERNS.REGULAR[activeLunchSlot()];
+    d.textContent="Your lunch on a regular day: "+fmtTime(parseClock(pat.LUNCH[0]))+" \u2013 "+fmtTime(parseClock(pat.LUNCH[1]))+". 7/8 and 9\u201312 swap each year.";}
+  const wr=G("wallRemove");if(wr)wr.style.display=wallpaper?"":"none";
+  renderClasses();
+  renderChangelog();
+}
+function buildAccents(){const row=G("accentRow");if(!row||row.dataset.built)return;Object.keys(ACCENTS).forEach(k=>{const b=document.createElement("button");b.className="swatch-btn";b.dataset.v=k;b.style.background=ACCENTS[k];b.setAttribute("aria-label",k);row.appendChild(b);});row.dataset.built="1";}
+function syncSegs(){document.querySelectorAll("[data-seg]").forEach(seg=>{const key=seg.dataset.seg,val=String(settings[key]);seg.querySelectorAll("[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===val));});}
+function renderClasses(){const el=G("namesGrid");el.innerHTML="";const keys=settings.showP0?["PERIOD_0","PERIOD_1","PERIOD_2","PERIOD_3","PERIOD_4","PERIOD_5","PERIOD_6"]:["PERIOD_1","PERIOD_2","PERIOD_3","PERIOD_4","PERIOD_5","PERIOD_6"];keys.forEach(k=>{const m=customMeta[k]||{};const row=document.createElement("div");row.className="class-row";row.innerHTML=`<div class="cl-label">${PERIOD_LABELS[k]}</div>`;
+  const nameI=document.createElement("input");nameI.className="cl-input";nameI.type="text";nameI.placeholder="Class name";nameI.value=customNames[k]||"";
+  nameI.oninput=()=>{const v=nameI.value.trim();if(v)customNames[k]=v;else delete customNames[k];saveJSON("spartan.names",customNames);rerenderAll();};
+  const two=document.createElement("div");two.className="cl-two";
+  const roomI=document.createElement("input");roomI.className="cl-input";roomI.type="text";roomI.placeholder="Room";roomI.value=m.room||"";
+  const techI=document.createElement("input");techI.className="cl-input";techI.type="text";techI.placeholder="Teacher";techI.value=m.teacher||"";
+  function saveMeta(){const mm={};const r=roomI.value.trim(),t=techI.value.trim();if(r)mm.room=r;if(t)mm.teacher=t;if(Object.keys(mm).length)customMeta[k]=mm;else delete customMeta[k];saveJSON("spartan.meta",customMeta);rerenderAll();}
+  roomI.oninput=saveMeta;techI.oninput=saveMeta;
+  two.appendChild(roomI);two.appendChild(techI);row.appendChild(nameI);row.appendChild(two);el.appendChild(row);});}
+
+/* ===== ICONS — inline SVG, 2px stroke, currentColor (design system bans emoji) ===== */
+function icon(name,size){
+  const sz=size||20;
+  const P={
+    sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    check:'<path d="M20 6 9 17l-5-5"/>',
+    clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    grid:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 10h18M8 2v4M16 2v4"/>',
+    gear:'<circle cx="12" cy="12" r="3.4"/><path d="M17.4 12h2.4M4.2 12h2.4M12 17.4v2.4M12 4.2v2.4M15.82 15.82l1.7 1.7M6.48 6.48l1.7 1.7M8.18 15.82l-1.7 1.7M17.52 6.48l-1.7 1.7"/>',
+    pin:'<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
+    left:'<path d="M15 18 9 12l6-6"/>', right:'<path d="M9 18l6-6-6-6"/>',
+    spark:'<path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/>',
+    refresh:'<path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>',
+    home:'<path d="M3 10.2 12 3l9 7.2"/><path d="M5.6 8.5V20h12.8V8.5"/><path d="M9.6 20v-6.2h4.8V20"/>',
+    ask:'<path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.7 9.7 0 0 1-2.8-.4L4 21l1.4-4.1A8.3 8.3 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5z"/>'
+  };
+  return '<svg viewBox="0 0 24 24" width="'+sz+'" height="'+sz+'" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(P[name]||'')+'</svg>';
+}
+
+/* ===== DAILY BRIEFING =====
+   Facts are computed locally and POSTed to the function, which only rephrases
+   them — so the model can never invent a bell time. Cached per day, with a
+   locally-composed fallback whenever the AI is unavailable. */
+function briefContext(){
+  const p=nowParts(), {type,periods}=buildPeriods(p.y,p.m,p.d);
+  const dk=dateKey(p.y,p.m,p.d);
+  const real=periods.filter(x=>!x.passing);
+  const off=nextDayOff(), last=lastDayOfSchool();
+  const wk=[]; const base=new Date(Date.UTC(p.y,p.m-1,p.d)); const dow=base.getUTCDay(); const mon=(dow===0?-6:1-dow);
+  for(let i=0;i<5;i++){const dt=new Date(base);dt.setUTCDate(base.getUTCDate()+mon+i);
+    const t=scheduleTypeFor(dt.getUTCFullYear(),dt.getUTCMonth()+1,dt.getUTCDate());
+    wk.push(dt.toLocaleDateString("en-US",{weekday:"short",timeZone:"UTC"})+" "+(SCHEDULE_LABELS[t]||t));}
+  return {
+    dayName:new Date(Date.UTC(p.y,p.m-1,p.d)).toLocaleDateString("en-US",{weekday:"long",timeZone:"UTC"}),
+    date:new Date(Date.UTC(p.y,p.m-1,p.d)).toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric",timeZone:"UTC"}),
+    scheduleType:SCHEDULE_LABELS[type]||type,
+    periods:real.map(x=>nameOf(x)+" "+fmtTime(x.start)+"-"+fmtTime(x.end)),
+    note:(liveNotes&&liveNotes[dk])||"",
+    todayEvents:eventsFor(dk).map(e=>e.t),
+    upcoming:upcomingEvents(4).map(e=>evDateLabel(e.y,e.m,e.d)+": "+e.ev.t),
+    nextDayOff:off?(off.name+" in "+off.days+" day"+(off.days===1?"":"s")):"",
+    lastDay:last?new Date(Date.UTC(last.y,last.m-1,last.d)).toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric",timeZone:"UTC"}):"",
+    weekAhead:wk
+  };
+}
+/* Plain-language fallback, built from the live period objects rather than by
+   re-parsing formatted strings (the old string-splitting produced "first bell AM"). */
+function localBrief(){
+  const p=nowParts(), {type,periods}=buildPeriods(p.y,p.m,p.d), dk=dateKey(p.y,p.m,p.d);
+  const real=periods.filter(x=>!x.passing);
+  const bits=[];
+  if(!real.length){ bits.push("No school today \u2014 "+(SCHEDULE_LABELS[type]||type).toLowerCase()+"."); }
+  else{
+    bits.push((SCHEDULE_LABELS[type]||type)+" schedule today \u2014 first bell "+
+      fmtTime(real[0].start)+", out at "+fmtTime(real[real.length-1].end)+".");
+    const lunch=real.find(x=>x.key==="LUNCH");
+    if(lunch) bits.push("Lunch is "+fmtTime(lunch.start)+"\u2013"+fmtTime(lunch.end)+".");
+  }
+  const note=(liveNotes&&liveNotes[dk])||""; if(note) bits.push(note+".");
+  const evs=eventsFor(dk).map(e=>e.t);
+  if(evs.length) bits.push(evs.length===1?(evs[0]+" today."):(evs.slice(0,2).join(" and ")+" today."));
+  const off=nextDayOff();
+  if(off) bits.push("Next day off: "+off.name+(off.days===1?" tomorrow.":" in "+off.days+" days."));
+  return bits.join(" ");
+}
+function renderBrief(text,src){
+  const el=G("briefBody"); if(!el) return;
+  el.innerHTML='<p class="brief-text">'+escapeHTML(text)+'</p>'+(src?'<div class="brief-src">'+escapeHTML(src)+'</div>':'');
+  const p=el.querySelector(".brief-text");
+  if(p){ p.classList.remove("in"); void p.offsetWidth; p.classList.add("in"); }
+}
+async function loadBrief(force){
+  const el=G("briefBody"); if(!el) return;
+  const p=nowParts(), dk=dateKey(p.y,p.m,p.d);
+  const cacheKey="spartan.brief."+dk+"."+settings.grade+"."+activeLunchSlot();
+  const btn=document.querySelector('[data-action="brief-refresh"]');
+  if(!force){ try{ const c=localStorage.getItem(cacheKey); if(c){ const j=JSON.parse(c); renderBrief(j.t,j.s); return; } }catch(e){} }
+  const ctx=briefContext();
+  // Show the locally-composed line straight away so the card is never empty,
+  // but keep the card marked "thinking" so the AI version replacing it reads as
+  // an upgrade rather than a flicker.
+  if(!force) renderBrief(localBrief(), "");
+  const card=G("briefCard"); if(card) card.classList.add("thinking");
+  if(btn) btn.classList.add("spin");
+  try{
+    if(!location.protocol.startsWith("http")) throw new Error("local file");
+    const res=await fetch("/.netlify/functions/summary",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(ctx)});
+    if(!res.ok) throw new Error("no summary");
+    const j=await res.json();
+    if(!j.summary) throw new Error("empty");
+    renderBrief(j.summary,"");
+    try{
+      Object.keys(localStorage).forEach(k=>{ if(k.startsWith("spartan.brief.")&&k!==cacheKey) localStorage.removeItem(k); });
+      localStorage.setItem(cacheKey,JSON.stringify({t:j.summary,s:""}));
+    }catch(e){}
+  }catch(e){
+    renderBrief(localBrief(), "");
+  } finally { if(btn) btn.classList.remove("spin"); const c2=G("briefCard"); if(c2) c2.classList.remove("thinking"); }
+}
+
+/* ===== CHANGELOG ===== */
+const APP_VERSION="1.2";
+const CHANGELOG=[
+  {v:"1.2",date:"August 22, 2026",title:"Ask anything, read anything",items:[
+    "<b>Ask your schedule.</b> Type a question \u2014 \u201cwhen does lunch end?\u201d, \u201cdo I have Chemistry tomorrow?\u201d \u2014 and get an answer. Common questions are answered instantly from the bell schedule itself, with no network call, so they cannot be wrong.",
+    "<b>Ask follows you.</b> A button in the corner (or the <b>/</b> key) opens it from any page.",
+    "<b>One AI panel.</b> The briefing and the ask box now share a card at the top of the page, instead of the briefing sitting halfway down.",
+    "<b>Thicker day bar.</b> The bar under the countdown is tall enough to read the shape of the day \u2014 long blocks against short ones \u2014 at a glance.",
+    "<b>This week, rebuilt.</b> It was drawing five identical blue blocks. Every day is now split into its real periods on one shared clock, so a block day cannot look like a regular day and an early release is visibly short.",
+    "<b>Calendar redesign.</b> Thirty tiny label pills are gone. Each day carries a colour spine instead, and a word only appears when that weekday is running something other than its usual schedule.",
+    "<b>Month at a glance.</b> School days, days off the usual schedule, early releases and days off, counted above the grid.",
+    "<b>Day view matches the home screen.</b> Tap any date to get the same big heading, the same coloured day bar and the same period list.",
+    "<b>Weekends and holidays point forward.</b> A day off used to print \u201cNo School\u201d three times over an empty screen. It now shows the next school day \u2014 its schedule, its periods, its events, and the countdown to first bell. Works the same for a holiday or for summer.",
+    "<b>\u201cNow\u201d is now \u201cHome.\u201d</b> And the sidebar finally has an icon for it.",
+    "<b>The wheel view is gone.</b> It broke in the redesign and the timeline does the job better.",
+    "<b>This week, rebuilt again.</b> A hairline of colour per day and a word only when that weekday is running something other than its usual schedule \u2014 replacing five stacked rainbows that looked identical on a normal week.",
+    "<b>Three facts under the countdown.</b> What is next, when you get out, and the next day off.",
+    "<b>Colour key on the calendar.</b> Only the schedule types that actually appear that month.",
+    "<b>Finals week had no name.</b> Six days of the year printed the raw word FINALS, and the exam blocks showed as FINALS_AM and FINALS_PM with no colour. Fixed, along with next summer\u2019s break label.",
+    "<b>Fixed a stale-data bug.</b> When the live school feed added a schedule change, the home screen could keep showing the old week.",
+    "<b>Wider calendar and settings, rounder chips.</b>",
+    "<b>Colours off the developer palette.</b> Every colour in the app was a default from a CSS framework. They now come from one system palette, and La Ca\u00f1ada\u2019s cardinal is available as an accent in Settings.",
+    "<b>The clock moves.</b> The marker on the day bar used to jump once a second. It travels now.",
+    "<b>Less glass, more legible.</b> Seven controls were frosting a surface that was already frosted \u2014 buttons, chips and toggles inside cards are flat now, which is what made everything look slightly muddy.",
+    "<b>8KB lighter.</b> Removed the leftover code from two view modes that no longer exist."]},
+  {v:"1.1",date:"August 19, 2026",title:"Smarter schedules",items:[
+    "<b>Fixed wrong \u201cNo School\u201d days.</b> Evening concerts and staff luncheons with \u201cHoliday\u201d in the name were marking school days as closed \u2014 including two this December.",
+    "<b>Block days in any order.</b> \u201cBlock Day 3,1,5\u201d now reads the same as \u201c1,3,5\u201d instead of falling back to a normal day.",
+    "<b>Assemblies and finals detected.</b> Events like \u201cHomecoming Assembly\u201d and finals weeks no longer show regular bell times.",
+    "<b>Early-release times shown.</b> When the calendar says \u201cEarly Release 1:05pm,\u201d the day now says so.",
+    "<b>2026\u201327 school year.</b> New breaks, holidays, block-day rotation, and finals weeks.",
+    "<b>Fixed lunch and 4th period.</b> 9\u201312 was showing the 7/8 lunch time \u2014 an hour early. Both grade bands now match the official 2026\u201327 bell schedule.",
+    "<b>Lunch swap button.</b> 7/8 and 9\u201312 trade the early lunch slot each year, so you can now switch it yourself.",
+    "<b>Finals schedule added.</b> Finals weeks use their own bell times instead of a normal day.",
+    "<b>Daily briefing.</b> A short summary of your day \u2014 schedule, events, and what\u2019s coming \u2014 written fresh each day.",
+    "<b>Smarter schedule detection.</b> Event titles the old rules misread are now understood, with 11 free AI endpoints as backup so it keeps working under load.",
+    "<b>Redesigned calendar.</b> Event counts per day, clearer block-day labels, and a Today button.",
+    "Typography and spacing updated to the current design system."
+  ]},
+  {v:"1.0",date:"May 28, 2026",title:"First release",items:[
+    "Live countdown to the end of the current period, on a colour-coded day bar.",
+    "Auto-syncing school calendar \u2014 special schedules apply themselves.",
+    "Your own class names, rooms, and teachers.",
+    "Week at a glance, countdowns, and tappable event details.",
+    "Install as an app, works offline, and share your setup with a friend."
+  ]}
+];
+function renderChangelog(){
+  const el=G("changelog"); if(!el) return;
+  el.innerHTML=CHANGELOG.map((e,i)=>
+    '<div class="log-entry"><div class="log-head">'+
+    '<span class="log-ver'+(i?" old":"")+'">v'+e.v+'</span>'+
+    '<span class="log-title">'+escapeHTML(e.title)+'</span>'+
+    '<span class="log-date">'+escapeHTML(e.date)+'</span></div>'+
+    '<ul class="log-items">'+e.items.map(x=>'<li>'+x+'</li>').join("")+'</ul></div>').join("");
+}
+
+/* ===== 11. THEME + NAV ===== */
+function systemDark(){return window.matchMedia&&matchMedia("(prefers-color-scheme:dark)").matches;}
+function effectiveTheme(){return settings.appearance==="system"?(systemDark()?"dark":"light"):settings.appearance;}
+function applyTheme(){const t=effectiveTheme();document.documentElement.setAttribute("data-theme",t);document.documentElement.style.setProperty("--accent",
+    (t==="dark"&&ACCENTS_DARK[settings.accent])||ACCENTS[settings.accent]||ACCENTS.blue);const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.setAttribute("content",t==="dark"?"#0a0a0a":"#e5e5e7");rerenderAll();}
+function applyNav(){document.documentElement.setAttribute("data-nav",settings.nav);}
+
+/* ===== NOTIFICATIONS (open-tab) ===== */
+let notifiedKeys=new Set();
+function notify(title,body){try{new Notification(title,{body});}catch(e){}}
+function enableNotify(on){
+  settings.notify=on;saveJSON("spartan.settings",settings);
+  if(on){
+    if(!("Notification"in window)){alert("This browser doesn't support notifications.");settings.notify=false;saveJSON("spartan.settings",settings);const sn=G("setNotify");if(sn)sn.checked=false;return;}
+    if(Notification.permission==="default"){Notification.requestPermission().then(perm=>{if(perm!=="granted"){settings.notify=false;saveJSON("spartan.settings",settings);const sn=G("setNotify");if(sn)sn.checked=false;}});}
+    else if(Notification.permission==="denied"){alert("Notifications are blocked in your browser settings — enable them for this site first.");settings.notify=false;saveJSON("spartan.settings",settings);const sn=G("setNotify");if(sn)sn.checked=false;}
+  }
+}
+function checkNotifications(){
+  if(!settings.notify||!("Notification"in window)||Notification.permission!=="granted")return;
+  const p=nowParts(),{periods}=buildPeriods(p.y,p.m,p.d),nowMin=minutesOfDay(p),lead=+settings.notifyMin||5,dk=dateKey(p.y,p.m,p.d);
+  periods.filter(x=>!x.passing).forEach(per=>{
+    const key=dk+"|"+per.key;
+    if(nowMin>=per.start-lead&&nowMin<per.start&&!notifiedKeys.has(key)){
+      const m=customMeta[per.key]||{},room=m.room?(" · "+m.room):"";
+      notify(nameOf(per)+" in "+lead+" min","Starts "+fmtTime(per.start)+room);
+      notifiedKeys.add(key);
+    }
+  });
+}
+function applyWallpaper(){const bg=document.querySelector(".bg");if(!bg)return;if(wallpaper){bg.style.backgroundImage='url("'+wallpaper+'")';bg.classList.add("has-wall");}else{bg.style.backgroundImage="";bg.classList.remove("has-wall");}}
+function handleWallpaperFile(file){if(!file)return;const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const max=1600;let w=img.width,h=img.height;if(w>max||h>max){const s=Math.min(max/w,max/h);w=Math.round(w*s);h=Math.round(h*s);}const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(img,0,0,w,h);let data;try{data=c.toDataURL("image/jpeg",0.82);}catch(e){data=reader.result;}try{localStorage.setItem("spartan.wallpaper",data);wallpaper=data;applyWallpaper();renderSettings();}catch(e){alert("That image is too large to save. Try a smaller one.");}};img.src=reader.result;};reader.readAsDataURL(file);}
+
+/* ===== 12. CALENDAR SYNC (silent) ===== */
+async function syncCalendar(){
+  const statusEl=G("calStatus");
+  if(!location.protocol.startsWith("http")){lastSyncOk=false;if(statusEl)statusEl.innerHTML="";return;}
+  try{
+    const gid=settings.grade==="middleSchool"?"2":"3";
+    const res=await fetch("/.netlify/functions/calendar?id="+gid,{cache:"no-store"});
+    if(!res.ok)throw new Error("no function");
+    const data=await res.json();liveEvents=data.events||{};liveOverrides=data.overrides||{};liveNotes=data.notes||{};lastSyncOk=true;
+    if(statusEl)statusEl.innerHTML=`<span class="cal-status"><span class="led"></span>Live — synced from the school calendar</span>`;
+    rerenderAll();
+    loadBrief(true);
+  }catch(e){liveEvents={};liveOverrides={};liveNotes={};lastSyncOk=false;if(statusEl)statusEl.innerHTML="";}
+}
+function buildShareLink(){const payload={s:settings,n:customNames,m:customMeta};const code=btoa(unescape(encodeURIComponent(JSON.stringify(payload))));return location.origin+location.pathname+"?import="+code;}
+async function refreshCalendarData(){
+  const btn=G("calRefresh");if(btn){btn.disabled=true;btn.textContent="Updating…";clearTimeout(btn._t);}
+  await syncCalendar();
+  if(btn){btn.disabled=false;btn.textContent=lastSyncOk?"Updated ✓":"Couldn't reach server";btn._t=setTimeout(()=>{if(btn)btn.textContent="Update";},2800);}
+}
+
+/* ===== 13. WIRING (event delegation) ===== */
+let currentPage="now";
+/* Jump to the Ask field from any page and put the cursor in it. */
+function focusAsk(){
+  if(currentPage!=="now") showPage("now");
+  const card=G("briefCard"), inp=G("askInput"), field=inp&&inp.closest(".ask-field");
+  if(card&&card.scrollIntoView) try{ card.scrollIntoView({behavior:"smooth",block:"center"}); }catch(e){}
+  if(field){ field.classList.add("flash"); setTimeout(()=>field.classList.remove("flash"),700); }
+  if(inp) setTimeout(()=>inp.focus({preventScroll:true}),160);
+}
+function showPage(pg){currentPage=pg;document.documentElement.setAttribute("data-view",pg);["now","cal","set"].forEach(x=>G("page-"+x).classList.toggle("hidden",x!==pg));document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("on",b.dataset.page===pg));if(pg==="cal")renderCalendar();if(pg==="set")renderSettings();if(pg==="now")renderNow();}
+function rerenderAll(){lastStageKey="";if(currentPage==="now")renderNow();if(currentPage==="cal")renderCalendar();}
+function setSetting(key,val){settings[key]=val;saveJSON("spartan.settings",settings);if(key==="appearance"||key==="accent")applyTheme();else if(key==="nav")applyNav();else rerenderAll();if(key==="grade")syncCalendar();if(currentPage==="set"){syncSegs();G("setP0").checked=settings.showP0;G("set24").checked=settings.h24;if(key==="showP0")renderClasses();}}
+
+document.addEventListener("click",e=>{
+  if(e.target.id==="evModal"){closeEventDetail();return;}
+  const evClose=e.target.closest('[data-action="ev-close"]');if(evClose){closeEventDetail();return;}
+  if(e.target.closest("#askFab")){ focusAsk(); return; }
+  const aq=e.target.closest("[data-askq]"); if(aq){ askSubmit(aq.dataset.askq); return; }
+  const gd=e.target.closest("[data-goday]");
+  if(gd){ const parts=gd.dataset.goday.split("/"); calSelected=dateKey(+parts[2],+parts[0],+parts[1]);
+    showPage("cal"); renderDayDetail(+parts[2],+parts[0],+parts[1]); return; }
+  const evr=e.target.closest("[data-ev]");if(evr){try{openEventDetail(JSON.parse(decodeURIComponent(evr.dataset.ev)));}catch(x){}return;}
+  const page=e.target.closest("[data-page]");if(page){showPage(page.dataset.page);return;}
+  const v=e.target.closest("[data-v]");if(v){const seg=v.closest("[data-seg]");if(seg){setSetting(seg.dataset.seg,v.dataset.v);return;}}
+  const act=e.target.closest("[data-action]");if(act){const a=act.dataset.action;if(a==="cal-prev"){calOffset--;calSelected=null;renderCalendar();}else if(a==="cal-next"){calOffset++;calSelected=null;renderCalendar();}else if(a==="wall-import"){const inp=G("wallInput");if(inp)inp.click();}else if(a==="wall-remove"){wallpaper="";try{localStorage.removeItem("spartan.wallpaper");}catch(e){}applyWallpaper();renderSettings();}else if(a==="cal-refresh"){refreshCalendarData();}else if(a==="brief-refresh"){loadBrief(true);}else if(a==="ask-send"){askSubmit((G("askInput")||{}).value);}else if(a==="cal-today"){calOffset=0;calSelected=null;renderCalendar();}else if(a==="share-copy"){const link=buildShareLink();const f=G("shareLink");if(f){f.style.display="block";f.value=link;f.focus();f.select();}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(link).then(()=>{act.textContent="Copied ✓";clearTimeout(act._t);act._t=setTimeout(()=>{act.textContent="Copy share link";},2200);}).catch(()=>{act.textContent="Select the link above ↑";});}else{act.textContent="Select the link above ↑";}}return;}
+});
+document.addEventListener("change",e=>{const t=e.target;if(t.id==="setP0")setSetting("showP0",t.checked);else if(t.id==="set24")setSetting("h24",t.checked);else if(t.id==="setNotify")enableNotify(t.checked);else if(t.id==="wallInput"){handleWallpaperFile(t.files&&t.files[0]);t.value="";}});
+document.addEventListener("keydown",e=>{
+  if(e.key==="Escape")closeEventDetail();
+  if(e.key==="Enter"&&e.target&&e.target.id==="askInput"){e.preventDefault();askSubmit(e.target.value);}
+  // "/" opens Ask from anywhere, unless you are already typing somewhere.
+  const t=e.target||{}, typing=t.tagName==="INPUT"||t.tagName==="TEXTAREA"||t.isContentEditable;
+  if(e.key==="/"&&!typing&&!e.metaKey&&!e.ctrlKey&&!e.altKey){ e.preventDefault(); focusAsk(); }
+});
+
+if(window.matchMedia){const mq=matchMedia("(prefers-color-scheme:dark)");(mq.addEventListener||mq.addListener).call(mq,"change",()=>{if(settings.appearance==="system")applyTheme();});}
+
+/* boot */
+/* URL handling: import a shared setup, and deep-link to a page (PWA shortcuts) */
+let initialPage="now";
+try{
+  const sp=new URLSearchParams(location.search);
+  if(sp.has("import")){
+    const data=JSON.parse(decodeURIComponent(escape(atob(sp.get("import")))));
+    if(data.s&&typeof data.s==="object")settings=Object.assign({},DEFAULT_SETTINGS,data.s);
+    if(data.n&&typeof data.n==="object")customNames=data.n;
+    if(data.m&&typeof data.m==="object")customMeta=data.m;
+    saveJSON("spartan.settings",settings);saveJSON("spartan.names",customNames);saveJSON("spartan.meta",customMeta);
+  }
+  if(sp.has("calendar"))initialPage="cal";else if(sp.has("settings"))initialPage="set";
+}catch(e){}
+if(location.search){try{history.replaceState("","",location.pathname);}catch(e){}}
+
+document.querySelectorAll("[data-icon]").forEach(function(el){var svg=icon(el.dataset.icon,17);if(el.textContent.trim()){el.insertAdjacentHTML("afterbegin",svg);}else{el.innerHTML=svg;}});
+applyNav();
+applyWallpaper();
+showPage(initialPage);
+applyTheme();
+syncCalendar();
+setInterval(()=>{if(currentPage==="now")renderNow();checkNotifications();},1000);
+if("serviceWorker"in navigator){window.addEventListener("load",()=>{navigator.serviceWorker.register("/serviceWorker.js").catch(()=>{});});}
+</script>
+</body>
+</html>

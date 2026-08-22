@@ -1,0 +1,135 @@
+# Spartan Go — how to make it stop reading as generic
+
+## 1. The honest diagnosis
+
+The structure of this app is not generic — the Stage (bare type on the page background with one glass surface beside it), the week strip that only prints a word on days that break their weekday norm, and the calendar's 3px color spine instead of thirty label pills are all real design decisions, and they're good ones. What's generic is everything *underneath* that: the entire color palette is Tailwind's default swatch set hard-coded in JS, nine surfaces are blurring each other into mud, and all fourteen glass surfaces resolve to one identical treatment because the design system's second axis (`data-material`) is declared in CSS and used on zero of them. In other words, you designed the layout and then defaulted the material — so the app looks like it was assembled from a component library rather than built for one high school, and no amount of layout cleverness survives a rainbow of blue-400 / emerald-400 / amber-400.
+
+---
+
+## 2. Rule violations to fix
+
+Ordered by how much you'll see the fix. All line numbers are the current `~/IDK/spartan-go/index.html` (1776 lines).
+
+| # | What | Rule it breaks | The fix |
+|---|---|---|---|
+| 1 | `PERIOD_COLORS` (905) and `SCHEDTYPE_COLORS` (906) are 18 literal Tailwind swatches — `#a78bfa` violet-400, `#60a5fa` blue-400, `#38bdf8` sky-400, `#34d399` emerald-400, `#fbbf24` amber-400, `#3b82f6` blue-500, `#8b5cf6` violet-500, `#94a3b8` slate-400… They paint the Stage rail, calendar spines, week bars, legend, stats, and sched-pill — essentially every colored pixel. `ACCENTS` (907) is otherwise a clean Apple list *except* `purple:"#8b5cf6"`, also Tailwind. | `anti-slop.md`: "**Don't:** default Tailwind colors (slate, gray, zinc, indigo, blue-500). **Do:** pull from `:root` tokens in the design system." | Declare `--blk-*` tokens in `:root`, key them to *kind of block* not period index (see §3.2), read them through the `getCSS()` helper you already have at 936. Swap `purple` to Apple's `#af52de`. |
+| 2 | Glass inside glass, seven times: `.ev-chip::before` (562) inside `#comingCard` (689); `.ask-chip::before` (502) and `.brief-refresh` (580) inside `#briefCard` (701); `.seg` (363) inside six Settings cards; `.icon-btn` (113), `.cal-today-btn` (281), `.mini-btn` (146) inside `.cal-main` (727). Plus `.modal-backdrop` blurs at 194 *under* the blurred `.modal-card`. | `SKILL.md`: "Don't stack glass on glass." `anti-slop.md`: "**Don't:** glass on glass (glass modal over glass nav over glass card → mud)." `components.md:200`: "**Glass on tiny chips.** A 12-px-tall chip with `backdrop-filter` is overkill. **Use a flat low-opacity background.**" | Make all seven flat: `background:var(--fill)` / `var(--fill-soft)`, `backdrop-filter:none`, delete the two chip `::before` blocks. Drop the blur off `.modal-backdrop` — the 40% scrim *is* the depth cue. Keep real glass on `.site-header`, `.site-sidebar`, `.ask-fab`, `.modal-card`. **This is the single mechanical cause of "muddy."** |
+| 3 | Same five components apply `backdrop-filter` to the element itself, not `::before` — lines 113, 146, 281, 363, 580. `.seg` is the worst: the filter is on the container, so it blurs its own `<button>` labels. | `foundations.md:140`: "`backdrop-filter` must NEVER be applied to the panel directly. Always use the `::before` pattern." | Same edit as #2 — going flat removes the filter entirely. You already implement the pattern correctly on `.glass`, `.site-header`, `.site-sidebar`, `.modal-card`, `.ask-fab`, so the technique isn't the problem; it just never reached the control layer. |
+| 4 | `.glass[data-material="opaque"]` at line 94 matches **nothing**. All 14 `.glass` elements (677, 681, 689, 701, 727, 740, 741, 754, 774, 782, 802, 814, 820, 827, 834) carry no `data-material`, so every surface in the app is Standard/24%. Where Opaque was wanted it got hardcoded as four duplicate `::before` blocks (196, 469, 502, 562). | `foundations.md:14`: "Set the material with the `data-material` attribute on the glass element." `foundations.md:34`: "**Opaque · 55% tint** … Use when legibility matters most: over busy or **text-heavy content**." | Put `data-material="opaque"` on `#dayRail` (a scroll list of 12–15px rows), `.cal-main` (a 42-cell grid), and `#briefCard` (body prose). Delete the four duplicate blocks. This is the second axis of your own system — right now it's inert. |
+| 5 | The FAB is Clear material on a solid-background page, with text in it: `<button class="ask-fab" data-material="clear">` (845) → `--glass-clear-filter: saturate(150%) blur(8px)` at 10% tint (471–472), over `--bg:#e5e5e7` (40). | `anti-slop.md`: "**Don't:** reach for Clear material on a flat-background page… On a flat `#f5f5f7` background, Clear is invisible — use Standard material instead." And: "**Don't:** put fine text on Clear glass." `foundations.md:224`: "Clear material is effectively invisible on a solid page background." | Delete `data-material="clear"` from line 845 and the rule at 471–472. The base `.ask-fab::before` is already Opaque, which is correct for floating chrome. |
+| 6 | Nested radius is broken on every card. `.glass` is `--radius-lg` = 20px (90) with `.card{padding:var(--space-6)}` = 24px (95) — 20 − 24 is negative, so no legal inner radius exists. Then children are set one step below the outer anyway: `.cell` 12px (292), `.period` 16px (262), `.class-row` 16px (381), `.ask-answer` 16px (505), `.ev-chip` 16px (560). Even `.day-rail` (428, 28px / 20px padding → 8) gives `.rail-row.now` 12px (447). | `layout-and-spacing.md:140-144`: "the inner radius should be `outer radius − padding` … **Equal inner and outer radii look wrong** — the corners go visually 'off-center.'" | Raise `.glass` to `--radius-xl` (28). 28 − 24 ≈ 4, snap to `--radius-xs` (8) — then every direct child becomes `--radius-xs` and the whole app becomes concentric with one edit. `.day-rail` already proves the arithmetic. |
+| 7 | The bottom edge blur runs the *band* ladder instead of the *edge* ladder. `.eb1–.eb5` (136–140) carry `--b: 1 / 1.5 / 2.5 / 4 / 8px` — but the masks `100/78/56/38/22` are copied verbatim from the edge recipe, proving the source. About 4× too weak; the bottom 74px does almost nothing. | `design-system.html:533-551`: `.edge-blur-layer--1 { --blur: 4px; } … --5 { --blur: 34px; /* heaviest — hugs the screen edge */ }`. The 1/1.5/2.5/4/8 set is `design-system.html:306`: "Mixed's band is AMBIENT — the pill is the primary glass, so **halve the band's blur strength**." | `.eb1{--b:4px} .eb2{--b:6px} .eb3{--b:10px} .eb4{--b:18px} .eb5{--b:34px}`. Masks unchanged. `.edge-bottom` is a standalone edge with no capsule above it, so it gets the full ladder. |
+| 8 | The top nav blur band renders in sidebar mode, where the header is hidden: `[data-nav="top"] .nav-blur-band,[data-nav="side"] .nav-blur-band{display:block}` (120) against `[data-nav="side"] .site-header{display:none}` (169). Above 860px that's a free-floating 72px frosted strip with nothing above it. | `design-system.html:304-305`: "Header blur band only shows in TOP nav mode (sidebar mode uses `sidebar-blur-band` instead)". | `[data-nav="side"] .nav-blur-band{display:none}`. One line. |
+| 9 | Chrome geometry is off-token on every dimension: `.site-header{top:14px;width:calc(100% - 28px);max-width:940px;height:54px}` (100), `.site-sidebar{top:14px;left:14px;bottom:14px;width:212px}` (151), `[data-nav="side"] main{padding-left:244px;padding-top:60px}` (167), `main{padding:124px 20px 92px}` (175). The 940px header cap also fights your own 1200px content container, so the pill floats visibly narrower than the page. | `design-system.html:166-174`: `.site-header { top: 16px; width: calc(100% - 32px); max-width: 1240px; height: 56px; }`. `navigation.md:142`: sidebar inset 16px, width 220px, content offset 252px. | Use the reference numbers: 16 / 32 / 56 / 1240 / 220 / 252. Then `main`'s padding becomes derivable (`calc(56px + var(--space-4) + var(--space-8))`) instead of a hand-tuned 124. |
+| 10 | The one documented eyebrow token is re-invented eight more ways. Correct at `.eyebrow` (97) and `.stage-eyebrow` (397); then 14 uppercase-label rules total, across sizes 11/12/13px and eight different trackings — `.02 .03 .04 .05 .06 .07 .08 .09em` — at `.modal-date` (198), `.dow span` (287), `.dd-dow` (331), `.gc-label` (215), `.stage-count .k` (427), `.wk-cell .d` (530), `.stage-facts .k` (547), `.aipanel-split` (484), `.ev-chip .d` (567). No two match. | `foundations.md:128`: "| Section eyebrow (##/###) | **13px** | **700** | **+0.09em** | UPPERCASE |" | One class + two modifiers: `.eyebrow`, `.eyebrow--sm` (11px, only where 13 genuinely won't fit), `.eyebrow--accent`. Keep `.09em` on all of them. Delete the other eight recipes. |
+| 11 | Reading text is set at 16px: `.brief-text` (575) and `.ask-answer` (505), both `font-size:16px;line-height:1.55`. | `foundations.md:134`: "⚠️ **15 vs 17:** product chat content reads at **15px**… Apple's Dynamic Type Body is 17pt — that's for long-form reading surfaces. **Don't mix them.**" 16 is precisely the split-the-difference value. | `font-size:15px;line-height:1.5`. |
+| 12 | Six invented shadows/blurs against two shadow tokens: `.navbtn.on` `0 1px 3px rgba(0,0,0,.12)` (111), `.seg button.on` same (367), `.switch .knob` `0 2px 5px rgba(0,0,0,.3)` (371), `.cal-status .led` `0 0 7px #34c759` (353), `.wheel svg` `drop-shadow(0 8px 16px…)` (245), `.modal-backdrop` `blur(6px)` (194). | `SKILL.md`: "Don't invent new color/radius/shadow/spacing values. Use tokens." `foundations.md`: `--glass-shadow-standard: 0 10px 40px rgba(0,0,0,0.10)`. | Name the raised state once (`--shadow-raised`) and use it for all three on-states; drop the `.modal-backdrop` blur per #2; the LED glow can use the same green it already fills with. |
+| 13 | ~110 off-scale spacing values. `--space-14` and `--space-20` were **never declared** — line 60 stops at `--space-10`. `var(--space-*)` is used 54 times against ~148 raw px, of which off-scale: `10px` ×17, `6px` ×15, `14px` ×9, `5px` ×8, `7px` ×6, `9px` ×3, `11px` ×2, plus 18/30/60/92/124/244. E.g. `.grid{gap:5px}` (288), `.cal-stat{gap:7px;padding:5px 11px}` (351), `.setting{padding:11px 0}` (359). | `layout-and-spacing.md:85`: "Every gap is a step on this one scale… **Never type a random `13px`/`17px`/`23px`.**" And the scale itself: `--space-14: 56px; /* between major sections */`, `--space-20: 80px; /* big section breathing room */` | Add the two missing steps. Snap: `5,6,7 → --space-2`; `9,10,11 → --space-3`; `14 → --space-4`; `18 → --space-5`. Then use `--space-20` above `.mosaic` — right now your largest break anywhere is 40px, the same order as a card's own padding, which is why nothing says "new section." |
+| 14 | **Live bug.** Focus rings freeze the accent: `.ask-field.flash{box-shadow:0 0 0 3px rgba(0,113,227,.28)}` (482) and `.ask-field:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,113,227,.18)}` (490), while `applyTheme()` rewrites `--accent` at runtime. Pick orange in Settings and the border turns orange while the glow stays blue. | `anti-slop.md` acceptance checklist: "All color, radius, shadow, filter, and spacing values come from `:root` CSS variables." | `--accent-ring: color-mix(in srgb, var(--accent) 18%, transparent)`. Two lines. |
+| 15 | Motion tokens declared at line 61 (`--t-fast:150ms ease; --t-med:220ms cubic-bezier(.2,.9,.3,1)`) and then bypassed nine times: `.page{animation:fade .32s}` (161), `.modal-backdrop.open{.2s}` (178), `.switch .track/.knob{transition:.2s}` (370–371, browser-default ease), `briefIn` at both `.4s` (493) and `.45s` (575), `spin` at both `900ms` (570) and `1.6s` (577). | `SKILL.md`: "Don't invent new color/radius/shadow/spacing values. **Use tokens.**" | Add `--t-enter:320ms cubic-bezier(.2,.9,.3,1)` and `--t-spin:1.1s linear`, then use the four tokens everywhere. `.switch` especially — it's the one control whose motion a user actually watches. |
+| 16 | ~110 lines of dead stylesheet. `renderWheelInto` (949) and `renderTimelineInto` (968) have zero call sites; `.tl-*` (221–240), `.wheel*` (243–251), `.week-strip/.wk-dow/.wk-num/.wk-type` (202–207), `.greeting/.gc-*` (209–215), `.now-cols` (178–180), `.top-cols` (595–599) appear nowhere in markup. `--font-math` (57) and `--font-wordmark` (58) are declared and referenced zero times. `APP_VERSION="1.1"` (1607) sits under a changelog whose newest entry is `v:"1.2"`. | Not an aesthetic rule — but it makes the stylesheet unreviewable. Half the type rules in the file render nothing, so you can't tell which half is real. | Delete. ~8KB. Do this *before* the token cleanup or you'll spend an hour fixing CSS nobody sees. |
+
+**Three that need your decision, not my fix:**
+
+| # | What | The tension |
+|---|---|---|
+| 17 | The wallpaper importer puts a photo on the page background: `.bg.has-wall` (143–145), `applyWallpaper()` (1688), Settings control at 795. | `SKILL.md` → User overrides, marked "read first, these win over everything": "**Backgrounds are always a solid color**… **Do NOT use gradients, mesh, or imagery on `body`.**" This is a deliberate product feature, not an oversight, so it's your call. If you keep it: raise the 14% scrim, and promote every `.glass` to Opaque when `.has-wall` is set — 24% tint over an arbitrary photo makes `--text-3` at 12px unreadable. That needs #4 fixed first. |
+| 18 | The Ask field is a pill: `.ask-field{height:54px;border-radius:var(--radius-pill)}` (487–488). | `layout-and-spacing.md:135-136`: "Is it a **container** — card, panel, popover, modal, image, **input**? → **Rounded rectangle**." The rule is unambiguous — but Apple's own search fields are pills and this reads as a search field. I'd overrule the doc here. Just do it consciously. |
+| 19 | Icons are Lucide defaults — twelve flat `stroke-width="2"` round-cap paths (1499–1516), sized by a hardcoded `icon(name, 17)` at 1766 and then fought by five CSS overrides. | **Your reference contradicts itself.** `anti-slop.md`: "**Do:** inline SVG icons (**2px stroke**, `currentColor`, no fill)" — exactly what you built, and your comment at 1499 cites it. `design-system.html` §icons: Solar **line-duotone** only, 1.5 stroke, secondary tone pinned at 0.45, sized at `1em` so it inherits. `SKILL.md` breaks the tie for design-system.html. Ask yourself which you want, then **fix the stale line in `anti-slop.md`** either way. The sub-claim that holds regardless: hardcoding 17px and then overriding it five times is wrong under both. |
+
+---
+
+## 3. What would actually give it character
+
+The thesis: **a generic dashboard has to be legible to a stranger. Your app never has a stranger.** Every user walks the same campus, has the same passing period, eats at one of two lunch times, and gets confused by the same six weeks in January. That's an enormous license to be specific in a way Google Calendar can never be. You currently spend almost none of it.
+
+### 3.1 Kill "Good morning" — it's the single biggest tell on the page
+Line 1326: `gr.textContent = h<12 ? "Good morning" : (h<18 ? "Good afternoon" : "Good evening")` — rendered at `clamp(22px,3vw,34px)` (459), the second-largest string on the home screen, saying something the device clock already said.
+
+**Not decoration:** the Stage is your one bare-type moment, and this is the hole in its argument. Everything around it (`stageState`, `stageClock`, `stageRail`) is specific to today; this one line could belong to a weather widget. You know things the OS doesn't — which schedule shape today is, whether block days are swapped, whether it's a minimum day, how many school days to finals. Any of those at 34px is instantly not-generic.
+
+**Cost:** ~20 lines. A `stageLede(M)` function that ranks by how unusual the day is: no-school → minimum → finals → assembly → block → the ordinary case. Every input already exists in `M`.
+
+### 3.2 Color by kind of block, in your school's colors — not by period index
+Right now Period 1 is blue-400, Period 2 is sky-400, Period 3 is emerald-400. That hue encodes nothing a student can use: it doesn't say class vs. break vs. lunch, and it doesn't say "the class I care about."
+
+**Not decoration:** a seven-hue bar communicates *"this is a chart."* That's the generic-dashboard register. Two hues plus neutrals — instruction / lunch / break / passing / unusual — communicates *"this is a schedule."* And in LCHS's actual green and gold (look up the real hexes; don't take a guess from me), it communicates *"this is our school's app"* before a single word is read. Add `spartan` to `ACCENTS` (907) and make it the default — a green-and-gold school currently ships with Apple demo blue.
+
+**Cost:** the token block plus a rewritten `segColor` — maybe 30 lines, and it fixes violation #1 at the same time.
+
+**The extension worth building next:** `renderClasses` (1486) already collects name, room, and teacher per period. One more field — a six-swatch color picker per class — turns the day bar from a generic rainbow into *this student's* day. 80% of the plumbing exists.
+
+### 3.3 The January block switch
+`SCHEDULE.dateRanges.customWeeks.BLOCK_SWITCH` spans `01/06/2027` to `02/16/2027` (864) — six weeks where odd and even are flipped and everyone on campus gets it wrong at least once. Today your app knows this and says nothing about it.
+
+**Not decoration:** this is plausibly the most useful sentence this app will produce all year. A persistent line — *"Block days are swapped until Feb 16"* — is a thing only someone who attends the school would think to build, and only this app has the data to say.
+
+**Cost:** ~10 lines. A date check against the range you've already parsed, and one line in the Stage or the day-rail header.
+
+### 3.4 The lunch stagger, said out loud
+`LUNCH_PATTERNS` (889) and `activeLunchSlot()` (900) exist and are fully wired — but they only ever surface as a Settings toggle.
+
+**Not decoration:** on the LUNCH row of the day rail: *"you eat at 11:40 — 9–12 eats at 12:42."* One sentence, and it proves the author goes to the school. It also answers a question students genuinely ask each other ("are you A or B lunch?"). No general-purpose calendar app can produce it.
+
+**Cost:** ~8 lines in `paintRail`. The data is already resolved.
+
+### 3.5 Fill the empty half of the mosaic with "Different this week"
+`.mosaic` (512) is a 12-column grid with **one child** — `#briefCard` (701) at `m12` — and `.m4 .m5 .m7 .m8` are never used. Inside it, `.brief-text{max-width:68ch}` (575) caps the paragraph at ~620px inside an ~1150px card. A big frosted rectangle with a paragraph in the top-left corner is the most generic object on the page.
+
+**Not decoration:** the second column is already computed and thrown away. `renderWeekBars` (1258) knows which days this week are off their weekday norm; `renderFacts` (1282) knows the next schedule change. Make `#briefCard` `m7`, add a `m5` companion listing only the abnormal days — and its empty state writes itself: *"Nothing unusual. Normal week."* That's a better empty state than most shipped apps have.
+
+**Cost:** ~25 lines and one markup block. Zero new data.
+
+### 3.6 Make time actually move
+`paintClock` (1164) swaps `innerHTML` once a second. `.stage-rail .nowmark` (422) has no transition, so the marker *steps* rather than moves. You already have the right instinct once — `@keyframes stageBreathe` on the final minute (410) — and use it exactly once.
+
+**Not decoration:** this is the one claim a bell-schedule app has that no dashboard has — it is *about* elapsed time. `transition: left 1s linear` on `.nowmark` and `transition: width 1s linear` on `.rail-prog>i` turns a chart into a clock. That is a category change for two lines of CSS.
+
+**Cost:** two lines. Do this first; it's the best ratio in the document.
+
+### 3.7 Speak the school's vocabulary, not the config file's
+`SCHEDULE_LABELS` (903) renders `"Block (odd)"` — a parenthetical from a JSON file. Students say "odd block," or just "1-3-5." `"CAASPP rev (odd)"` is unreadable to a human. These strings appear in the Stage eyebrow, every calendar cell label, the week strip, and the day-rail note.
+
+**Not decoration:** `.cell .clabel` is 10px in a ~90px cell (309), so "Block (odd)" ellipsizes where `1·3·5` wouldn't — the vocabulary fix is also a legibility fix. Same problem in the chrome: `"Update"` (737) on a button whose actual job is re-pulling the LCUSD feed, sitting next to a pill that already says "Live — synced from the school calendar"; and `"Couldn't reach server"` (1712), which is developer register in a product for students.
+
+Your own best voice is already in the file — `askChips` (1055–1064) generates *"When does lunch end?"* only when today has a lunch, and *"Do I have [class] tomorrow?"* only when the student has named classes. That's genuinely good contextual copy. Nothing else in the app matches it.
+
+**Cost:** two label maps (`SCHEDULE_LABELS` + a `SCHEDULE_SHORT` for cells) and about six string edits.
+
+### 3.8 Give the day rail the gradient variant — one hero surface, not fourteen panels
+Your markup states the hierarchy explicitly: line 655, *"The left column is deliberately NOT a card … so the one glass surface (the day rail) has nothing competing with it,"* and line 427, *"the single glass surface on the first screen."* Then `.day-rail` gets the identical border, shadow, tint, and material as a Settings card two pages away. The idea is in the comments and absent from the pixels.
+
+**Not decoration:** `design-system.html` reserves the **Gradient variant** (`--glass-gradient-light` / `-dark`) for exactly this — one surface that should look like *glass* rather than like *a panel*. Same filter, only the background changes. One surface gets a directional sheen; every other stays flat; the hierarchy your comment describes finally exists.
+
+**Cost:** two tokens copied verbatim from the reference plus two selectors.
+
+### 3.9 Put bell times in the mono face
+`--font-mono` is used once, on the FAB's `<kbd>` (477). `--font-wordmark` and `--font-math` are declared and used zero times. Meanwhile `tabular-nums` appears 15 times — the file already knows it's a numbers app. Right now `10:44 AM` and `AP Biology` are the same typeface, separated only by 12px and `--text-3`.
+
+**Not decoration:** a schedule is fundamentally a table of times. Giving bell times and the version string SF Mono makes the hierarchy *structural* rather than tonal — and it's a distinction no AI default reaches for, because the default is one face at one weight everywhere. Keep `.stage-clock` rounded; it's the headline, not data.
+
+**Cost:** one selector list. `--font-wordmark` on `.brand` / `.sb-brand` is the other free one (that's literally what the token is for) — and drop the blue-second-word split while you're there; two-tone brand names are their own tell.
+
+---
+
+## 4. Do not do
+
+These would *feel* like character and are slop by your own document.
+
+- **Don't add a gradient, mesh, or photo background to fix "flatness."** `SKILL.md` → User overrides: "**Backgrounds are always a solid color**… Do NOT use gradients, mesh, or imagery on `body`. One solid color per page." The override explicitly anticipates this: "Yes, this contradicts the design system's pitfall about 'flat solid backgrounds behind glass.' … **Do not 'fix' this by adding background color back.**" (This is also why #17 above is a real question, not a rhetorical one.)
+- **Don't reach for a green→gold gradient** because I said use school colors. `anti-slop.md`: "**Don't:** generic purple→pink gradients… **Do:** … Single dominant color, sharp accents." One dominant hue, sharp accents. A two-stop brand gradient is the same move in different paint.
+- **Don't add a mascot emoji, a 🏛️, or a 🎓 anywhere.** `anti-slop.md`: "**Don't:** emoji icons (🚀 ✨ 🎯) as section markers, button decorators, or list bullets." Your file already respects this and says so in a comment at 1499 — don't lose it while adding "school spirit." Same applies to the `×` at 1436, `✓` at 1712, and `→` in the modal links: those are glyphs doing an icon's job.
+- **Don't add more glass to make it feel richer.** The problem is nine surfaces sampling each other, not too few. `anti-slop.md`: "**Do:** one glass layer per visual depth." Fixing #2 will make the app look *more* designed, not less, even though it removes effects.
+- **Don't add a school photo hero above the Stage.** `anti-slop.md`: "**Don't:** stock Unsplash hero images… **Do:** for hero areas, use a live UI demo, an abstract SVG, or generated imagery specific to the product." Your Stage *is* the live UI demo. A campus photo on top of it would be the exact substitution the rule names.
+- **Don't turn `.stage-facts` into three feature cards.** It's currently one card with hairline-divided cells (541–547) — that's the *correction*, and your comment at 540 says so. `anti-slop.md`: "**Don't:** three equal columns of equal-height cards for everything." Weighting the columns is a fine idea; splitting them into cards is a regression.
+- **Don't add inset white glows or "glass thickness" highlights.** `anti-slop.md`: "**Don't:** fake 'glass thickness' highlights, inset white glows, 2010-era skeuomorphism. **Do:** the 0.5px hairline border in the design system *is* the entire thickness cue. **Nothing else.**"
+- **Don't push blur higher to make glass read stronger.** `anti-slop.md`: "**Don't:** over-blurring (`backdrop-filter: blur(40px+)`) … Never more than 24px." Your `--glass-standard-filter: saturate(175%) blur(10px)` is **correct** — it matches `design-system.html`'s `--glass-medium-filter`, whose own comment reads "STANDARD material — the default chrome glass." If anyone tells you to raise it to `saturate(220%) blur(16px)`, that's the *Opaque* filter and it will break the material mapping.
+- **Don't write a tagline.** "Your day, at a glance." "Never miss a bell." `anti-slop.md`: "**Don't:** 'SaaS lorem'… **Do:** concrete, specific language about what the product actually does." A schedule app's copy should be facts about today, not a positioning statement.
+- **Don't add animation everywhere to compensate.** The one motion change worth making is §3.6 — the now-marker moving continuously, because the app is *about* elapsed time. Hover lifts and stagger-in transitions on every card are the generic-dashboard move with a different name.
+- **Don't ship a fourth uppercase-label recipe** while implementing §3. Fourteen exist. Add none.
+
+---
+
+**If you only do four things:** delete the dead code (#16), replace the Tailwind palette with block-kind tokens in your school's colors (#1 + §3.2), flatten the seven glass-on-glass controls (#2 + #3), and put `transition: left 1s linear` on the now-marker (§3.6). Those four cover the palette, the muddiness, the dead weight, and the one thing this app can do that nothing else can.
+
+No files were edited.
