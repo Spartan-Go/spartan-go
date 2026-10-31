@@ -19,32 +19,27 @@
 // ⚠️ NAMING TRAP: on Zhipu, "-flashx" is PAID and one letter from the free
 //    "-flash" (glm-4.7-flashx = $0.07/$0.40). Never add an x.
 const PROVIDERS = [
-  // Google Gemini — every id below reads "Free of charge" in the Free Tier
-  // column of ai.google.dev pricing. The allowance is counted PER MODEL, so
-  // listing several multiplies headroom. Fastest first.
-  { id: "gemini", keys: ["GOOGLE_API_KEY", "GEMINI_API_KEY"],
-    base: "https://generativelanguage.googleapis.com/v1beta/openai",
-    models: [
-      "gemini-3.5-flash-lite",   // 522ms
-      "gemini-2.5-flash",        // 525ms
-      "gemini-3.5-flash",        // 706ms
-      "gemini-3.1-flash-lite",   // 869ms  (shutdown 2027-05-07)
-      "gemini-3-flash-preview",  // 1048ms
-      "gemini-3.6-flash",        // 1173ms
-      "gemini-3.7-flash",        // 1604ms — newest free model
-      // Gemma has NO paid price at all ("Not available" in the paid column), so
-      // it cannot bill even if billing is switched on later. Kept last because
-      // it emits an inline <thought> scratchpad, which callModel strips.
-      "gemma-4-31b-it",
-      "gemma-4-26b-a4b-it",
-    ] },
-
-  // Zhipu GLM — the only free TEXT ids. 4.5-flash is retired on the China
-  // platform but still served and still listed Free internationally, and it
-  // answers while 4.7-flash is usually saturated (concurrency 1), so it leads.
+  // Probed live 2026-10-30. GLM is the only chain that answers, and it answers
+  // in ~500ms, so it leads. Previously Gemini led with nine models; every one
+  // of them now returns 402 and they were pure latency in front of the one
+  // provider that works.
   { id: "glm", keys: ["ZHIPU_API_KEY", "GLM_API_KEY", "LLM_API_KEY"],
     base: "https://api.z.ai/api/paas/v4",
     models: ["glm-4.5-flash", "glm-4.7-flash"] },
+
+  // Gemini: kept so the chain heals itself the moment billing is sorted, but
+  // behind GLM. The 3.5 / 3.6 / 3.7 ids hardcoded in August no longer exist —
+  // these are the ids the key can actually see as of 2026-10-30. The whole
+  // project currently answers 402 "prepayment credits are depleted", which is
+  // a billing state on the key, not a quota we can wait out.
+  { id: "gemini", keys: ["GOOGLE_API_KEY", "GEMINI_API_KEY"],
+    base: "https://generativelanguage.googleapis.com/v1beta/openai",
+    models: [
+      "gemini-flash-lite-latest",
+      "gemini-2.5-flash",
+      "gemini-3.1-flash-lite",
+      "gemini-3-flash-preview",
+    ] },
 ];
 
 // Excluded despite being free on paper:
@@ -125,7 +120,7 @@ async function callModel(cand, prompt, opts) {
   else if (/^glm/i.test(cand.model)) body.thinking = { type: "disabled" };
 
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 9000);
+  const timer = setTimeout(() => ctl.abort(), o.timeoutMs || 9000);
   try {
     const res = await fetch(cand.base + "/chat/completions", {
       method: "POST", signal: ctl.signal,
@@ -174,8 +169,11 @@ async function chat(prompt, opts) {
   const o = opts || {};
   const cands = llmCandidates();
   if (!cands.length) return null;
-  const offset = Math.floor(Math.random() * cands.length);
-  const ordered = cands.map((_, i) => cands[(offset + i) % cands.length]);
+  // The order in PROVIDERS is deliberate — fastest, most reliable first. This
+  // used to be rotated by a random offset to spread load across free tiers,
+  // which meant a call could spend its whole budget on dead providers before
+  // reaching the one that works. A fallback chain has to be a chain.
+  const ordered = cands;
   const BATCH = o.batch || 3;
   for (let i = 0; i < ordered.length; i += BATCH) {
     const batch = ordered.slice(i, i + BATCH);
