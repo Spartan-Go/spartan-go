@@ -1574,8 +1574,14 @@ async function loadBrief(force){
 }
 
 /* ===== CHANGELOG ===== */
-const APP_VERSION="1.2";
+const APP_VERSION="1.3";
 const CHANGELOG=[
+  {v:"1.3",date:"October 30, 2026",title:"The assistant answers again",items:[
+    "<b>Unique questions work.</b> Anything beyond the common ones had been answering \u201cI couldn\u2019t reach the assistant\u201d since August. The code that built each question\u2019s fact sheet had been deleted by mistake, so unusual questions failed before ever reaching the network \u2014 and the error message blamed the connection.",
+    "<b>Class-by-class answers.</b> \u201cDo I have Chemistry on Wednesday?\u201d now knows a block day only runs half your periods, instead of guessing from the day type.",
+    "<b>Daily briefing restored.</b> It had been timing out while the app tried nine retired AI models before reaching the one that still answers.",
+    "<b>Faster.</b> About 1 second, down from 5\u201310 seconds or an outright failure.",
+    "<b>Model list refreshed.</b> Several of the free models the app relied on were retired over the past two months."]},
   {v:"1.2",date:"August 22, 2026",title:"Ask anything, read anything",items:[
     "<b>Ask your schedule.</b> Type a question \u2014 \u201cwhen does lunch end?\u201d, \u201cdo I have Chemistry tomorrow?\u201d \u2014 and get an answer. Common questions are answered instantly from the bell schedule itself, with no network call, so they cannot be wrong.",
     "<b>Ask follows you.</b> A button in the corner (or the <b>/</b> key) opens it from any page.",
