@@ -202,6 +202,18 @@ describe('Ask', () => {
 	it('answers next-class questions locally', () => {
 		expect(askLocal("what's next", mon9)).toMatch(/^Period 2 at 9:32 AM, in \d+:\d\d\.$/);
 	});
+	it('answers about the break that was named, not just the next day off', () => {
+		// Veterans Day (11/11) comes first; Fall/Thanksgiving Break starts Mon 11/23.
+		const a = askLocal('How many school days until Thanksgiving break?', mon9);
+		expect(a).toMatch(/starts Mon, Nov 23, 21 days from now \(13 school days after today\)\.$/);
+		expect(askLocal('when is winter break', mon9)).toMatch(/starts Mon, Dec 21/);
+	});
+	it('counts school days when the question asks for school days', () => {
+		expect(askLocal('how many school days until the next day off', mon9)).toMatch(
+			/is in 9 days\. 6 school days after today\.$/
+		);
+		expect(askLocal("when's the next day off?", mon9)).toMatch(/is in 9 days\.$/);
+	});
 	it('hands unusual questions to the model', () => {
 		expect(askLocal('is chemistry hard', mon9)).toBeNull();
 	});

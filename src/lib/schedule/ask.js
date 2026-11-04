@@ -15,6 +15,7 @@ import {
 	scheduleTypeFor,
 	eventsFor,
 	nextDayOff,
+	schoolDaysUntil,
 	lastDayOfSchool,
 	holidayLabel,
 	activeLunchSlot
@@ -26,6 +27,26 @@ import { settings, customNames } from '#lib/state/settings.svelte.js';
 const LABELS = PERIOD_LABELS;
 
 /** @typedef {import('./time.js').Parts} Parts */
+
+// Breaks a student might ask about by name. `ask` spots it in the question;
+// `match` finds it in the calendar, where the feed and our labels may name the
+// same days differently (Fall Break vs "Thanksgiving Break - No School").
+// Lunar New Year comes before New Year so it isn't taken for winter break.
+const NAMED_BREAKS = [
+	{ ask: /\blunar new year\b/, match: /lunar/i },
+	{ ask: /\b(thanksgiving|fall break)\b/, match: /thanksgiving|fall break/i },
+	{ ask: /\b(winter break|christmas|new year)/, match: /winter|christmas|new year/i },
+	{ ask: /\bspring break\b/, match: /spring break/i },
+	{ ask: /\bsummer\b/, match: /summer/i },
+	{ ask: /\bveterans\b/, match: /veterans/i },
+	{ ask: /\b(mlk|martin luther king)\b/, match: /martin luther king|mlk/i },
+	{ ask: /\bpresidents?'? ?day\b/, match: /president|lincoln|washington/i },
+	{ ask: /\blabor day\b/, match: /labor day/i },
+	{ ask: /\bmemorial day\b/, match: /memorial/i }
+];
+
+const plural = (/** @type {number} */ n, /** @type {string} */ w) =>
+	n + ' ' + w + (n === 1 ? '' : 's');
 
 /**
  * Instant answer, or null to hand the question to the model.
@@ -69,14 +90,39 @@ export function askLocal(qRaw, p) {
 		const r = roomLine(M.cur);
 		return M.title + ' until ' + fmtTime(M.cur.end) + '.' + (r ? ' ' + r + '.' : '');
 	}
+	// A break asked about by name means THAT break. This used to answer
+	// "how many days until Thanksgiving break?" with the next day off.
+	const named = NAMED_BREAKS.find((b) => b.ask.test(q));
+	if (named && /\b(when|how many|how long|until|till|starts?|begins?|next|day off|off)\b/.test(q)) {
+		const off = nextDayOff(today, named.match);
+		if (!off) return null; // not on the calendar yet: let the model say so
+		const when = fmtDate(off.y, off.m, off.d, { weekday: 'short', month: 'short', day: 'numeric' });
+		const sd = schoolDaysUntil(today, off.y, off.m, off.d);
+		return (
+			holidayLabel(off.name) +
+			' starts ' +
+			when +
+			', ' +
+			plural(off.days, 'day') +
+			' from now (' +
+			plural(sd, 'school day') +
+			' after today).'
+		);
+	}
 	if (
 		/\b(day off|no school|holiday|break)\b/.test(q) &&
 		/\b(next|when|how many|how long)\b/.test(q)
 	) {
 		const off = nextDayOff(today);
-		return off
-			? holidayLabel(off.name) + ' is in ' + off.days + ' day' + (off.days === 1 ? '' : 's') + '.'
-			: 'No day off found in the next few months.';
+		if (!off) return 'No day off found in the next few months.';
+		const a = holidayLabel(off.name) + ' is in ' + plural(off.days, 'day') + '.';
+		// "How many SCHOOL days" counts school days, not calendar days.
+		return /\bschool days?\b/.test(q)
+			? a +
+					' ' +
+					plural(schoolDaysUntil(today, off.y, off.m, off.d), 'school day') +
+					' after today.'
+			: a;
 	}
 	if (/\b(school (end|out|over)|last bell|dismiss)/.test(q) && M.real.length)
 		return 'School ends at ' + fmtTime(M.dayEnd) + ' today.';

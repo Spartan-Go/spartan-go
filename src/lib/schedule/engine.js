@@ -245,15 +245,25 @@ export function evDateLabel(today, y, m, d) {
 
 /* ---------- calendar questions ---------- */
 
-/** Next weekday with no school, within ~6 months. @param {Ymd} today */
-export function nextDayOff(today) {
-	for (let i = 1; i <= 170; i++) {
+/**
+ * Next weekday with no school, within ~6 months. With `match`, the next one
+ * whose name (the feed's title for that day, or the break's label) matches,
+ * within a year: /thanksgiving/ finds Thanksgiving, not the next day off.
+ * @param {Ymd} today @param {RegExp} [match]
+ */
+export function nextDayOff(today, match) {
+	for (let i = 1; i <= (match ? 370 : 170); i++) {
 		const { y, m, d } = addDays(today, i);
 		const wd = weekdayOf(y, m, d);
 		if (wd === 0 || wd === 6) continue;
 		const t = scheduleTypeFor(y, m, d);
 		if (isNoSchool(t)) {
 			const evs = eventsFor(dateKey(y, m, d));
+			if (match) {
+				const hit = [...evs.map((e) => e.t), typeLabel(t)].find((n) => match.test(n));
+				if (hit) return { name: hit, days: i, y, m, d };
+				continue;
+			}
 			return {
 				name: evs.length ? evs[0].t : /** @type {any} */ (SCHEDULE_LABELS)[t] || 'No school',
 				days: i,

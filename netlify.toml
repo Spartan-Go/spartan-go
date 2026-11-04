@@ -12,4 +12,4 @@
 [[headers]]
   for = "/serviceWorker.js"
   [headers.values]
-    Cache-Control = "no-cache"
+    cache-control = "no-cache"  # lowercase, like the adapter's own rules
