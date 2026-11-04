@@ -1,13 +1,15 @@
-# Netlify config for Spartan Go.
-# Deploy: drag this whole "spartan-go" folder into Netlify, or `netlify deploy`.
-# The static site is served from the folder root; the calendar sync runs as a function.
-
+# Spartan Go on Netlify, built with SvelteKit (@sveltejs/adapter-netlify).
+# Connect this repo to the site and every push to the production branch builds
+# and deploys; the /api routes become Netlify functions automatically.
 [build]
-  publish = "."
-  functions = "netlify/functions"
+  command = "npm run build"
+  publish = "build"
 
-# Cache the calendar response at the edge for 30 min so we don't hammer the feeds.
+[build.environment]
+  NODE_VERSION = "24"
+
+# The worker must always be re-checked, or installed copies can sit on an old one.
 [[headers]]
-  for = "/.netlify/functions/calendar"
+  for = "/serviceWorker.js"
   [headers.values]
-    Cache-Control = "public, max-age=1800"
+    Cache-Control = "no-cache"

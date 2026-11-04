@@ -1,0 +1,101 @@
+/** Newest first. Items may contain <b> — trusted, authored here. */
+export const APP_VERSION = '2.0';
+export const CHANGELOG = [
+	{
+		v: '2.0',
+		date: 'November 3, 2026',
+		title: 'Rebuilt on SvelteKit',
+		items: [
+			'<b>Same app, new foundation.</b> Spartan Go was one 1,800-line file. It is now a SvelteKit app split into components, so a change to one part of the page can no longer quietly break another.',
+			'<b>Checked against the old version, day by day.</b> Before the switch, the new schedule engine and the old one were run side by side on every day of the school year, for both grade bands, every lunch setting and Period 0 on and off \\u2014 4,800 comparisons, all identical.',
+			'<b>Tested.</b> The bell times students rely on are now pinned by automated tests, so a mistake like the one that broke Ask for two months gets caught before it ships.',
+			'<b>Real page addresses.</b> Calendar and Settings have their own links, and the back button works between them.',
+			'<b>Your classes and settings carry over.</b> Nothing to re-enter.',
+			'<b>Fixed:</b> the Calendar icon in the sidebar was blank.'
+		]
+	},
+	{
+		v: '1.4',
+		date: 'October 31, 2026',
+		title: 'Rebuilt on the new design system',
+		items: [
+			'<b>Glass only where it belongs.</b> Bars, the sidebar, dialogs and the Ask button are glass. Every card, tile and settings row is now a solid surface — the design system reserves glass for the functional layer.',
+			'<b>New icons.</b> Every icon is now a Solar line-duotone glyph at the house tone, replacing hand-drawn ones.',
+			'<b>White background.</b> App screens use a white ground with raised surfaces, replacing the old grey.',
+			'<b>Type on a scale.</b> Every size and weight now comes from the design system’s ladder instead of hand-picked pixel values.',
+			'<b>Wallpapers removed.</b> The design system requires a flat, solid background, so the photo-import option is gone.',
+			'<b>Dark mode rebuilt</b> on the new colour tokens.'
+		]
+	},
+	{
+		v: '1.3',
+		date: 'October 30, 2026',
+		title: 'The assistant answers again',
+		items: [
+			'<b>Unique questions work.</b> Anything beyond the common ones had been answering “I couldn’t reach the assistant” since August. The code that built each question’s fact sheet had been deleted by mistake, so unusual questions failed before ever reaching the network — and the error message blamed the connection.',
+			'<b>Class-by-class answers.</b> “Do I have Chemistry on Wednesday?” now knows a block day only runs half your periods, instead of guessing from the day type.',
+			'<b>Daily briefing restored.</b> It had been timing out while the app tried nine retired AI models before reaching the one that still answers.',
+			'<b>Faster.</b> About 1 second, down from 5–10 seconds or an outright failure.',
+			'<b>Model list refreshed.</b> Several of the free models the app relied on were retired over the past two months.'
+		]
+	},
+	{
+		v: '1.2',
+		date: 'August 22, 2026',
+		title: 'Ask anything, read anything',
+		items: [
+			'<b>Ask your schedule.</b> Type a question — “when does lunch end?”, “do I have Chemistry tomorrow?” — and get an answer. Common questions are answered instantly from the bell schedule itself, with no network call, so they cannot be wrong.',
+			'<b>Ask follows you.</b> A button in the corner (or the <b>/</b> key) opens it from any page.',
+			'<b>One AI panel.</b> The briefing and the ask box now share a card at the top of the page, instead of the briefing sitting halfway down.',
+			'<b>Thicker day bar.</b> The bar under the countdown is tall enough to read the shape of the day — long blocks against short ones — at a glance.',
+			'<b>This week, rebuilt.</b> It was drawing five identical blue blocks. Every day is now split into its real periods on one shared clock, so a block day cannot look like a regular day and an early release is visibly short.',
+			'<b>Calendar redesign.</b> Thirty tiny label pills are gone. Each day carries a colour spine instead, and a word only appears when that weekday is running something other than its usual schedule.',
+			'<b>Month at a glance.</b> School days, days off the usual schedule, early releases and days off, counted above the grid.',
+			'<b>Day view matches the home screen.</b> Tap any date to get the same big heading, the same coloured day bar and the same period list.',
+			'<b>Weekends and holidays point forward.</b> A day off used to print “No School” three times over an empty screen. It now shows the next school day — its schedule, its periods, its events, and the countdown to first bell. Works the same for a holiday or for summer.',
+			'<b>“Now” is now “Home.”</b> And the sidebar finally has an icon for it.',
+			'<b>The wheel view is gone.</b> It broke in the redesign and the timeline does the job better.',
+			'<b>This week, rebuilt again.</b> A hairline of colour per day and a word only when that weekday is running something other than its usual schedule — replacing five stacked rainbows that looked identical on a normal week.',
+			'<b>Three facts under the countdown.</b> What is next, when you get out, and the next day off.',
+			'<b>Colour key on the calendar.</b> Only the schedule types that actually appear that month.',
+			'<b>Finals week had no name.</b> Six days of the year printed the raw word FINALS, and the exam blocks showed as FINALS_AM and FINALS_PM with no colour. Fixed, along with next summer’s break label.',
+			'<b>Fixed a stale-data bug.</b> When the live school feed added a schedule change, the home screen could keep showing the old week.',
+			'<b>Wider calendar and settings, rounder chips.</b>',
+			'<b>Colours off the developer palette.</b> Every colour in the app was a default from a CSS framework. They now come from one system palette, and La Cañada’s cardinal is available as an accent in Settings.',
+			'<b>The clock moves.</b> The marker on the day bar used to jump once a second. It travels now.',
+			'<b>Less glass, more legible.</b> Seven controls were frosting a surface that was already frosted — buttons, chips and toggles inside cards are flat now, which is what made everything look slightly muddy.',
+			'<b>8KB lighter.</b> Removed the leftover code from two view modes that no longer exist.'
+		]
+	},
+	{
+		v: '1.1',
+		date: 'August 19, 2026',
+		title: 'Smarter schedules',
+		items: [
+			'<b>Fixed wrong “No School” days.</b> Evening concerts and staff luncheons with “Holiday” in the name were marking school days as closed — including two this December.',
+			'<b>Block days in any order.</b> “Block Day 3,1,5” now reads the same as “1,3,5” instead of falling back to a normal day.',
+			'<b>Assemblies and finals detected.</b> Events like “Homecoming Assembly” and finals weeks no longer show regular bell times.',
+			'<b>Early-release times shown.</b> When the calendar says “Early Release 1:05pm,” the day now says so.',
+			'<b>2026–27 school year.</b> New breaks, holidays, block-day rotation, and finals weeks.',
+			'<b>Fixed lunch and 4th period.</b> 9–12 was showing the 7/8 lunch time — an hour early. Both grade bands now match the official 2026–27 bell schedule.',
+			'<b>Lunch swap button.</b> 7/8 and 9–12 trade the early lunch slot each year, so you can now switch it yourself.',
+			'<b>Finals schedule added.</b> Finals weeks use their own bell times instead of a normal day.',
+			'<b>Daily briefing.</b> A short summary of your day — schedule, events, and what’s coming — written fresh each day.',
+			'<b>Smarter schedule detection.</b> Event titles the old rules misread are now understood, with 11 free AI endpoints as backup so it keeps working under load.',
+			'<b>Redesigned calendar.</b> Event counts per day, clearer block-day labels, and a Today button.',
+			'Typography and spacing updated to the current design system.'
+		]
+	},
+	{
+		v: '1.0',
+		date: 'May 28, 2026',
+		title: 'First release',
+		items: [
+			'Live countdown to the end of the current period, on a colour-coded day bar.',
+			'Auto-syncing school calendar — special schedules apply themselves.',
+			'Your own class names, rooms, and teachers.',
+			'Week at a glance, countdowns, and tappable event details.',
+			'Install as an app, works offline, and share your setup with a friend.'
+		]
+	}
+];

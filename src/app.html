@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+		/>
+		<meta
+			name="description"
+			content="A smarter bell schedule for La Cañada — live countdown, a day timeline, and an auto-syncing calendar."
+		/>
+		<meta name="theme-color" content="#ffffff" />
+		<link rel="manifest" href="%sveltekit.assets%/manifest.json" />
+		<link rel="icon" href="%sveltekit.assets%/icon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="%sveltekit.assets%/icon.svg" />
+		<!-- Resolve theme and nav before first paint, from the same storage key
+		     the app has always used, so there is no flash and no lost preference. -->
+		<script>
+			(function () {
+				try {
+					var s = JSON.parse(localStorage.getItem('spartan.settings')) || {};
+					var a = s.appearance || 'system';
+					var d =
+						a === 'dark' || (a === 'system' && matchMedia('(prefers-color-scheme:dark)').matches);
+					document.documentElement.setAttribute('data-theme', d ? 'dark' : 'light');
+					document.documentElement.setAttribute('data-nav', s.nav || 'top');
+				} catch (e) {}
+			})();
+		</script>
+		%sveltekit.head%
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

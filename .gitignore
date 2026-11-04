@@ -1,3 +1,24 @@
-.DS_Store
-.env
+node_modules
+
+# Output
+.output
+.vercel
+.netlify
+.wrangler
+/.svelte-kit
+/build
 *.zip
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env (AI keys live here locally, and in Netlify's settings in production)
+.env
+.env.*
+!.env.example
+!.env.test
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
