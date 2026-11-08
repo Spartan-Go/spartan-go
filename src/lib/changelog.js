@@ -1,13 +1,28 @@
 /** Newest first. Items may contain <b> — trusted, authored here. */
-export const APP_VERSION = '2.0';
+export const APP_VERSION = '2.1';
 export const CHANGELOG = [
+	{
+		v: '2.1',
+		date: 'November 7, 2026',
+		title: 'Ask works offline, and the glass is back',
+		items: [
+			'<b>Ask works with no internet.</b> Bell times, classes, rooms, days off, breaks, finals and what is on the school calendar are answered on your device, straight from the schedule. If it is not sure, it says so or passes the question to the AI instead of guessing — a wrong bell time is worse than no answer.',
+			'<b>The calendar is saved on your device.</b> Open the app with no signal and minimum days, assemblies and days off are still right as of your last sync.',
+			'<b>On-device AI (Chrome).</b> Settings → Offline can download the AI built into Chrome, so even open-ended questions get answered with no internet. It is a one-time download of a few GB and entirely optional.',
+			'<b>Glass fixed.</b> The blur behind the top bar, the Ask button and dialogs was missing in Chrome and Edge because the build dropped the standard form of the style. It is back, and it also works in Safari.',
+			'<b>A softer ground.</b> Light mode now uses the design system’s grey ground with white cards, so the glass has something to sit on.',
+			'<b>Dialogs are glass.</b> Event and log pop-ups float over a dimmed page, close with Escape or a tap outside, and give focus back where you were.',
+			'<b>Rebuilt Settings and Calendar.</b> Settings are grouped cards of rows with 44px touch targets. The Calendar grid is readable on a phone, and a long events list collapses behind “Show all”.',
+			'<b>Fixed:</b> the wordmark read “SpartanGo”, and the first screen no longer fades in from white.'
+		]
+	},
 	{
 		v: '2.0',
 		date: 'November 3, 2026',
 		title: 'Rebuilt on SvelteKit',
 		items: [
 			'<b>Same app, new foundation.</b> Spartan Go was one 1,800-line file. It is now a SvelteKit app split into components, so a change to one part of the page can no longer quietly break another.',
-			'<b>Checked against the old version, day by day.</b> Before the switch, the new schedule engine and the old one were run side by side on every day of the school year, for both grade bands, every lunch setting and Period 0 on and off \\u2014 4,800 comparisons, all identical.',
+			'<b>Checked against the old version, day by day.</b> Before the switch, the new schedule engine and the old one were run side by side on every day of the school year, for both grade bands, every lunch setting and Period 0 on and off — 4,800 comparisons, all identical.',
 			'<b>Tested.</b> The bell times students rely on are now pinned by automated tests, so a mistake like the one that broke Ask for two months gets caught before it ships.',
 			'<b>Real page addresses.</b> Calendar and Settings have their own links, and the back button works between them.',
 			'<b>Your classes and settings carry over.</b> Nothing to re-enter.',

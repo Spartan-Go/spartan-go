@@ -14,6 +14,7 @@
 	import { loadBrief } from '#lib/state/brief.svelte.js';
 	import { checkNotifications } from '#lib/state/notify.js';
 	import { ui, closeOverlays } from '#lib/state/ui.svelte.js';
+	import { APP_VERSION } from '#lib/changelog.js';
 
 	/** @type {{ children: import('svelte').Snippet }} */
 	let { children } = $props();
@@ -57,20 +58,31 @@
 		root.dataset.theme = dark ? 'dark' : 'light';
 		/** @type {Record<string,string>} */ const a = ACCENTS;
 		/** @type {Record<string,string>} */ const ad = ACCENTS_DARK;
-		root.style.setProperty(
-			'--accent',
-			(dark && ad[settings.accent]) || a[settings.accent] || a.blue
-		);
-		document
-			.querySelector('meta[name="theme-color"]')
-			?.setAttribute('content', dark ? '#1c1c1e' : '#ffffff');
+		// Blue is the design system's own accent: the token blocks in app.css
+		// carry it, including its lighter dark-mode value. Any other pick is set
+		// inline, and data-accent lets app.css keep text made from it at 4.5:1.
+		const custom = settings.accent !== 'blue' && a[settings.accent] ? settings.accent : null;
+		if (custom) root.style.setProperty('--accent', (dark && ad[custom]) || a[custom]);
+		else root.style.removeProperty('--accent');
+		root.dataset.accent = custom ?? 'blue';
+		// Native controls and the browser chrome follow the resolved theme. The
+		// chrome colour is read from the ground token, so there is no hex here.
+		root.style.colorScheme = dark ? 'dark' : 'light';
+		const ground = getComputedStyle(root).getPropertyValue('--bg').trim();
+		for (const m of document.querySelectorAll('meta[name="theme-color"]'))
+			m.setAttribute('content', ground);
 	});
 	$effect(() => {
 		document.documentElement.dataset.nav = settings.nav;
 	});
-	// The calendar earns more width than a column of prose does.
-	$effect(() => {
-		document.documentElement.dataset.view = page.url.pathname.startsWith('/calendar') ? 'cal' : '';
+
+	// A page enters (fades in) only on a client navigation. The first node is
+	// created with the flag still false and never gains it, so the first paint is
+	// never held at opacity 0; every node created by a later navigation has it.
+	const firstPath = untrack(() => page.url.pathname);
+	let navigated = $state(false);
+	$effect.pre(() => {
+		if (page.url.pathname !== firstPath) navigated = true;
 	});
 
 	// ---- the one tick: drives every countdown, and reminders on any page.
@@ -108,7 +120,10 @@
 	function focusAsk() {
 		if (ui.event || ui.logOpen) return; // don't scroll the page behind a modal (BUG-AI-20)
 		ui.askPending = true;
-		if (page.url.pathname !== '/') goto(resolve('/'));
+		// reset: false. The router otherwise resets the page to the top right after
+		// the Ask panel mounts, cancelling its scroll to the composer (the composer
+		// sat below the fold with focus in it). The panel scrolls itself into view.
+		if (page.url.pathname !== '/') goto(resolve('/'), { reset: false });
 	}
 
 	/** @param {KeyboardEvent} e */
@@ -124,6 +139,8 @@
 
 	onMount(() => {
 		startClock();
+		// From here on a theme switch fades the ground; the first paint never did.
+		const ready = requestAnimationFrame(() => (document.documentElement.dataset.ready = ''));
 		// Drop the query so a reload doesn't import again. Through the router,
 		// not history.replaceState, which SvelteKit's history would overwrite.
 		if (deepLink)
@@ -138,60 +155,73 @@
 			if (document.readyState === 'complete') register();
 			else addEventListener('load', register, { once: true });
 		}
+		return () => cancelAnimationFrame(ready);
 	});
 </script>
 
 <svelte:window onkeydown={onKey} />
 
-<div class="bg"></div>
-<div class="nav-blur-band" aria-hidden="true">
-	<div class="nbb nbb1"></div>
-	<div class="nbb nbb2"></div>
-	<div class="nbb nbb3"></div>
-	<div class="nbb nbb4"></div>
-	<div class="nbb nbb5"></div>
-</div>
-<div class="edge-bottom" aria-hidden="true">
-	<div class="eb eb1"></div>
-	<div class="eb eb2"></div>
-	<div class="eb eb3"></div>
-	<div class="eb eb4"></div>
-	<div class="eb eb5"></div>
+<div class="nav-blur-band" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+<div class="edge-blur edge-blur--top" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+<div class="edge-blur edge-blur--bottom" aria-hidden="true">
+	<i></i><i></i><i></i><i></i><i></i>
 </div>
 
-<header class="site-header">
+<header class="site-header glass" data-material="opaque">
 	<div class="hdr-inner">
-		<div class="brand"><b>Spartan<span> Go</span></b></div>
-		<nav class="tabs">
+		<div class="brand"><b>Spartan <span>Go</span></b></div>
+		<nav class="tabs" aria-label="Primary">
 			{#each NAV as n (n.path)}
-				<a class="navbtn" class:on={page.url.pathname === n.path} href={resolve(n.path)}
-					>{n.label}</a
+				<a
+					class="navbtn"
+					class:on={page.url.pathname === n.path}
+					aria-current={page.url.pathname === n.path ? 'page' : undefined}
+					href={resolve(n.path)}>{n.label}</a
 				>
 			{/each}
 		</nav>
 	</div>
 </header>
 
-<aside class="site-sidebar">
+<aside class="site-sidebar glass" data-material="standard" aria-label="Sidebar">
 	<div class="sb-inner">
-		<div class="sb-brand"><b>Spartan<span> Go</span></b></div>
-		<nav>
+		<div class="sb-brand"><b>Spartan <span>Go</span></b></div>
+		<nav class="sb-nav" aria-label="Primary">
 			{#each NAV as n (n.path)}
-				<a class="navlink" class:on={page.url.pathname === n.path} href={resolve(n.path)}>
-					<span class="ic"><Icon name={n.icon} /></span>
+				<a
+					class="navlink"
+					class:on={page.url.pathname === n.path}
+					aria-current={page.url.pathname === n.path ? 'page' : undefined}
+					href={resolve(n.path)}
+				>
+					<span class="ic"><Icon name={n.icon} size={16} /></span>
 					{n.label}
 				</a>
 			{/each}
 		</nav>
+		<div class="sb-controls">
+			<button class="navlink" onclick={() => (ui.logOpen = true)}>
+				<span class="ic"><Icon name="spark" size={16} /></span>
+				What&rsquo;s new
+			</button>
+			<div class="sb-version">Version {APP_VERSION}</div>
+		</div>
 	</div>
 </aside>
 
 <main>
-	{#key page.url.pathname}<section class="page">{@render children()}</section>{/key}
+	{#key page.url.pathname}<section class="page" class:enter={navigated}>
+			{@render children()}
+		</section>{/key}
 </main>
 
 <!-- Ask is the point of the app, so it follows you off the Home page. -->
-<button class="ask-fab" aria-label="Ask your schedule" onclick={focusAsk}>
+<button
+	class="ask-fab glass"
+	data-material="opaque"
+	aria-label="Ask your schedule"
+	onclick={focusAsk}
+>
 	<span class="ic"><Icon name="ask" /></span><span class="lbl">Ask</span><kbd>/</kbd>
 </button>
 

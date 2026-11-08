@@ -1,9 +1,11 @@
 <script>
+	import { tick } from 'svelte';
 	import Icon from './Icon.svelte';
 	import { brief, loadBrief } from '#lib/state/brief.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { nowParts } from '#lib/state/clock.svelte.js';
 	import { askLocal, askChips, askFacts } from '#lib/schedule/ask.js';
+	import { askOnDevice } from '#lib/state/ondevice.svelte.js';
 
 	/** @type {{ M: import('#lib/schedule/home.js').StageModel, today: {y:number,m:number,d:number} }} */
 	let { M, today } = $props();
@@ -17,42 +19,63 @@
 	let askSeq = 0;
 	/** @type {HTMLInputElement | undefined} */ let input = $state();
 	/** @type {HTMLDivElement | undefined} */ let card = $state();
+	/** @type {HTMLDivElement | undefined} */ let field = $state();
+	/** @type {HTMLDivElement | undefined} */ let answerEl = $state();
+
+	const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+	// The answer lands below the chips. On a phone that is under the bottom
+	// blur edge, so bring it into view (reduced motion jumps instead of gliding).
+	async function reveal() {
+		await tick();
+		answerEl?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
+	}
+
+	const FAILED = "I couldn't reach the assistant. Try the Calendar tab for that date.";
+	const OFFLINE =
+		"You're offline. I can still answer questions about bell times, classes and days off, but this one needs the internet.";
 
 	/** @param {string} raw */
 	async function submit(raw) {
 		const q = String(raw || '').trim();
 		if (!q) return;
 		question = q;
+		// Every question takes a number, instant ones too, so a slower answer to an
+		// earlier question can't land on top of a newer one.
+		const mine = ++askSeq;
 		const local = askLocal(q, nowParts());
 		if (local) {
 			answer = { text: local, src: 'answered instantly', thinking: false };
+			reveal();
 			return;
 		}
-		const mine = ++askSeq;
 		answer = { text: 'Thinking…', src: '', thinking: true };
-		try {
-			const r = await fetch('/api/ask', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ question: q, facts: askFacts(nowParts()) })
-			});
-			const j = await r.json();
+		reveal();
+		const facts = askFacts(nowParts());
+		/** @type {string|null} */ let text = null;
+		let src = 'AI';
+		if (navigator.onLine !== false) {
+			try {
+				const r = await fetch('/api/ask', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ question: q, facts })
+				});
+				text = (await r.json()).answer || null;
+			} catch {
+				/* no network or a bad reply: the on-device model may still answer */
+			}
 			if (mine !== askSeq) return; // a newer question already replaced this one
-			answer = j.answer
-				? { text: j.answer, src: 'AI', thinking: false }
-				: {
-						text: "I couldn't reach the assistant. Try the Calendar tab for that date.",
-						src: '',
-						thinking: false
-					};
-		} catch {
-			if (mine === askSeq)
-				answer = {
-					text: "I couldn't reach the assistant. Try the Calendar tab for that date.",
-					src: '',
-					thinking: false
-				};
 		}
+		if (!text) {
+			// Returns null at once unless Chrome's model is downloaded; never downloads.
+			text = await askOnDevice(q, facts);
+			src = 'on-device AI';
+			if (mine !== askSeq) return;
+		}
+		answer = text
+			? { text, src, thinking: false }
+			: { text: navigator.onLine === false ? OFFLINE : FAILED, src: '', thinking: false };
+		reveal();
 	}
 
 	/** @param {KeyboardEvent} e */
@@ -73,7 +96,7 @@
 	$effect(() => {
 		if (!ui.askPending || !card) return;
 		ui.askPending = false;
-		card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+		card.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' });
 		flash = true;
 		timers = [
 			setTimeout(() => (flash = false), 700),
@@ -81,13 +104,28 @@
 		];
 	});
 	$effect(() => () => timers.forEach(clearTimeout));
+
+	// While the composer is on screen the floating Ask pill would sit on top of
+	// it (glass on glass, and redundant), so app.css hides the pill.
+	$effect(() => {
+		if (!field) return;
+		const root = document.documentElement;
+		const io = new IntersectionObserver(([e]) =>
+			root.toggleAttribute('data-ask-visible', e.isIntersecting)
+		);
+		io.observe(field);
+		return () => {
+			io.disconnect();
+			root.removeAttribute('data-ask-visible');
+		};
+	});
 </script>
 
-<div class="surface card brief m12 aipanel" class:thinking={brief.thinking} bind:this={card}>
+<div class="surface card brief aipanel" class:thinking={brief.thinking} bind:this={card}>
 	<div class="brief-head">
 		<span class="brief-badge"><Icon name="spark" size={15} /> Today's briefing</span>
 		<button
-			class="brief-refresh"
+			class="btn btn--icon brief-refresh"
 			class:spin={brief.thinking}
 			aria-label="Rewrite briefing"
 			onclick={() => loadBrief(today, { force: true })}><Icon name="refresh" size={15} /></button
@@ -100,11 +138,11 @@
 		<div class="brief-skel"></div>
 	{/if}
 
-	<div class="aipanel-split">
-		<span>Ask a follow-up</span><span class="rail-sub">{answer?.src ?? ''}</span>
-	</div>
+	<div class="aipanel-split"><span>Ask a follow-up</span></div>
+	<!-- The composer is glass, so it sits on a solid well (the ground colour), not
+	     on the white card: glass needs a step to register against. -->
 	<div class="ask-card">
-		<div class="ask-field" class:flash>
+		<div class="ask-field glass" data-material="opaque" class:flash bind:this={field}>
 			<span class="ask-ic"><Icon name="ask" size={18} /></span>
 			<input
 				bind:this={input}
@@ -116,18 +154,28 @@
 				placeholder="Ask anything"
 				aria-label="Ask about your schedule"
 			/>
-			<button class="icon-btn ask-go" aria-label="Ask" onclick={() => submit(question)}
+			<button class="btn-primary btn--icon" aria-label="Ask" onclick={() => submit(question)}
 				><Icon name="right" /></button
 			>
 		</div>
 		<div class="ask-chips">
 			{#each chips as c (c)}
-				<button class="ask-chip" onclick={() => submit(c)}><span>{c}</span></button>
+				<button class="btn btn--compact ask-chip" onclick={() => submit(c)}><span>{c}</span></button
+				>
 			{/each}
 		</div>
 		{#if answer}
-			{#key answer.text}<div class="ask-answer" class:thinking={answer.thinking} aria-live="polite">
-					{answer.text}
+			{#key answer.text}<div
+					class="ask-answer"
+					class:thinking={answer.thinking}
+					aria-live="polite"
+					bind:this={answerEl}
+				>
+					<p class="ask-text">
+						{#if answer.thinking}<span class="ask-spin"><Icon name="refresh" size={15} /></span
+							>{/if}{answer.text}
+					</p>
+					{#if answer.src}<div class="ask-src">{answer.src}</div>{/if}
 				</div>{/key}
 		{/if}
 	</div>
@@ -137,75 +185,48 @@
 	.brief {
 		display: flex;
 		flex-direction: column;
-		gap: 12px;
-	}
-	.aipanel {
 		gap: var(--space-4);
 	}
 	.brief-head {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 12px;
+		gap: var(--space-3);
 	}
 	.brief-badge {
 		display: inline-flex;
 		align-items: center;
-		gap: 8px;
+		gap: var(--space-2);
 		font-size: var(--font-size-sm);
 		font-weight: var(--fw-caps);
-		letter-spacing: 0.09em;
+		line-height: var(--leading-normal);
+		letter-spacing: var(--tracking-wide);
 		text-transform: uppercase;
-		color: var(--text-3);
+		color: var(--text-secondary);
 	}
 	.brief-badge :global(svg) {
-		width: 15px;
-		height: 15px;
-		color: var(--accent);
+		color: var(--accent-text);
 	}
 	.brief-text {
 		font-size: var(--font-size-base);
-		line-height: 1.55;
-		letter-spacing: -0.01em;
-		color: var(--text);
+		line-height: var(--leading-relaxed);
+		letter-spacing: var(--tracking-snug);
+		color: var(--text-primary);
 		margin: 0;
 		max-width: 68ch;
-		animation: briefIn 0.45s cubic-bezier(0.2, 0.9, 0.3, 1);
-	}
-	.brief-refresh {
-		appearance: none;
-		width: 32px;
-		height: 32px;
-		border-radius: var(--radius-pill);
-		cursor: pointer;
-		border: 0.5px solid var(--border-strong);
-		background: var(--ctrl-bg);
-		color: var(--text-2);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		transition:
-			background var(--t-fast),
-			transform var(--t-fast);
-	}
-	.brief-refresh:hover {
-		background: var(--ctrl-bg-hover);
-		color: var(--text);
-	}
-	.brief-refresh:active {
-		transform: scale(0.94);
+		animation: briefIn 0.35s var(--ease-spring);
 	}
 	.brief-refresh.spin :global(svg) {
 		animation: spin 900ms linear infinite;
 	}
 	.brief-skel {
-		height: 16px;
+		height: var(--space-4);
 		border-radius: var(--radius-xs);
 		background: var(--fill);
-		animation: pulse 1.4s ease-in-out infinite;
+		animation: pulse 1.4s var(--ease) infinite;
 	}
 	.brief-skel + .brief-skel {
-		margin-top: 8px;
+		margin-top: calc(-1 * var(--space-2));
 		width: 72%;
 	}
 	.brief.thinking .brief-badge :global(svg) {
@@ -217,52 +238,55 @@
 	}
 
 	.aipanel-split {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-3);
-		font-size: var(--font-size-2xs);
+		font-size: var(--font-size-sm);
 		font-weight: var(--fw-caps);
-		letter-spacing: 0.07em;
+		line-height: var(--leading-normal);
+		letter-spacing: var(--tracking-wide);
 		text-transform: uppercase;
-		color: var(--text-3);
+		color: var(--text-secondary);
 		padding-top: var(--space-4);
 		border-top: 0.5px solid var(--border);
 	}
-	.aipanel-split .rail-sub {
-		text-transform: none;
-		letter-spacing: 0;
-		font-weight: var(--fw-tap);
-	}
+	/* The well: solid ground colour inside the white card. The composer, chips
+	   and answer sit on it. */
 	.ask-card {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
+		padding: var(--space-3);
+		border: 0.5px solid var(--border);
+		border-radius: var(--radius-md);
+		background: var(--bg);
 	}
+	/* The composer: Standard preset, Opaque material (a chat composer is the
+	   spec's example), a pill. Its send button is the panel's one solid primary. */
 	.ask-field {
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
-		height: 54px;
+		height: var(--space-14);
 		padding: 0 var(--space-2) 0 var(--space-4);
 		border-radius: var(--radius-pill);
-		background: var(--fill-soft);
-		border: 0.5px solid var(--border);
 		transition:
 			box-shadow var(--t-fast),
 			border-color var(--t-fast);
 	}
-	/* Follows the chosen accent now — both rings were hard-coded blue (BUG-AI-08). */
+	/* Follows the chosen accent (BUG-AI-08). The ring ADDS to the glass shadow,
+	   so the composer keeps its depth while it is being used. */
 	.ask-field:focus-within {
 		border-color: var(--accent);
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+		box-shadow:
+			var(--glass-shadow-standard),
+			0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 	}
 	.ask-field.flash {
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+		box-shadow:
+			var(--glass-shadow-standard),
+			0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
 	}
 	.ask-ic {
 		display: inline-flex;
-		color: var(--text-3);
+		color: var(--text-secondary);
 		flex: 0 0 auto;
 	}
 	.ask-field input {
@@ -271,24 +295,24 @@
 		border: none;
 		background: transparent;
 		outline: none;
-		font-family: inherit;
 		font-size: var(--font-size-base);
-		font-weight: var(--fw-tap);
-		letter-spacing: -0.01em;
-		color: var(--text);
+		font-weight: var(--fw-read);
+		letter-spacing: var(--tracking-snug);
+		color: var(--text-primary);
+	}
+	/* The field shows focus as a whole (above), so the input's own ring is off. */
+	.ask-field input:focus-visible {
+		box-shadow: none;
 	}
 	.ask-field input::placeholder {
-		color: var(--text-3);
-		font-weight: var(--fw-tap);
+		color: var(--text-tertiary);
 	}
-	.ask-go {
-		width: 38px;
-		height: 38px;
-		flex: 0 0 auto;
-	}
+	/* Padding keeps the chips' focus rings inside the scroll box. */
 	.ask-chips {
 		display: flex;
 		gap: var(--space-2);
+		padding: var(--space-1);
+		margin: calc(-1 * var(--space-1));
 		overflow-x: auto;
 		scrollbar-width: none;
 	}
@@ -297,31 +321,34 @@
 	}
 	.ask-chip {
 		flex: 0 0 auto;
-		padding: 7px 14px;
-		border-radius: var(--radius-pill);
-		border: 0.5px solid var(--border-strong);
-		font-size: var(--font-size-sm);
-		font-weight: var(--fw-tap);
-		color: var(--text-2);
-		cursor: pointer;
-		font-family: inherit;
-		background: var(--fill-soft);
-		white-space: nowrap;
 	}
-	.ask-chip:hover {
-		color: var(--text);
-	}
-	/* {#key} remounts it per answer, so the animation plays every time, not just once (BUG-AI-21). */
+	/* The answer is a message: solid, the card colour on the well, a hairline.
+	   {#key} remounts it per answer, so the animation plays every time (BUG-AI-21). */
 	.ask-answer {
-		background: var(--fill-soft);
+		background: var(--surface);
 		border: 0.5px solid var(--border);
-		border-radius: var(--radius-md);
-		padding: var(--space-5);
+		border-radius: var(--radius-xs);
+		padding: var(--space-4) var(--space-5);
+		/* Clear of the bottom scroll-edge blur when the answer is scrolled in. */
+		scroll-margin-bottom: calc(var(--edge-h) + var(--space-4));
 		font-size: var(--font-size-base);
-		line-height: 1.55;
-		animation: briefIn 0.4s cubic-bezier(0.2, 0.9, 0.3, 1);
+		line-height: var(--leading-relaxed);
+		animation: briefIn 0.35s var(--ease-spring);
 	}
 	.ask-answer.thinking {
-		color: var(--text-3);
+		color: var(--text-secondary);
+	}
+	.ask-spin {
+		display: inline-flex;
+		vertical-align: -0.15em;
+		margin-right: var(--space-2);
+		animation: spin 900ms linear infinite;
+	}
+	/* Where the answer came from sits with the answer it describes. */
+	.ask-src {
+		margin-top: var(--space-3);
+		font-size: var(--font-size-sm);
+		font-weight: var(--fw-small);
+		color: var(--text-secondary);
 	}
 </style>

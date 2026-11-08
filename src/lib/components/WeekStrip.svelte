@@ -38,7 +38,7 @@
 	/* A hairline of colour per day, and a word ONLY when that weekday is running
 	   something other than its usual schedule. */
 	.stage-week {
-		padding-top: var(--space-4);
+		padding-top: var(--space-5);
 		border-top: 0.5px solid var(--border);
 	}
 	.stage-week-head {
@@ -58,28 +58,29 @@
 		display: flex;
 		flex-direction: column;
 		align-items: stretch;
-		gap: 7px;
+		gap: var(--space-2);
 		min-width: 0;
 		padding: 0;
 		border: 0;
+		border-radius: var(--radius-xs);
 		background: none;
-		font: inherit;
+		font-size: inherit;
+		line-height: inherit;
 		color: inherit;
 		text-align: left;
 		cursor: pointer;
 	}
 	.wk-cell .d {
-		font-size: var(--font-size-xs);
+		font-size: var(--font-size-sm);
 		font-weight: var(--fw-caps);
-		letter-spacing: 0.05em;
+		letter-spacing: var(--tracking-wide);
 		text-transform: uppercase;
-		color: var(--text-3);
+		color: var(--text-secondary);
 		white-space: nowrap;
 	}
 	.wk-cell .d b {
-		color: var(--text-2);
-		font-weight: var(--fw-title);
-		margin-left: 4px;
+		color: var(--text-secondary);
+		margin-left: var(--space-1);
 	}
 	.wk-cell .bar {
 		height: 4px;
@@ -87,10 +88,11 @@
 		background: var(--ring-track);
 	}
 	.wk-cell .t {
-		font-size: var(--font-size-2xs);
+		font-size: var(--font-size-sm);
 		font-weight: var(--fw-tap);
-		color: var(--text-2);
-		min-height: 14px;
+		line-height: var(--leading-normal);
+		color: var(--text-secondary);
+		min-height: calc(var(--font-size-sm) * var(--leading-normal));
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -99,22 +101,23 @@
 		display: inline-block;
 		width: 4px;
 		height: 4px;
-		border-radius: 50%;
-		background: var(--text-3);
-		margin-left: 5px;
+		border-radius: var(--radius-pill);
+		background: var(--text-tertiary);
+		margin-left: var(--space-1);
 		vertical-align: middle;
 	}
 	.wk-cell.today .d,
 	.wk-cell.today .d b {
-		color: var(--accent);
+		color: var(--accent-text);
 	}
 	.wk-cell.today .bar {
 		height: 6px;
 	}
-	.wk-cell.off {
+	/* A day off is told by its grey bar and its label; its text keeps 4.5:1. */
+	.wk-cell.off .bar {
 		opacity: 0.45;
 	}
 	.wk-cell:hover .t {
-		color: var(--text);
+		color: var(--text-primary);
 	}
 </style>

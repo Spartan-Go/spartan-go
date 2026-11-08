@@ -6,27 +6,46 @@
 	const ev = $derived(ui.event);
 	const isUrl = (/** @type {string|undefined} */ s) => /^https?:\/\//i.test(s || '');
 	const close = () => (ui.event = null);
+
+	/** @type {HTMLDialogElement | undefined} */
+	let dlg = $state();
+	// ui.event still opens and closes it. showModal() adds the scrim, the focus
+	// trap and Escape, and close() puts focus back on whatever opened it.
+	$effect(() => {
+		if (!dlg) return;
+		if (ev && !dlg.open) dlg.showModal();
+		else if (!ev && dlg.open) dlg.close();
+	});
 </script>
 
-{#if ev}
-	<!-- The backdrop needs no key handler: Escape closes it globally. -->
-	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-	<div class="modal-backdrop open" onclick={(e) => e.target === e.currentTarget && close()}>
-		<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="ev-title">
-			<button class="modal-close" aria-label="Close" onclick={close}><Icon name="close" /></button>
+<!-- The dialog has no padding, so a click on the dialog itself is a click on the
+     scrim. No key handler needed: Escape closes a modal dialog natively, and
+     Svelte counts <dialog> as interactive, so no a11y ignore is needed either. -->
+<dialog
+	bind:this={dlg}
+	class="modal glass"
+	aria-labelledby="ev-title"
+	onclose={close}
+	onclick={(e) => e.target === e.currentTarget && close()}
+>
+	{#if ev}
+		<div class="modal-body">
+			<button class="btn btn--icon modal-close" aria-label="Close" onclick={close}
+				><Icon name="close" /></button
+			>
 			<div class="modal-date">
 				{fmtDate(ev.y, ev.m, ev.d, { weekday: 'long', month: 'long', day: 'numeric' })}{ev.time
 					? ' · ' + ev.time
 					: ''}
 			</div>
-			<div class="modal-title" id="ev-title">{ev.t}</div>
+			<h2 class="modal-title" id="ev-title">{ev.t}</h2>
 			{#if ev.loc}
 				<div class="modal-row">
 					{#if isUrl(ev.loc)}
 						<!-- External links: resolve() is for this app's own routes. -->
 						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
 						<a href={ev.loc} target="_blank" rel="noopener">Online link</a>
-					{:else}<Icon name="pin" size={15} /> {ev.loc}{/if}
+					{:else}<Icon name="pin" size={17} /> {ev.loc}{/if}
 				</div>
 			{/if}
 			{#if ev.url && isUrl(ev.url)}
@@ -36,5 +55,5 @@
 				</div>
 			{/if}
 		</div>
-	</div>
-{/if}
+	{/if}
+</dialog>

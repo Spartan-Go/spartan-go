@@ -8,65 +8,89 @@
 </script>
 
 {#if cells.length}
-	<div class="surface stage-facts">
-		{#each cells as c (c.k)}
-			<div class="fcell">
-				<div class="k">{c.k}</div>
-				<div class="v">{c.v}</div>
-				<div class="w">{c.w}</div>
-			</div>
-		{/each}
+	<!-- The wrapper is the size container: two columns by default, one per fact
+	     once the column is wide enough, so no cell is ever orphaned on its own row. -->
+	<div class="facts-wrap">
+		<div class="surface stage-facts" style:--n={cells.length}>
+			{#each cells as c (c.k)}
+				<div class="fcell">
+					<div class="k">{c.k}</div>
+					<div class="v">{c.v}</div>
+					<div class="w">{c.w}</div>
+				</div>
+			{/each}
+		</div>
 	</div>
 {/if}
 
 <style>
+	.facts-wrap {
+		container-type: inline-size;
+	}
 	/* One card, plain cells, hairline dividers — never one card per fact. */
 	.stage-facts {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
-		border-radius: var(--radius-lg);
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		overflow: hidden;
 	}
 	.fcell {
 		padding: var(--space-4) var(--space-5);
-		border-left: 0.5px solid var(--border);
 		min-width: 0;
 	}
-	.fcell:first-child {
-		border-left: 0;
+	/* Two columns: a rule above every row after the first, and a rule between
+	   the columns. An odd last cell spans the full row. */
+	.fcell:nth-child(even) {
+		border-left: 0.5px solid var(--border);
+	}
+	.fcell:nth-child(n + 3) {
+		border-top: 0.5px solid var(--border);
+	}
+	.fcell:last-child:nth-child(odd) {
+		grid-column: 1 / -1;
+	}
+	@container (min-width: 640px) {
+		.stage-facts {
+			grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+		}
+		.fcell:nth-child(n + 3) {
+			border-top: 0;
+		}
+		.fcell:nth-child(even) {
+			border-left: 0;
+		}
+		.fcell:last-child:nth-child(odd) {
+			grid-column: auto;
+		}
+		.fcell + .fcell {
+			border-left: 0.5px solid var(--border);
+		}
 	}
 	.k {
 		font-size: var(--font-size-2xs);
 		font-weight: var(--fw-caps);
-		letter-spacing: 0.07em;
+		line-height: var(--leading-normal);
+		letter-spacing: var(--tracking-wide);
 		text-transform: uppercase;
-		color: var(--text-3);
-		margin-bottom: 5px;
+		color: var(--text-secondary);
+		margin-bottom: var(--space-1);
 	}
+	/* A long value (a holiday name) wraps to two lines instead of an ellipsis. */
 	.v {
-		font-size: var(--font-size-md);
-		font-weight: var(--fw-title);
-		color: var(--text);
-		line-height: 1.25;
+		font-size: var(--font-size-base);
+		font-weight: var(--fw-tap);
+		color: var(--text-primary);
+		line-height: var(--leading-normal);
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 	.w {
-		font-size: var(--font-size-xs);
-		color: var(--text-2);
-		margin-top: 3px;
-		line-height: 1.35;
-	}
-	@media (max-width: 760px) {
-		.stage-facts {
-			grid-template-columns: 1fr;
-		}
-		.fcell {
-			border-left: 0;
-			border-top: 0.5px solid var(--border);
-		}
-		.fcell:first-child {
-			border-top: 0;
-		}
+		font-size: var(--font-size-sm);
+		font-weight: var(--fw-small);
+		color: var(--text-secondary);
+		margin-top: var(--space-1);
+		line-height: var(--leading-normal);
 	}
 </style>

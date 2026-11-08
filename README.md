@@ -32,8 +32,12 @@ npm run dev                # http://localhost:5173, without AI (local answers on
 
 ```
 src/lib/schedule/   pure logic, no UI: bell tables (data.js), the day-type
-                    engine, Home/Calendar/briefing/Ask models. Tested.
-src/lib/state/      shared $state: settings, live calendar, clock, briefing
+                    engine, Home/Calendar/briefing models, and the offline
+                    answer engine (answers.js). Tested.
+src/lib/state/      shared $state: settings, live calendar (saved for offline),
+                    clock, briefing, the Chrome on-device AI
+src/lib/ai/         the Ask prompt, answer validator and cleaner, shared by the
+                    server and the on-device model
 src/lib/components/ Stage, day rail, week strip, AI panel, modals
 src/lib/server/     server-only: iCal parsing, the free AI provider chain
 src/routes/         Home, /calendar, /settings, and /api/{calendar,summary,ask}
@@ -42,6 +46,11 @@ static/             icons, manifest, and the service worker (offline support)
 
 **Changing bell times:** edit `SCHEDULE` in `src/lib/schedule/data.js`, then run
 `npm test`.
+
+**Glass:** every glass layer is built in `src/app.css` from the design system's
+recipe, and the minifier must keep both `backdrop-filter` and
+`-webkit-backdrop-filter`. After a CSS change, check the built CSS
+(`build/_app/immutable/assets/0.*.css`) still has both, not just the dev server.
 
 ## AI keys
 
@@ -53,6 +62,23 @@ Netlify under Site configuration → Environment variables, or in a local `.env`
 
 No paid model is ever called unless `LLM_ALLOW_PAID=1` is set. Keys stay on the
 server; none of them reach the browser bundle.
+
+## Ask, offline
+
+Ask tries three things in order:
+
+1. **The local engine** (`src/lib/schedule/answers.js`, specified in
+   `docs/local-engine-spec.md`) answers bell, class, calendar and event questions
+   from the schedule itself, with no network. It must never state a wrong time,
+   date or event: when it is unsure it returns `null` and the question moves on.
+   `answers.spec.js` holds a corpus with a hard gate of zero wrong answers.
+2. **The server** (`/api/ask`), when online.
+3. **Chrome's on-device AI** (`LanguageModel`), when offline or the server fails.
+   It is opt-in: Settings → Offline downloads the model (a few GB) from a click.
+   `askOnDevice` never starts a download itself.
+
+The school calendar is saved in `localStorage` under `spartan.live` after every
+good sync and restored on load, so day types and events work with no signal.
 
 ## Deploy
 
@@ -69,8 +95,8 @@ npx --yes netlify-cli deploy --build --prod
 
 Students already have data saved and the app installed, so these stay fixed:
 
-- localStorage keys `spartan.settings`, `spartan.names`, `spartan.meta`, and
-  `spartan.brief.<MM/DD/YYYY>.<grade>.<early|late>`
+- localStorage keys `spartan.settings`, `spartan.names`, `spartan.meta`,
+  `spartan.live`, and `spartan.brief.<MM/DD/YYYY>.<grade>.<early|late>`
 - the service worker URL `/serviceWorker.js`
 - the `?import=` share-link format (old links with `+` in them still import)
 

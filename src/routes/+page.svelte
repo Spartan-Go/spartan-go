@@ -16,49 +16,61 @@
 <svelte:head><title>Spartan Go</title></svelte:head>
 
 <!-- THE STAGE. The left column is deliberately not a card: bare type on the
-     page ground, so the schedule card beside it has nothing competing with it. -->
+     page ground, so the schedule card beside it has nothing competing with it.
+     The briefing sits under the stage in the same column, so when the day rail
+     and Coming up are the taller side the page has no hole under the facts;
+     the side column spans both rows. Below 1080px it is one column, in order. -->
 <div class="stage">
-	<Stage {M} {today} />
+	<div class="area-main"><Stage {M} {today} /></div>
 	<div class="stage-side">
 		<DayRail {M} />
 		<ComingUp {today} />
 	</div>
-</div>
-
-<!-- THE MOSAIC, below the fold. -->
-<div class="mosaic">
-	<AIPanel {M} {today} />
+	<div class="area-ai"><AIPanel {M} {today} /></div>
 </div>
 
 <style>
 	.stage {
-		min-height: calc(100vh - 300px);
-		min-height: calc(100svh - 300px);
 		display: grid;
 		grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.65fr);
+		grid-template-rows: auto 1fr;
+		grid-template-areas:
+			'main side'
+			'ai side';
 		gap: var(--space-8);
 		align-items: start;
 	}
-	@media (max-width: 1080px) {
-		.stage {
-			grid-template-columns: 1fr;
-			min-height: 0;
-			gap: var(--space-6);
-		}
-	}
-	.stage-side {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-3);
+	.area-main {
+		grid-area: main;
 		min-width: 0;
 	}
-	.mosaic {
-		display: grid;
-		grid-template-columns: repeat(12, 1fr);
-		gap: var(--space-3);
-		margin-top: var(--space-10);
+	.area-ai {
+		grid-area: ai;
+		min-width: 0;
 	}
-	.mosaic > :global(*) {
-		grid-column: 1/-1;
+	.stage-side {
+		grid-area: side;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-5);
+		min-width: 0;
+	}
+	/* One column, in reading order. From about 650px the day rail and Coming up
+	   sit side by side, so the rail card is not a 700px strip with its rows in the
+	   left 200px; below that they stack. */
+	@media (max-width: 1080px) {
+		.stage {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-rows: none;
+			grid-template-areas:
+				'main'
+				'side'
+				'ai';
+		}
+		.stage-side {
+			display: grid;
+			grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+			align-items: start;
+		}
 	}
 </style>

@@ -8,7 +8,7 @@
 </script>
 
 {#if list.length}
-	<div class="surface card">
+	<div class="surface card coming-up">
 		<div class="list-head"><div class="eyebrow">Coming up</div></div>
 		<div class="chip-rail">
 			{#each list as e, i (i)}
@@ -21,48 +21,59 @@
 {/if}
 
 <style>
-	/* In the narrow side column a horizontal scroll rail is useless — stack them. */
+	/* Rows are solid: the page ground inside the card, a hairline. */
 	.chip-rail {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
 	}
-	/* <button> defaults to text-align:center, which floated every title into the middle. */
 	.ev-chip {
 		display: flex;
 		flex-direction: row;
 		align-items: baseline;
 		gap: var(--space-3);
 		width: 100%;
-		padding: 9px 14px;
+		padding: 10px var(--space-3);
 		text-align: left;
-		border-radius: var(--radius-md);
-		border: 0.5px solid var(--border-strong);
+		border-radius: var(--radius-xs);
+		border: 0.5px solid var(--edge);
 		cursor: pointer;
-		background: var(--fill-soft);
-		font: inherit;
+		background: var(--bg);
+		font-size: inherit;
+		line-height: inherit;
 		color: inherit;
+		transition: border-color var(--t-fast);
 	}
 	.ev-chip:hover {
-		background: var(--fill-subtle);
+		border-color: var(--edge-strong);
 	}
+	/* A fixed label column, wide enough for "TOMORROW", so every title starts on
+	   the same x. */
 	.d {
-		flex: 0 0 auto;
-		min-width: 62px;
+		flex: 0 0 var(--space-20);
+		min-width: 0;
 		font-size: var(--font-size-2xs);
 		font-weight: var(--fw-caps);
-		color: var(--text-3);
+		color: var(--text-secondary);
 		text-transform: uppercase;
-		letter-spacing: 0.04em;
+		letter-spacing: var(--tracking-wide);
 		white-space: nowrap;
 	}
 	.t {
 		flex: 1 1 auto;
 		min-width: 0;
-		font-size: var(--font-size-sm);
+		font-size: var(--font-size-md);
 		font-weight: var(--fw-tap);
-		white-space: nowrap;
+		line-height: var(--leading-normal);
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		overflow: hidden;
-		text-overflow: ellipsis;
+	}
+	@media (pointer: coarse) {
+		.ev-chip {
+			min-height: 44px;
+		}
 	}
 </style>

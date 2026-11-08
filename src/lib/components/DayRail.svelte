@@ -23,23 +23,9 @@
 	const title = $derived(
 		live ? 'Today' : M.next ? longDateLine(M.next.y, M.next.m, M.next.d) : 'Today'
 	);
-	const curKey = $derived(live && M.cur && !M.cur.passing ? M.cur.key : null);
-
-	/** @type {HTMLDivElement | undefined} */
-	let box = $state();
-
-	// Keep the current period in view — by scrolling THIS card only. The old
-	// scrollIntoView also scrolled the page, so on a phone it yanked you to the
-	// rail every time a period changed (BUG-HOME-10). Runs on period change, not per tick.
-	$effect(() => {
-		if (!curKey || !box) return;
-		const row = box.querySelector('.rail-row.now');
-		if (row instanceof HTMLElement)
-			box.scrollTop = row.offsetTop - box.offsetTop - box.clientHeight / 2 + row.offsetHeight / 2;
-	});
 </script>
 
-<div class="surface day-rail" bind:this={box}>
+<div class="surface card day-rail">
 	<div class="rail-head">
 		<div class="eyebrow">{title}</div>
 		{#if src}<div class="rail-sub">
@@ -84,86 +70,88 @@
 </div>
 
 <style>
-	.day-rail {
-		border-radius: var(--radius-xl);
-		padding: var(--space-5);
-		box-shadow: none;
-		max-height: calc(100svh - 430px);
-		min-height: 220px;
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		scroll-behavior: smooth;
-	}
-	@media (max-width: 1080px) {
-		.day-rail {
-			max-height: none;
-		}
-	}
+	/* Panel: radius 20 (from .surface) with 24 padding. The card grows with its
+	   rows and the page scrolls once; the title is never scrolled out of view. */
 	.rail-head {
 		display: flex;
 		align-items: baseline;
 		justify-content: space-between;
-		gap: 12px;
+		gap: var(--space-3);
 		margin-bottom: var(--space-3);
 	}
 	.rail-row {
 		display: grid;
-		grid-template-columns: 52px 3px 1fr;
+		grid-template-columns: 62px 3px 1fr;
 		gap: var(--space-3);
 		padding: var(--space-2) 0;
 		align-items: stretch;
 	}
 	.rail-row .t {
-		font-size: var(--font-size-xs);
-		color: var(--text-3);
+		font-size: var(--font-size-sm);
+		font-weight: var(--fw-small);
+		color: var(--text-secondary);
 		font-variant-numeric: tabular-nums;
 		padding-top: 2px;
+		white-space: nowrap;
 	}
 	.rail-row .spine {
-		border-radius: 2px;
+		border-radius: var(--radius-pill);
 	}
 	.rail-row .n {
-		font-size: var(--font-size-md);
+		font-size: var(--font-size-base);
 		font-weight: var(--fw-tap);
-		line-height: 1.3;
+		line-height: var(--leading-normal);
 	}
 	.rail-row .r {
-		font-size: var(--font-size-xs);
-		color: var(--text-3);
-		margin-top: 1px;
+		font-size: var(--font-size-sm);
+		font-weight: var(--fw-small);
+		color: var(--text-secondary);
 	}
-	.rail-row.done {
+	/* Done periods step back in colour, not opacity, so their text keeps 4.5:1. */
+	.rail-row.done .n {
+		color: var(--text-secondary);
+	}
+	.rail-row.done .spine {
 		opacity: 0.38;
 	}
+	/* The highlight reaches OUT into the card padding, so the time and spine
+	   columns stay on the same x as every other row. */
 	.rail-row.now {
 		background: var(--fill);
-		border-radius: var(--radius-sm);
-		padding: var(--space-2) var(--space-2);
+		border-radius: var(--radius-xs);
+		margin-inline: calc(-1 * var(--space-2));
+		padding-inline: var(--space-2);
+	}
+	/* Grey on the highlight fill falls under 4.5:1 in both themes (4.44 light,
+	   4.22 dark), so the time and room on the current row take full ink. */
+	.rail-row.now .t,
+	.rail-row.now .r {
+		color: var(--text-primary);
 	}
 	/* Shown only when the card is previewing a future day, never for "today". */
 	.rail-note {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: var(--space-2);
 		font-size: var(--font-size-sm);
 		font-weight: var(--fw-tap);
-		color: var(--text-2);
+		color: var(--text-secondary);
 		padding: 0 0 var(--space-3);
 		margin-bottom: var(--space-2);
 		border-bottom: 0.5px solid var(--border);
 	}
-	/* Same <i> every tick now, so the width eases instead of jumping. */
+	/* Same <i> every tick, so the width eases instead of jumping. */
 	.rail-prog {
 		height: 6px;
-		border-radius: 6px;
+		border-radius: var(--radius-pill);
 		background: var(--ring-track);
-		margin-top: 6px;
+		margin-top: var(--space-2);
 		overflow: hidden;
 	}
 	.rail-prog > i {
 		display: block;
 		height: 100%;
-		border-radius: 4px;
+		border-radius: var(--radius-pill);
 		transition: width 1s linear;
 	}
 </style>

@@ -2,30 +2,55 @@
 <html lang="en">
 	<head>
 		<meta charset="utf-8" />
-		<meta
-			name="viewport"
-			content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
-		/>
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta
 			name="description"
 			content="A smarter bell schedule for La Cañada — live countdown, a day timeline, and an auto-syncing calendar."
 		/>
-		<meta name="theme-color" content="#ffffff" />
+		<!-- Browser chrome follows the ground. Static markup cannot read a CSS
+		     variable, so these hexes mirror --bg in src/app.css; the effect in
+		     +layout.svelte keeps the tag in step with a manual theme override. -->
+		<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)" />
 		<link rel="manifest" href="%sveltekit.assets%/manifest.json" />
 		<link rel="icon" href="%sveltekit.assets%/icon.svg" type="image/svg+xml" />
 		<link rel="apple-touch-icon" href="%sveltekit.assets%/icon.svg" />
+		<!-- First-paint ground, before the stylesheet arrives (in dev the CSS is
+		     injected by script, so without this the canvas shows through first).
+		     :where() keeps it at zero specificity, so html { background: var(--bg) }
+		     in src/app.css always wins once it loads. Mirrors --bg: change both. -->
+		<style>
+			:where(html) {
+				background: #f5f5f7;
+			}
+			:where(html[data-theme='dark']) {
+				background: #1c1c1e;
+			}
+			@media (prefers-color-scheme: dark) {
+				:where(html:not([data-theme='light'])) {
+					background: #1c1c1e;
+				}
+			}
+		</style>
 		<!-- Resolve theme and nav before first paint, from the same storage key
 		     the app has always used, so there is no flash and no lost preference. -->
 		<script>
 			(function () {
+				var r = document.documentElement;
+				var s = {};
+				// Storage can throw (blocked site data); the system theme still applies.
 				try {
-					var s = JSON.parse(localStorage.getItem('spartan.settings')) || {};
-					var a = s.appearance || 'system';
-					var d =
-						a === 'dark' || (a === 'system' && matchMedia('(prefers-color-scheme:dark)').matches);
-					document.documentElement.setAttribute('data-theme', d ? 'dark' : 'light');
-					document.documentElement.setAttribute('data-nav', s.nav || 'top');
+					s = JSON.parse(localStorage.getItem('spartan.settings')) || {};
 				} catch (e) {}
+				var a = s.appearance || 'system';
+				var sys = false;
+				try {
+					sys = matchMedia('(prefers-color-scheme:dark)').matches;
+				} catch (e) {}
+				var d = a === 'dark' || (a === 'system' && sys);
+				r.setAttribute('data-theme', d ? 'dark' : 'light');
+				r.setAttribute('data-nav', s.nav || 'top');
+				r.style.colorScheme = d ? 'dark' : 'light';
 			})();
 		</script>
 		%sveltekit.head%

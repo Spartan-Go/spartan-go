@@ -1,4 +1,5 @@
 <script>
+	import { untrack } from 'svelte';
 	import { fmtDate, clockParts, longCountdown } from '#lib/schedule/time.js';
 	import { fmtTime, typeLabel, typeColor, segColor } from '#lib/schedule/engine.js';
 	import { stageMeta, greeting, railSegments } from '#lib/schedule/home.js';
@@ -8,6 +9,15 @@
 	/** @type {{ M: import('#lib/schedule/home.js').StageModel, today: {y:number,m:number,d:number} }} */
 	let { M, today } = $props();
 
+	// The title's entrance plays when it CHANGES (it remounts), never on first
+	// paint, where it would hold the page's largest text at opacity 0.
+	const firstTitle = untrack(() => M.title);
+	let titleChanged = $state(false);
+	$effect.pre(() => {
+		if (M.title !== firstTitle) titleChanged = true;
+	});
+
+	const meta = $derived(stageMeta(M));
 	const eyebrowDate = $derived(
 		fmtDate(M.p.y, M.p.m, M.p.d, { weekday: 'long', month: 'long', day: 'numeric' })
 	);
@@ -50,25 +60,28 @@
 </script>
 
 <div class="stage-main">
+	<!-- One caption line: the greeting, the date and the day type. -->
 	<div class="stage-eyebrow">
-		{eyebrowDate} <span class="swatch" style:background={typeColor(M.type)}></span>
-		{typeLabel(M.type)}
+		<span>{greeting(M.p.hour)} &middot; {eyebrowDate}</span>
+		<span class="swatch" style:background={typeColor(M.type)}></span>
+		<span>{typeLabel(M.type)}</span>
 	</div>
-	<div class="stage-greet">{greeting(M.p.hour)}</div>
-	<div>
+	<div class="stage-head">
 		<div class="stage-state">{M.state}</div>
-		{#key M.title}<h1 class="stage-title">{M.title}</h1>{/key}
-		<div class="stage-meta">{stageMeta(M)}</div>
+		{#key M.title}<h1 class="stage-title" class:enter={titleChanged}>{M.title}</h1>{/key}
+		{#if meta}<div class="stage-meta">{meta}</div>{/if}
+		<!-- No countdown after the last bell: the label sits with the title,
+		     not in an empty clock-sized gap. -->
+		{#if !clock && M.label}<div class="stage-meta">{M.label}</div>{/if}
 	</div>
-	<div>
-		<!-- No countdown after the last bell: leave no empty clock-sized gap. -->
-		{#if clock}
+	{#if clock}
+		<div class="stage-time">
 			<div class="stage-clock" class:urgent={clock.urgent}>
 				{clock.main}<span class="sec">{clock.tail}</span>
 			</div>
-		{/if}
-		<div class="stage-clock-label">{M.label}</div>
-	</div>
+			<div class="stage-clock-label">{M.label}</div>
+		</div>
+	{/if}
 	{#if rail}
 		<div>
 			<div class="stage-rail">
@@ -90,71 +103,72 @@
 	.stage-main {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-5);
+		gap: var(--space-6);
 		min-width: 0;
 	}
 	.stage-eyebrow {
 		font-size: var(--font-size-sm);
 		font-weight: var(--fw-caps);
-		letter-spacing: 0.09em;
+		line-height: var(--leading-normal);
+		letter-spacing: var(--tracking-wide);
 		text-transform: uppercase;
-		color: var(--text-3);
+		color: var(--text-secondary);
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: var(--space-2);
 		flex-wrap: wrap;
 	}
-	.stage-greet {
-		font-size: clamp(22px, 3vw, 34px);
-		font-weight: var(--fw-tap);
-		letter-spacing: -0.02em;
-		color: var(--text-2);
-		line-height: 1.1;
+	/* State, title and meta are one block: tight proximity inside, the larger
+	   gap of the column outside. */
+	.stage-head {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
 	}
 	.stage-state {
 		font-size: var(--font-size-sm);
 		font-weight: var(--fw-caps);
-		letter-spacing: 0.09em;
+		line-height: var(--leading-normal);
+		letter-spacing: var(--tracking-wide);
 		text-transform: uppercase;
-		color: var(--accent);
-		margin-bottom: var(--space-2);
+		color: var(--accent-text);
 	}
-	/* line-height .95 puts the "y" of "Monday" below the line box, so the space
-	   under the headline has to be explicit or it collides with the meta line.
-	   {#key} remounts it on change, so the entrance animation finally plays. */
+	/* The hero line. {#key} remounts it on change, so the entrance plays. */
 	.stage-title {
-		font-size: clamp(40px, 7.5vw, 92px);
-		font-weight: var(--fw-tap);
-		letter-spacing: -0.035em;
-		line-height: 0.95;
-		margin: 0 0 var(--space-4);
-		animation: briefIn 0.45s cubic-bezier(0.2, 0.9, 0.3, 1);
+		font-size: var(--font-size-6xl);
+		font-weight: var(--fw-hero);
+		letter-spacing: var(--tracking-tighter);
+		line-height: var(--leading-tight);
+	}
+	.stage-title.enter {
+		animation: briefIn 0.35s var(--ease-spring);
 	}
 	.stage-meta {
 		font-size: var(--font-size-md);
-		color: var(--text-2);
+		line-height: var(--leading-relaxed);
+		color: var(--text-secondary);
 	}
 	.stage-clock {
-		font-size: clamp(64px, 13vw, 168px);
+		font-size: var(--font-size-clock);
 		font-weight: var(--fw-tap);
-		letter-spacing: -0.05em;
-		line-height: 0.88;
+		letter-spacing: var(--tracking-tightest);
+		line-height: var(--leading-tight);
 		font-variant-numeric: tabular-nums;
-		margin: 0;
-		min-height: 0.88em;
+		min-height: 1em;
 	}
 	.stage-clock .sec {
-		color: var(--text-2);
+		color: var(--text-secondary);
 	}
 	.stage-clock.urgent {
-		color: var(--accent);
+		color: var(--accent-text);
 	}
 	.stage-clock.urgent .sec {
-		animation: stageBreathe 1s ease-in-out infinite;
+		animation: stageBreathe 1s var(--ease) infinite;
 	}
 	.stage-clock-label {
 		font-size: var(--font-size-sm);
-		color: var(--text-3);
+		font-weight: var(--fw-small);
+		color: var(--text-secondary);
 		margin-top: var(--space-2);
 	}
 	/* The day bar. Thick enough that the SHAPE of the day reads at a glance. */
@@ -162,24 +176,16 @@
 		position: relative;
 		display: flex;
 		gap: 2px;
-		height: 22px;
+		height: var(--space-5);
 		border-radius: var(--radius-pill);
 		background: var(--ring-track);
 		overflow: visible;
 	}
 	.stage-rail i {
 		height: 100%;
-		border-radius: 3px;
+		border-radius: var(--radius-pill);
 		min-width: 3px;
 		display: block;
-	}
-	.stage-rail i:first-child {
-		border-top-left-radius: var(--radius-pill);
-		border-bottom-left-radius: var(--radius-pill);
-	}
-	.stage-rail i:last-of-type {
-		border-top-right-radius: var(--radius-pill);
-		border-bottom-right-radius: var(--radius-pill);
 	}
 	.stage-rail i.past {
 		opacity: 0.34;
@@ -187,14 +193,14 @@
 	.stage-rail i.future {
 		opacity: 0.55;
 	}
-	/* The marker is now the SAME element every second, so this transition finally runs. */
+	/* The marker is the SAME element every second, so this transition runs. */
 	.stage-rail .nowmark {
 		position: absolute;
-		top: -5px;
-		bottom: -5px;
+		top: calc(-1 * var(--space-1));
+		bottom: calc(-1 * var(--space-1));
 		width: 3px;
-		border-radius: 3px;
-		background: var(--text);
+		border-radius: var(--radius-pill);
+		background: var(--text-primary);
 		box-shadow: 0 0 0 2px var(--bg);
 		transform: translateX(-50%);
 		transition: left 1s linear;
@@ -202,8 +208,10 @@
 	.stage-ends {
 		display: flex;
 		justify-content: space-between;
-		font-size: var(--font-size-xs);
-		color: var(--text-3);
+		margin-top: var(--space-2);
+		font-size: var(--font-size-sm);
+		font-weight: var(--fw-small);
+		color: var(--text-secondary);
 		font-variant-numeric: tabular-nums;
 	}
 </style>

@@ -6,7 +6,10 @@ export const KEYS = {
 	settings: 'spartan.settings',
 	names: 'spartan.names',
 	meta: 'spartan.meta',
-	briefPrefix: 'spartan.brief.'
+	briefPrefix: 'spartan.brief.',
+	// The last good calendar feed. Without it a cold start offline forgot every
+	// minimum day, assembly and event until the next successful sync.
+	live: 'spartan.live'
 };
 
 /**

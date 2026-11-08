@@ -1,4 +1,5 @@
 <script>
+	import { onMount } from 'svelte';
 	import { ACCENTS, PERIOD_LABELS } from '#lib/schedule/data.js';
 	import { lunchDescription } from '#lib/schedule/engine.js';
 	import {
@@ -11,8 +12,10 @@
 		buildShareLink
 	} from '#lib/state/settings.svelte.js';
 	import { enableNotify } from '#lib/state/notify.js';
+	import { ondevice, checkOnDevice, downloadOnDevice } from '#lib/state/ondevice.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { APP_VERSION } from '#lib/changelog.js';
+	import Icon from '#lib/components/Icon.svelte';
 
 	/** @typedef {import('#lib/state/settings.svelte.js').Settings} Settings */
 	/** @type {{key: keyof Settings, label: string, desc: string, opts: [string,string][]}[]} */
@@ -55,12 +58,37 @@
 		// It used to stay on "Select the link above" forever after a failure (BUG-SET-13).
 		shareRevert = setTimeout(() => (shareLabel = 'Copy share link'), 2600);
 	}
+
+	// On-device AI only shows where Chrome can actually run it.
+	onMount(() => {
+		checkOnDevice();
+	});
+	// A download started before a reload reports no progress here, so poll
+	// until Chrome says it's done. Reads availability only; checkOnDevice runs
+	// in the timer, outside the effect, so this can't loop.
+	$effect(() => {
+		if (ondevice.availability !== 'downloading') return;
+		const id = setInterval(checkOnDevice, 5000);
+		return () => clearInterval(id);
+	});
+	const onDeviceShown = $derived(
+		['downloadable', 'downloading', 'available'].includes(ondevice.availability)
+	);
+	const downloadLabel = $derived(
+		ondevice.progress > 0
+			? 'Downloading ' + Math.round(ondevice.progress * 100) + '%'
+			: 'Downloading…'
+	);
 </script>
 
 <svelte:head><title>Settings · Spartan Go</title></svelte:head>
 
-{#snippet seg(/** @type {keyof Settings} */ key, /** @type {[string,string][]} */ opts)}
-	<div class="seg" role="group">
+{#snippet seg(
+	/** @type {keyof Settings} */ key,
+	/** @type {[string,string][]} */ opts,
+	/** @type {string} */ label
+)}
+	<div class="seg" role="group" aria-label={label}>
 		{#each opts as [v, label] (v)}
 			<button
 				class:on={String(settings[key]) === v}
@@ -90,193 +118,255 @@
 <div class="settings-wrap">
 	<h1 class="set-title">Settings</h1>
 
-	<div class="surface card">
-		<div class="eyebrow">Your school</div>
-		{#each SCHOOL as row (row.key)}
+	<!-- Grouped idiom: a caption on the ground, and a solid white card of rows
+	     beneath it with a hairline between rows. -->
+	<section class="group">
+		<h2 class="eyebrow">Your school</h2>
+		<div class="surface rows">
+			{#each SCHOOL as row (row.key)}
+				<div class="setting stack">
+					<div>
+						<div class="lbl">{row.label}</div>
+						<div class="desc">{row.desc}</div>
+					</div>
+					{@render seg(row.key, row.opts, row.label)}
+				</div>
+			{/each}
+			<div class="setting stack">
+				<!-- Live: updates as you change grade, lunch or 24-hour time (BUG-SET-03). -->
+				<div>
+					<div class="lbl">Lunch</div>
+					<div class="desc">{lunchDescription()}</div>
+				</div>
+				{@render seg(
+					'lunchSlot',
+					[
+						['auto', 'Auto'],
+						['early', 'Early'],
+						['late', 'Late']
+					],
+					'Lunch'
+				)}
+			</div>
 			<div class="setting">
 				<div>
-					<div class="lbl">{row.label}</div>
-					<div class="desc">{row.desc}</div>
+					<div class="lbl">Show Period 0</div>
+					<div class="desc">Only if you have a zero period.</div>
 				</div>
-				{@render seg(row.key, row.opts)}
+				{@render toggle(settings.showP0, (v) => setSetting('showP0', v), 'Show Period 0')}
 			</div>
-		{/each}
-		<div class="setting">
-			<!-- Live: updates as you change grade, lunch or 24-hour time (BUG-SET-03). -->
-			<div>
-				<div class="lbl">Lunch</div>
-				<div class="desc">{lunchDescription()}</div>
+			<div class="setting">
+				<div>
+					<div class="lbl">24-hour time</div>
+					<div class="desc">Show 15:30 instead of 3:30 PM.</div>
+				</div>
+				{@render toggle(settings.h24, (v) => setSetting('h24', v), '24-hour time')}
 			</div>
-			{@render seg('lunchSlot', [
-				['auto', 'Auto'],
-				['early', 'Early'],
-				['late', 'Late']
-			])}
 		</div>
-		<div class="setting">
-			<div>
-				<div class="lbl">Show Period 0</div>
-				<div class="desc">Only if you have a zero period.</div>
-			</div>
-			{@render toggle(settings.showP0, (v) => setSetting('showP0', v), 'Show Period 0')}
-		</div>
-		<div class="setting">
-			<div>
-				<div class="lbl">24-hour time</div>
-				<div class="desc">Show 15:30 instead of 3:30 PM.</div>
-			</div>
-			{@render toggle(settings.h24, (v) => setSetting('h24', v), '24-hour time')}
-		</div>
-	</div>
+	</section>
 
-	<div class="surface card">
-		<div class="eyebrow">Display</div>
-		<div class="setting">
-			<div>
-				<div class="lbl">Navigation</div>
-				<div class="desc">Top bar, or a left sidebar on wide screens.</div>
+	<section class="group">
+		<h2 class="eyebrow">Display</h2>
+		<div class="surface rows">
+			<div class="setting stack">
+				<div>
+					<div class="lbl">Navigation</div>
+					<div class="desc">Top bar, or a left sidebar on wide screens.</div>
+				</div>
+				{@render seg(
+					'nav',
+					[
+						['top', 'Top bar'],
+						['side', 'Sidebar']
+					],
+					'Navigation'
+				)}
 			</div>
-			{@render seg('nav', [
-				['top', 'Top bar'],
-				['side', 'Sidebar']
-			])}
 		</div>
-	</div>
+	</section>
 
-	<div class="surface card">
-		<div class="eyebrow">Appearance</div>
-		<div class="setting">
-			<div>
-				<div class="lbl">Theme</div>
-				<div class="desc">Light, dark, or match your device.</div>
+	<section class="group">
+		<h2 class="eyebrow">Appearance</h2>
+		<div class="surface rows">
+			<div class="setting stack">
+				<div>
+					<div class="lbl">Theme</div>
+					<div class="desc">Light, dark, or match your device.</div>
+				</div>
+				{@render seg(
+					'appearance',
+					[
+						['light', 'Light'],
+						['dark', 'Dark'],
+						['system', 'Auto']
+					],
+					'Theme'
+				)}
 			</div>
-			{@render seg('appearance', [
-				['light', 'Light'],
-				['dark', 'Dark'],
-				['system', 'Auto']
-			])}
+			<div class="setting stack">
+				<div>
+					<div class="lbl">Accent color</div>
+					<div class="desc">Tints buttons, today, and highlights.</div>
+				</div>
+				<div class="swatches" role="group" aria-label="Accent color">
+					{#each Object.keys(SWATCHES) as k (k)}
+						<button
+							class="swatch-btn"
+							class:on={settings.accent === k}
+							aria-label={k}
+							aria-pressed={settings.accent === k}
+							style:--swatch={SWATCHES[k]}
+							onclick={() => setSetting('accent', k)}
+						></button>
+					{/each}
+				</div>
+			</div>
 		</div>
-		<div class="setting">
-			<div>
-				<div class="lbl">Accent color</div>
-				<div class="desc">Tints buttons, today, and highlights.</div>
+	</section>
+
+	<section class="group">
+		<h2 class="eyebrow">Notifications</h2>
+		<div class="surface rows">
+			<div class="setting">
+				<div>
+					<div class="lbl">Class reminders</div>
+					<div class="desc">Alerts before each class — while Spartan Go is open in a tab.</div>
+				</div>
+				{@render toggle(settings.notify, enableNotify, 'Class reminders')}
 			</div>
-			<div class="swatches" role="group" aria-label="Accent color">
-				{#each Object.keys(SWATCHES) as k (k)}
-					<button
-						class="swatch-btn"
-						class:on={settings.accent === k}
-						aria-label={k}
-						aria-pressed={settings.accent === k}
-						style:background={SWATCHES[k]}
-						onclick={() => setSetting('accent', k)}
-					></button>
+			<div class="setting stack">
+				<div>
+					<div class="lbl">Remind me before</div>
+					<div class="desc">How early to alert you.</div>
+				</div>
+				{@render seg(
+					'notifyMin',
+					[
+						['2', '2 min'],
+						['5', '5 min'],
+						['10', '10 min']
+					],
+					'Remind me before'
+				)}
+			</div>
+		</div>
+	</section>
+
+	{#if onDeviceShown}
+		<section class="group">
+			<h2 class="eyebrow">Offline</h2>
+			<div class="surface rows">
+				<div class="setting">
+					<div>
+						<div class="lbl">On-device AI</div>
+						<div class="desc">
+							Answers questions with no internet, using the AI built into Chrome. One-time download
+							of a few GB.
+						</div>
+					</div>
+					{#if ondevice.availability === 'available'}
+						<span class="od-ready"><Icon name="check" size={15} />Ready</span>
+					{:else if ondevice.availability === 'downloading'}
+						<button class="btn btn--compact od-btn" disabled><span>{downloadLabel}</span></button>
+					{:else}
+						<button class="btn btn--compact od-btn" onclick={downloadOnDevice}
+							><span>Download</span></button
+						>
+					{/if}
+				</div>
+			</div>
+		</section>
+	{/if}
+
+	<section class="group">
+		<h2 class="eyebrow">My classes</h2>
+		<div class="surface card">
+			<div class="desc lead">
+				Add your class name, room, and teacher for each period. Leave blank to reset.
+			</div>
+			<div class="names-grid">
+				{#each periodKeys as k (k)}
+					<div class="class-row">
+						<div class="cl-label">{LABELS[k]}</div>
+						<input
+							class="input"
+							type="text"
+							placeholder="Class name"
+							aria-label="{LABELS[k]} class name"
+							value={customNames[k] ?? ''}
+							oninput={(e) => setClassName(k, e.currentTarget.value)}
+						/>
+						<div class="cl-two">
+							<input
+								class="input"
+								type="text"
+								placeholder="Room"
+								aria-label="{LABELS[k]} room"
+								value={customMeta[k]?.room ?? ''}
+								oninput={(e) => setClassMeta(k, 'room', e.currentTarget.value)}
+							/>
+							<input
+								class="input"
+								type="text"
+								placeholder="Teacher"
+								aria-label="{LABELS[k]} teacher"
+								value={customMeta[k]?.teacher ?? ''}
+								oninput={(e) => setClassMeta(k, 'teacher', e.currentTarget.value)}
+							/>
+						</div>
+					</div>
 				{/each}
 			</div>
 		</div>
-	</div>
+	</section>
 
-	<div class="surface card">
-		<div class="eyebrow">Notifications</div>
-		<div class="setting">
-			<div>
-				<div class="lbl">Class reminders</div>
-				<div class="desc">Alerts before each class — while Spartan Go is open in a tab.</div>
+	<section class="group">
+		<h2 class="eyebrow">Share</h2>
+		<div class="surface card">
+			<div class="desc lead">
+				Send your classes + settings to a friend — opening the link sets up their app instantly.
 			</div>
-			{@render toggle(settings.notify, enableNotify, 'Class reminders')}
-		</div>
-		<div class="setting">
-			<div>
-				<div class="lbl">Remind me before</div>
-				<div class="desc">How early to alert you.</div>
+			<!-- The one solid primary in this group. -->
+			<div class="share-row">
+				<button class="btn-primary btn--compact" onclick={copyShare}>{shareLabel}</button>
 			</div>
-			{@render seg('notifyMin', [
-				['2', '2 min'],
-				['5', '5 min'],
-				['10', '10 min']
-			])}
+			{#if shareLink}
+				<input
+					class="input share-link"
+					readonly
+					value={shareLink}
+					aria-label="Share link"
+					onfocus={(e) => e.currentTarget.select()}
+				/>
+			{/if}
 		</div>
-	</div>
+	</section>
 
-	<div class="surface card">
-		<div class="eyebrow">My classes</div>
-		<div class="desc">
-			Add your class name, room, and teacher for each period. Leave blank to reset.
+	<section class="group">
+		<h2 class="eyebrow">About</h2>
+		<div class="surface card">
+			<p class="about-p">
+				<b>Spartan Go</b> is a student-built bell-schedule app for La Cañada, inspired by LCHS Go.
+			</p>
+			<p class="about-p">
+				What's different: it <b>auto-syncs the school's live calendar</b>, so minimum days,
+				assemblies, and no-school days update themselves — no one has to type them in. Add your own
+				class names, rooms, and teachers, pick a theme and accent, and install it like an app.
+			</p>
+			<p class="about-p faint">
+				Not an official school app. Schedule and events come from the LCUSD calendar feed.
+			</p>
 		</div>
-		<div class="names-grid">
-			{#each periodKeys as k (k)}
-				<div class="class-row">
-					<div class="cl-label">{LABELS[k]}</div>
-					<input
-						class="cl-input"
-						type="text"
-						placeholder="Class name"
-						aria-label="{LABELS[k]} class name"
-						value={customNames[k] ?? ''}
-						oninput={(e) => setClassName(k, e.currentTarget.value)}
-					/>
-					<div class="cl-two">
-						<input
-							class="cl-input"
-							type="text"
-							placeholder="Room"
-							aria-label="{LABELS[k]} room"
-							value={customMeta[k]?.room ?? ''}
-							oninput={(e) => setClassMeta(k, 'room', e.currentTarget.value)}
-						/>
-						<input
-							class="cl-input"
-							type="text"
-							placeholder="Teacher"
-							aria-label="{LABELS[k]} teacher"
-							value={customMeta[k]?.teacher ?? ''}
-							oninput={(e) => setClassMeta(k, 'teacher', e.currentTarget.value)}
-						/>
-					</div>
-				</div>
-			{/each}
-		</div>
-	</div>
+	</section>
 
-	<div class="surface card">
-		<div class="eyebrow">Share</div>
-		<div class="desc">
-			Send your classes + settings to a friend — opening the link sets up their app instantly.
-		</div>
-		<div class="share-row"><button class="mini-btn" onclick={copyShare}>{shareLabel}</button></div>
-		{#if shareLink}
-			<input
-				class="cl-input share-link"
-				readonly
-				value={shareLink}
-				aria-label="Share link"
-				onfocus={(e) => e.currentTarget.select()}
-			/>
-		{/if}
-	</div>
-
-	<div class="surface card">
-		<div class="eyebrow">About</div>
-		<p class="about-p">
-			<b>Spartan Go</b> is a student-built bell-schedule app for La Cañada, inspired by LCHS Go.
-		</p>
-		<p class="about-p">
-			What's different: it <b>auto-syncs the school's live calendar</b>, so minimum days,
-			assemblies, and no-school days update themselves — no one has to type them in. Add your own
-			class names, rooms, and teachers, pick a theme and accent, and install it like an app.
-		</p>
-		<p class="about-p faint">
-			Not an official school app. Schedule and events come from the LCUSD calendar feed.
-		</p>
-	</div>
-
-	<div class="surface card">
-		<div class="setting log-row">
+	<div class="surface rows">
+		<div class="setting">
 			<div>
 				<div class="lbl">Update log</div>
 				<div class="desc">Version {APP_VERSION} · everything that has changed, newest first.</div>
 			</div>
-			<button class="mini-btn" onclick={() => (ui.logOpen = true)}>View</button>
+			<button class="btn btn--compact" onclick={() => (ui.logOpen = true)}><span>View</span></button
+			>
 		</div>
 	</div>
 
@@ -287,141 +377,226 @@
 
 <style>
 	.settings-wrap {
-		max-width: 900px;
+		max-width: var(--content-max);
 		margin: 0 auto;
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
-	}
-	.settings-wrap :global(.card) {
-		padding: var(--space-4) var(--space-5);
+		gap: var(--space-8);
 	}
 	.set-title {
-		font-size: var(--font-size-xl);
-		font-weight: var(--fw-title);
-		letter-spacing: -0.02em;
-		margin: 2px 4px;
+		font-size: var(--font-size-2xl);
+		letter-spacing: var(--tracking-tighter);
+		line-height: var(--leading-snug);
 	}
-	.eyebrow {
-		margin-bottom: 4px;
+	.group {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	/* A card of settings rows has no padding of its own: each row carries its
+	   own, with a hairline between rows. */
+	.rows {
+		padding: 0;
+		overflow: hidden;
 	}
 	.setting {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--space-5);
-		padding: 11px 0;
+		padding: var(--space-4) var(--space-5);
+	}
+	.setting + .setting {
 		border-top: 0.5px solid var(--border);
 	}
-	.setting.log-row {
-		border-top: none;
-		padding-top: 2px;
+	.setting > :first-child {
+		min-width: 0;
+	}
+	/* A control never shrinks to make room: the description wraps instead, so a
+	   button keeps its full padding at 320-390px. */
+	.setting > :global(.btn),
+	.setting > :global(.btn-primary) {
+		flex: 0 0 auto;
 	}
 	.lbl {
 		font-weight: var(--fw-tap);
-		font-size: var(--font-size-md);
+		font-size: var(--font-size-base);
+		line-height: var(--leading-normal);
 	}
 	.desc {
 		font-size: var(--font-size-sm);
-		color: var(--text-3);
+		font-weight: var(--fw-small);
+		line-height: var(--leading-relaxed);
+		color: var(--text-secondary);
 		margin-top: 2px;
+	}
+	.desc.lead {
+		margin-top: 0;
+		margin-bottom: var(--space-4);
+	}
+	.od-btn {
+		flex: 0 0 auto;
+		font-variant-numeric: tabular-nums;
+	}
+	.od-ready {
+		flex: 0 0 auto;
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		font-size: var(--font-size-sm);
+		font-weight: var(--fw-tap);
+		color: var(--text-secondary);
+	}
+	.od-ready :global(svg) {
+		color: var(--success-text);
 	}
 	.swatches {
 		display: inline-flex;
-		gap: 8px;
+		gap: var(--space-2);
 		flex-wrap: wrap;
 		justify-content: flex-end;
 	}
+	/* The button is the target; the 26px disc is drawn on ::before from --swatch.
+	   26px to look at on a mouse, a full 44px target on touch. */
 	.swatch-btn {
+		position: relative;
 		width: 26px;
 		height: 26px;
-		border-radius: 50%;
-		border: 0.5px solid var(--border-strong);
-		cursor: pointer;
 		padding: 0;
-		transition: transform var(--t-fast);
-		position: relative;
+		border: 0;
+		border-radius: var(--radius-pill);
+		background: transparent;
+		cursor: pointer;
 	}
-	.swatch-btn:hover {
+	.swatch-btn::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: var(--radius-pill);
+		border: 0.5px solid var(--border-strong);
+		background: var(--swatch);
+		transition: transform var(--t-fast);
+	}
+	.swatch-btn:hover::before {
 		transform: scale(1.08);
 	}
-	.swatch-btn.on {
+	/* The gap ring is the card colour, so the swatch reads as cut out. */
+	.swatch-btn.on::before {
 		box-shadow:
-			0 0 0 2px var(--bg),
-			0 0 0 4px var(--text);
+			0 0 0 2px var(--surface),
+			0 0 0 4px var(--text-primary);
+	}
+	.swatch-btn:focus-visible {
+		box-shadow: none;
+	}
+	.swatch-btn:focus-visible::before {
+		box-shadow:
+			0 0 0 2px var(--surface),
+			0 0 0 4px var(--accent-text);
+	}
+	@media (pointer: coarse) {
+		.swatches {
+			gap: 0;
+		}
+		.swatch-btn {
+			width: 44px;
+			height: 44px;
+		}
+		.swatch-btn::before {
+			inset: calc((44px - 26px) / 2);
+		}
 	}
 	.names-grid {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 8px;
-		margin-top: 8px;
+		gap: var(--space-3);
 	}
-	@media (max-width: 520px) {
-		.names-grid {
-			grid-template-columns: 1fr;
-		}
-	}
+	/* Solid rows inside the card: the page ground and a hairline. Inputs on them
+	   take the other ground. */
 	.class-row {
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
-		padding: 12px;
-		border-radius: var(--radius-md);
-		background: var(--fill-soft);
+		gap: var(--space-2);
+		padding: var(--space-3);
+		border-radius: var(--radius-sm);
+		background: var(--bg);
 		border: 0.5px solid var(--border);
+	}
+	.class-row .input {
+		--input-bg: var(--surface);
 	}
 	.cl-label {
-		font-size: var(--font-size-xs);
-		font-weight: var(--fw-title);
-		color: var(--text-2);
-		letter-spacing: 0.02em;
-	}
-	.cl-input {
-		width: 100%;
-		border: 0.5px solid var(--border);
-		background: var(--fill);
-		color: var(--text);
-		border-radius: var(--radius-xs);
-		padding: 10px 12px;
 		font-size: var(--font-size-sm);
-		font-family: inherit;
-	}
-	.cl-input::placeholder {
-		color: var(--text-3);
-	}
-	.cl-input:focus {
-		outline: 2px solid var(--accent);
-		outline-offset: 0;
+		font-weight: var(--fw-tap);
+		color: var(--text-secondary);
 	}
 	.cl-two {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 8px;
+		gap: var(--space-2);
 	}
 	.share-row {
-		margin-top: 10px;
+		display: flex;
 	}
 	.share-link {
-		margin-top: 10px;
+		margin-top: var(--space-3);
 	}
 	.about-p {
-		font-size: var(--font-size-sm);
-		line-height: 1.6;
-		color: var(--text-2);
-		margin: 0 0 10px;
+		font-size: var(--font-size-md);
+		font-weight: var(--fw-small);
+		line-height: var(--leading-relaxed);
+		color: var(--text-secondary);
+		margin: 0 0 var(--space-3);
+		max-width: 68ch;
 	}
 	.about-p:last-child {
 		margin-bottom: 0;
 	}
 	.about-p b {
-		color: var(--text);
-		font-weight: var(--fw-title);
+		color: var(--text-primary);
 	}
 	.footer {
 		text-align: center;
-		font-size: var(--font-size-xs);
-		color: var(--text-3);
-		margin-top: 8px;
-		line-height: 1.7;
+		font-size: var(--font-size-sm);
+		font-weight: var(--fw-small);
+		color: var(--text-secondary);
+		line-height: var(--leading-loose);
+	}
+	/* Phone: a control that needs room goes under its label, full width, so the
+	   label never wraps to four lines and the swatches never break 5 + 3. Switch
+	   rows stay on one line. */
+	@media (max-width: 520px) {
+		.names-grid {
+			grid-template-columns: 1fr;
+		}
+		.setting {
+			padding: var(--space-4);
+		}
+		.setting.stack {
+			flex-direction: column;
+			align-items: stretch;
+			gap: var(--space-3);
+		}
+		.setting.stack .seg {
+			width: 100%;
+			flex-wrap: nowrap;
+		}
+		.setting.stack .seg button {
+			flex: 1 1 0;
+			padding: 0 var(--space-2);
+		}
+		.setting.stack .swatches {
+			display: flex;
+			flex-wrap: nowrap;
+			justify-content: space-between;
+		}
+	}
+	/* Eight 44px targets do not fit one phone row: lay them out 4 + 4. */
+	@media (max-width: 520px) and (pointer: coarse) {
+		.setting.stack .swatches {
+			display: grid;
+			grid-template-columns: repeat(4, 44px);
+			justify-content: space-between;
+		}
 	}
 </style>

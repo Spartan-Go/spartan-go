@@ -22,14 +22,38 @@
 	const isSel = (/** @type {number} */ d) =>
 		!!selected && selected.y === month.year && selected.m === month.month0 + 1 && selected.d === d;
 
+	// A busy month lists 50 events. Show the first few and let the student ask for
+	// the rest, so the side column ends near the month card instead of 2,500px below.
+	const EVENTS_SHOWN = 8;
+	let showAll = $state(false);
+	const shownEvents = $derived(showAll ? events : events.slice(0, EVENTS_SHOWN));
+
 	/** @param {number} delta */
 	function shift(delta) {
 		ui.calOffset += delta;
 		ui.calSelected = null;
+		showAll = false;
 	}
 	function goToday() {
 		ui.calOffset = 0;
 		ui.calSelected = null;
+		showAll = false;
+	}
+
+	/** @type {HTMLDivElement | undefined} */
+	let detailCard = $state();
+	/**
+	 * Select a day. On a single-column layout the detail card sits below the
+	 * grid, so bring it into view (clear of the Ask pill) or the tap seems to do nothing.
+	 * @param {number} d
+	 */
+	function pick(d) {
+		ui.calSelected = { y: month.year, m: month.month0 + 1, d };
+		if (!matchMedia('(max-width: 820px)').matches) return;
+		const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		requestAnimationFrame(() =>
+			detailCard?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })
+		);
 	}
 
 	let updateLabel = $state('Update');
@@ -48,12 +72,12 @@
 <div class="cal-wrap">
 	<div class="surface card cal-main">
 		<div class="cal-head">
-			<button class="icon-btn" aria-label="Previous month" onclick={() => shift(-1)}
+			<button class="btn btn--icon" aria-label="Previous month" onclick={() => shift(-1)}
 				><Icon name="left" /></button
 			>
-			<div class="m">{grid.title}</div>
-			<button class="cal-today-btn" onclick={goToday}>Today</button>
-			<button class="icon-btn" aria-label="Next month" onclick={() => shift(1)}
+			<h1 class="m">{grid.title}</h1>
+			<button class="btn btn--compact cal-today-btn" onclick={goToday}><span>Today</span></button>
+			<button class="btn btn--icon" aria-label="Next month" onclick={() => shift(1)}
 				><Icon name="right" /></button
 			>
 		</div>
@@ -94,8 +118,8 @@
 						weekday: 'long',
 						month: 'long',
 						day: 'numeric'
-					})}
-					onclick={() => (ui.calSelected = { y: month.year, m: month.month0 + 1, d: c.d })}
+					}) + (c.events ? `, ${c.events} ${c.events === 1 ? 'event' : 'events'}` : '')}
+					onclick={() => pick(c.d)}
 				>
 					{#if c.spine}<span class="spine" style:background={c.spine}></span>{/if}
 					<span class="dnum">{c.d}</span>
@@ -117,12 +141,14 @@
 			{#if live.ok}<span class="cal-status"
 					><span class="led"></span>Live — synced from the school calendar</span
 				>{/if}
-			<button class="mini-btn" disabled={live.syncing} onclick={refresh}>{updateLabel}</button>
+			<button class="btn btn--compact" disabled={live.syncing} onclick={refresh}
+				><span>{updateLabel}</span></button
+			>
 		</div>
 	</div>
 
 	<div class="cal-side">
-		<div class="surface card cal-detail">
+		<div class="surface card cal-detail" bind:this={detailCard}>
 			{#if !detail}
 				<div class="faint">Tap any day to see its schedule and events.</div>
 			{:else}
@@ -174,9 +200,9 @@
 		<div class="surface card">
 			<div class="list-head"><div class="eyebrow">Events in {grid.monthName}</div></div>
 			{#if !events.length}
-				<div class="faint" style:padding="6px 2px">No events listed this month.</div>
+				<div class="faint" style:padding="var(--space-2) 0">No events listed this month.</div>
 			{:else}
-				{#each events as e, i (i)}
+				{#each shownEvents as e, i (i)}
 					<button class="ev-row" onclick={() => openEvent({ ...e.ev, y: e.y, m: e.m, d: e.d })}>
 						<span class="ev-date"
 							>{fmtDate(e.y, e.m, e.d, { weekday: 'short', day: 'numeric' })}</span
@@ -184,6 +210,11 @@
 						<span class="ev-name">{e.ev.t}</span>
 					</button>
 				{/each}
+				{#if events.length > shownEvents.length}
+					<button class="btn btn--compact ev-more" onclick={() => (showAll = true)}
+						><span>Show all {events.length} events</span></button
+					>
+				{/if}
 			{/if}
 		</div>
 	</div>
@@ -192,349 +223,388 @@
 <style>
 	.cal-wrap {
 		display: grid;
-		gap: var(--space-3);
-		grid-template-columns: 1.75fr 1fr;
+		gap: var(--space-5);
+		grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
 		align-items: start;
+	}
+	.cal-main {
+		min-width: 0;
 	}
 	.cal-side {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
+		gap: var(--space-5);
 		min-width: 0;
 	}
 	@media (max-width: 820px) {
 		.cal-wrap {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 	}
 	.cal-head {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 12px;
-		margin-bottom: 16px;
+		gap: var(--space-3);
+		margin-bottom: var(--space-4);
 	}
 	.cal-head .m {
-		font-size: var(--font-size-lg);
+		font-family: var(--font-display);
+		font-size: var(--font-size-xl);
 		font-weight: var(--fw-title);
-		letter-spacing: -0.02em;
+		line-height: var(--leading-normal);
+		letter-spacing: var(--tracking-tight);
 		text-align: center;
+		white-space: nowrap;
 		flex: 1;
 	}
+	.cal-head > :global(.btn) {
+		flex: 0 0 auto;
+	}
+	.cal-head .m {
+		min-width: 0;
+	}
 	.cal-today-btn {
-		appearance: none;
-		border: 0.5px solid var(--border-strong);
-		background: var(--ctrl-bg);
-		color: var(--text-2);
-		font-family: inherit;
-		font-weight: var(--fw-tap);
-		font-size: var(--font-size-xs);
-		padding: 6px 12px;
-		border-radius: var(--radius-pill);
-		cursor: pointer;
-		margin-right: 8px;
-		transition:
-			background var(--t-fast),
-			color var(--t-fast);
+		margin-right: var(--space-2);
 	}
-	.cal-today-btn:hover {
-		background: var(--ctrl-bg-hover);
-		color: var(--text);
-	}
-	/* Month-at-a-glance counters, all computed locally — no network, always right. */
+	/* Month-at-a-glance counters, all computed locally — no network, always right.
+	   Labels inside a card take the page ground and a hairline. */
 	.cal-stats {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);
-		margin: 0 0 var(--space-4);
+		margin: 0 0 var(--space-5);
 	}
-	.cal-stat {
+	.cal-stat,
+	.legend .chip,
+	.cal-status,
+	.sched-pill {
 		display: inline-flex;
 		align-items: center;
-		gap: 7px;
-		font-size: var(--font-size-xs);
-		font-weight: var(--fw-tap);
-		color: var(--text-2);
-		padding: 5px 11px;
+		gap: var(--space-2);
 		border-radius: var(--radius-pill);
-		background: var(--fill-soft);
-		border: 0.5px solid var(--border);
+		background: var(--bg);
+		border: 0.5px solid var(--edge);
+	}
+	.cal-stat,
+	.legend .chip,
+	.cal-status {
+		padding: var(--space-1) var(--space-3);
+		font-size: var(--font-size-sm);
+		line-height: var(--leading-normal);
+		color: var(--text-secondary);
+	}
+	.cal-stat {
+		font-weight: var(--fw-small);
 	}
 	.cal-stat b {
-		color: var(--text);
-		font-weight: var(--fw-title);
+		color: var(--text-primary);
 		font-variant-numeric: tabular-nums;
 	}
-	.cal-stat i {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
+	.cal-stat i,
+	.legend .chip i {
+		width: var(--space-2);
+		height: var(--space-2);
+		border-radius: var(--radius-pill);
 		flex: 0 0 auto;
 	}
-	.dow {
+	.dow,
+	.grid {
 		display: grid;
-		grid-template-columns: repeat(7, 1fr);
-		gap: 6px;
-		margin-bottom: 8px;
+		grid-template-columns: repeat(7, minmax(0, 1fr));
+		gap: var(--space-1);
+	}
+	.dow {
+		margin-bottom: var(--space-2);
 	}
 	.dow span {
 		text-align: center;
 		font-size: var(--font-size-2xs);
 		font-weight: var(--fw-caps);
-		color: var(--text-3);
+		color: var(--text-secondary);
 		text-transform: uppercase;
-		letter-spacing: 0.05em;
+		letter-spacing: var(--tracking-wide);
 	}
-	.grid {
-		display: grid;
-		grid-template-columns: repeat(7, 1fr);
-		gap: 5px;
-	}
-	/* Cells are plain fills inside a solid card; colour carries the type, the ring carries today. */
+	/* Day cells are solid tiles inside the card (the ground colour on white);
+	   colour carries the type, the ring carries today. */
 	.cell {
 		aspect-ratio: 1/0.92;
+		min-width: 0;
 		border-radius: var(--radius-sm);
-		border: 0.5px solid var(--border);
-		background: var(--fill-soft);
-		padding: 8px 8px 7px 14px;
+		border: 0.5px solid var(--edge);
+		background: var(--bg);
+		padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
 		cursor: pointer;
 		position: relative;
 		display: flex;
 		flex-direction: column;
 		align-items: stretch;
-		gap: 3px;
+		gap: var(--space-1);
 		overflow: hidden;
-		font: inherit;
+		font-size: inherit;
+		line-height: inherit;
 		color: inherit;
 		text-align: left;
 		transition:
-			transform var(--t-fast),
-			background var(--t-fast),
-			box-shadow var(--t-fast);
+			border-color var(--t-fast),
+			background var(--t-fast);
 	}
 	/* A 3px spine reads as a vertical pattern down the month. */
 	.spine {
 		position: absolute;
-		left: 5px;
-		top: 7px;
-		bottom: 7px;
+		left: var(--space-1);
+		top: var(--space-2);
+		bottom: var(--space-2);
 		width: 3px;
-		border-radius: 2px;
+		border-radius: var(--radius-pill);
 	}
 	.cell.quiet .spine {
 		opacity: 0.4;
 	}
 	.cell:hover {
-		transform: translateY(-2px);
-		background: var(--fill);
-		box-shadow: var(--shadow-standard);
+		border-color: var(--edge-strong);
 	}
 	.cell.empty {
 		background: transparent;
 		border-color: transparent;
 		cursor: default;
 	}
-	.cell.empty:hover {
-		transform: none;
-		box-shadow: none;
+	/* Weekends step back without dimming their text below 4.5:1. */
+	.cell.weekend {
 		background: transparent;
 	}
-	.cell.weekend {
+	.cell.weekend .dnum {
+		color: var(--text-secondary);
+	}
+	.cell.weekend .spine {
 		opacity: 0.42;
 	}
 	.dnum {
 		font-size: var(--font-size-md);
-		font-weight: var(--fw-title);
-		line-height: 1;
-		letter-spacing: -0.01em;
+		font-weight: var(--fw-tap);
+		line-height: var(--leading-tight);
+		letter-spacing: var(--tracking-snug);
 	}
 	.cell.today {
 		box-shadow: inset 0 0 0 2px var(--accent);
 	}
 	.cell.today .dnum {
-		color: var(--accent);
+		color: var(--accent-text);
 	}
 	.cell.sel {
-		box-shadow:
-			inset 0 0 0 2px var(--text-3),
-			var(--shadow-standard);
+		box-shadow: inset 0 0 0 2px var(--text-primary);
 	}
 	.cell.today.sel {
+		box-shadow: inset 0 0 0 3px var(--accent);
+	}
+	/* The today and selected rings are box-shadows too, so focus adds to them. */
+	.cell:focus-visible {
+		box-shadow: var(--focus-ring);
+	}
+	.cell.today:focus-visible {
 		box-shadow:
 			inset 0 0 0 2px var(--accent),
-			var(--shadow-standard);
+			var(--focus-ring);
+	}
+	.cell.today.sel:focus-visible {
+		box-shadow:
+			inset 0 0 0 3px var(--accent),
+			var(--focus-ring);
+	}
+	.cell.sel:focus-visible {
+		box-shadow:
+			inset 0 0 0 2px var(--text-primary),
+			var(--focus-ring);
 	}
 	/* The word only appears on days that are NOT what that weekday usually is. */
 	.clabel {
 		margin-top: auto;
-		font-size: var(--font-size-3xs);
-		font-weight: var(--fw-title);
-		line-height: 1.15;
-		color: var(--text-2);
-		letter-spacing: -0.01em;
+		font-size: var(--font-size-2xs);
+		font-weight: var(--fw-tap);
+		line-height: var(--leading-snug);
+		color: var(--text-secondary);
+		letter-spacing: var(--tracking-snug);
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
-	.cell.quiet .clabel {
-		color: var(--text-3);
-	}
 	.evcount {
 		position: absolute;
-		top: 7px;
-		right: 7px;
+		top: var(--space-2);
+		right: var(--space-2);
 		min-width: 16px;
 		height: 16px;
-		padding: 0 4px;
+		padding: 0 var(--space-1);
 		border-radius: var(--radius-pill);
-		background: var(--accent);
-		color: var(--on-accent);
-		font-size: var(--font-size-3xs);
-		font-weight: var(--fw-title);
+		/* A flat tint, not a solid fill. The numeral is full ink: accent text on the
+		   10% tint dipped under 4.5:1 for green (4.49) and dark blue. */
+		background: var(--accent-soft);
+		color: var(--text-primary);
+		font-size: var(--font-size-2xs);
+		font-weight: var(--fw-tap);
 		display: grid;
 		place-items: center;
-		line-height: 1;
+		line-height: var(--leading-tight);
 	}
+	/* Phone: the month card gives its side padding to the grid and the gaps shrink
+	   to a hairline, so a cell is 44-47px wide at 375-430px (min-height keeps the
+	   44px touch height on narrower screens). The count becomes a dot (the number
+	   is in the day's accessible name and in the detail card), and the label goes:
+	   the spine colour and the legend carry the type. */
 	@media (max-width: 520px) {
+		.cal-main {
+			padding: var(--space-3) var(--space-2);
+		}
+		.cal-head,
+		.cal-stats,
+		.legend,
+		.cal-foot {
+			padding-inline: var(--space-1);
+		}
+		.dow,
+		.grid {
+			gap: calc(var(--space-1) / 2);
+		}
+		.cal-head {
+			gap: var(--space-2);
+		}
+		.cal-today-btn {
+			margin-right: 0;
+		}
+		.cal-head .m {
+			font-size: var(--font-size-md);
+		}
 		.cell {
-			padding: 6px 5px 5px 12px;
+			/* width is explicit: with aspect-ratio, min-height would otherwise
+			   transfer to width and the cells would overlap at 320px. */
+			width: 100%;
+			aspect-ratio: 1/1;
+			min-height: 44px;
+			padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+			border-radius: var(--radius-xs);
+		}
+		.spine {
+			top: var(--space-1);
+			bottom: var(--space-1);
 		}
 		.dnum {
+			font-size: var(--font-size-sm);
+		}
+		.clabel {
+			display: none;
+		}
+		/* The dot is a marker, in the same colour the "events" counter and the
+		   detail list use. */
+		.evcount {
+			top: auto;
+			bottom: var(--space-1);
+			right: var(--space-1);
+			min-width: 0;
+			width: 6px;
+			height: 6px;
+			padding: 0;
+			background: var(--warning);
+			font-size: 0;
+		}
+	}
+	@media (max-width: 360px) {
+		.cal-head .m {
 			font-size: var(--font-size-sm);
 		}
 	}
 	.legend {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 6px;
-		justify-content: center;
-		margin-top: var(--space-4);
-		padding-top: var(--space-4);
+		gap: var(--space-2);
+		margin-top: var(--space-5);
+		padding-top: var(--space-5);
 		border-top: 0.5px solid var(--border);
 	}
 	.legend .chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		font-size: var(--font-size-xs);
 		font-weight: var(--fw-tap);
-		color: var(--text-2);
-		background: var(--fill-soft);
-		border: 0.5px solid var(--border);
-		border-radius: var(--radius-pill);
-		padding: 4px 10px;
-	}
-	.legend .chip i {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
 	}
 	.cal-foot {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		margin-top: 12px;
+		gap: var(--space-3);
+		margin-top: var(--space-4);
 		flex-wrap: wrap;
 	}
-	.cal-foot .mini-btn {
-		padding: 6px 14px;
-		font-size: var(--font-size-xs);
-	}
 	.cal-status {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		font-size: var(--font-size-xs);
 		font-weight: var(--fw-tap);
-		color: var(--text-2);
-		padding: 4px 10px;
-		border-radius: var(--radius-pill);
-		background: var(--fill-soft);
-		border: 0.5px solid var(--border);
 	}
 	.led {
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
+		width: var(--space-2);
+		height: var(--space-2);
+		border-radius: var(--radius-pill);
 		background: var(--success);
-		box-shadow: 0 0 7px var(--success);
 	}
+	/* Clear of the Ask pill when a day tap scrolls it into view. */
 	.cal-detail {
 		min-height: 0;
+		scroll-margin-bottom: calc(var(--space-20) + var(--space-4));
 	}
 	.dd-head {
 		display: flex;
 		align-items: baseline;
-		gap: 9px;
+		gap: var(--space-2);
 		flex-wrap: wrap;
-		margin-bottom: 10px;
+		margin-bottom: var(--space-3);
 	}
 	.dd-dow {
-		font-size: var(--font-size-2xs);
+		font-size: var(--font-size-sm);
 		font-weight: var(--fw-caps);
-		letter-spacing: 0.08em;
+		letter-spacing: var(--tracking-wide);
 		text-transform: uppercase;
-		color: var(--text-3);
+		color: var(--text-secondary);
 	}
 	.dd-day {
+		font-family: var(--font-display);
 		font-size: var(--font-size-2xl);
 		font-weight: var(--fw-title);
-		letter-spacing: -0.025em;
-		line-height: 1;
+		letter-spacing: var(--tracking-tighter);
+		line-height: var(--leading-tight);
 	}
 	.sched-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
 		font-size: var(--font-size-sm);
 		font-weight: var(--fw-tap);
-		padding: 8px 12px;
-		border-radius: var(--radius-pill);
-		background: var(--fill-soft);
-		border: 0.5px solid var(--border);
+		padding: var(--space-2) var(--space-3);
 	}
 	.dd-rail {
 		position: relative;
 		display: flex;
 		gap: 2px;
-		height: 16px;
+		height: var(--space-4);
 		border-radius: var(--radius-pill);
 		background: var(--ring-track);
 		margin-top: var(--space-4);
 	}
 	.dd-rail i {
 		height: 100%;
-		border-radius: 3px;
+		border-radius: var(--radius-pill);
 		min-width: 3px;
 		display: block;
-	}
-	.dd-rail i:first-child {
-		border-top-left-radius: var(--radius-pill);
-		border-bottom-left-radius: var(--radius-pill);
-	}
-	.dd-rail i:last-child {
-		border-top-right-radius: var(--radius-pill);
-		border-bottom-right-radius: var(--radius-pill);
 	}
 	.dd-ends {
 		display: flex;
 		justify-content: space-between;
-		font-size: var(--font-size-xs);
-		color: var(--text-3);
+		font-size: var(--font-size-sm);
+		font-weight: var(--fw-small);
+		color: var(--text-secondary);
 		font-variant-numeric: tabular-nums;
-		margin-top: 6px;
+		margin-top: var(--space-1);
 	}
 	.dd-events {
-		margin: 12px 0 0;
+		margin: var(--space-3) 0 0;
 		padding: 0;
 		list-style: none;
 	}
 	.dd-events li {
 		display: flex;
-		gap: 8px;
+		gap: var(--space-2);
 		align-items: flex-start;
 		font-size: var(--font-size-md);
-		padding: 8px 0;
+		padding: var(--space-2) 0;
 		border-top: 0.5px solid var(--border);
 	}
 	.dd-events li:before {
@@ -542,9 +612,9 @@
 		flex: 0 0 auto;
 		width: 6px;
 		height: 6px;
-		border-radius: 50%;
+		border-radius: var(--radius-pill);
 		background: var(--warning);
-		margin-top: 8px;
+		margin-top: var(--space-2);
 	}
 	.linklike {
 		all: unset;
@@ -553,32 +623,37 @@
 		transition: color var(--t-fast);
 	}
 	.linklike:hover {
-		color: var(--accent);
+		color: var(--accent-text);
 	}
 	.linklike:focus-visible {
 		box-shadow: var(--focus-ring);
 	}
+	@media (pointer: coarse) {
+		.linklike {
+			display: block;
+			padding: var(--space-3) 0;
+		}
+	}
 	.dd-mini {
-		margin-top: 16px;
+		margin-top: var(--space-4);
 	}
 	.dd-mini .row {
 		display: grid;
 		grid-template-columns: 3px 1fr auto;
-		gap: 10px;
+		gap: var(--space-3);
 		align-items: center;
 		font-size: var(--font-size-sm);
-		padding: 7px 0;
-		color: var(--text-2);
+		padding: var(--space-2) 0;
+		color: var(--text-secondary);
 		border-top: 0.5px solid var(--border);
 	}
 	.dd-mini .row .sp {
 		align-self: stretch;
-		border-radius: 2px;
+		border-radius: var(--radius-pill);
 		min-height: 15px;
 	}
 	.dd-mini .row b {
-		color: var(--text);
-		font-weight: var(--fw-tap);
+		color: var(--text-primary);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -589,14 +664,16 @@
 	.ev-row {
 		display: grid;
 		grid-template-columns: 96px 1fr;
-		gap: 12px;
+		gap: var(--space-3);
 		align-items: baseline;
-		padding: 12px 2px;
-		width: 100%;
+		padding: var(--space-3) var(--space-2);
+		margin-inline: calc(-1 * var(--space-2));
+		width: calc(100% + 2 * var(--space-2));
 		border: 0;
 		border-top: 0.5px solid var(--border);
 		background: none;
-		font: inherit;
+		font-size: inherit;
+		line-height: inherit;
 		color: inherit;
 		text-align: left;
 		cursor: pointer;
@@ -607,17 +684,25 @@
 		border-top: none;
 	}
 	.ev-row:hover {
-		background: var(--fill-soft);
+		background: var(--fill);
+	}
+	/* The date is grey on the hover fill (4.4:1 light, 4.2 dark): full ink there. */
+	.ev-row:hover .ev-date {
+		color: var(--text-primary);
 	}
 	.ev-date {
-		font-size: var(--font-size-xs);
-		font-weight: var(--fw-title);
-		color: var(--text-2);
+		font-size: var(--font-size-sm);
+		font-weight: var(--fw-tap);
+		color: var(--text-secondary);
 		white-space: nowrap;
 		font-variant-numeric: tabular-nums;
 	}
 	.ev-name {
 		font-size: var(--font-size-md);
 		font-weight: var(--fw-tap);
+		line-height: var(--leading-normal);
+	}
+	.ev-more {
+		margin-top: var(--space-3);
 	}
 </style>

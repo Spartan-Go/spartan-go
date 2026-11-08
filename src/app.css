@@ -1,34 +1,48 @@
-/* Spartan Go — global styles: tokens, base, glass and surface recipes, the
-   app shell (header, sidebar, edge blur, modals, Ask pill) and the shared
-   controls. Component-specific rules live in each component's <style>. */
-/* ===== LIQUID GLASS TOKENS ===== */
+/* Spartan Go — global styles: tokens, base, the glass and surface recipes, the
+   app shell (header, sidebar, scroll edges, Ask pill, dialogs) and the shared
+   controls (buttons, segmented control, switch, inputs). Component-specific
+   rules live in each component's <style>. The UI system is website-rules,
+   General layer, and every recipe here follows design-system.html. */
+
+/* ===== DESIGN SYSTEM TOKENS — values match design-system.html ===== */
 :root {
 	color-scheme: light dark;
 
-	/* ===== GROUND — flat solid. Spartan Go is an app screen, so white. ===== */
-	--bg: #ffffff;
-	--surface: #f5f5f7;
+	/* ===== GROUND — flat solid, and the ONE place the pair is set. Spartan Go is
+	   a site-style app, so it takes the reference page's own ground: a #f5f5f7
+	   ground with #ffffff raised surfaces. Glass reads against that step (white
+	   rim, white specular); on a #ffffff ground it is white on white and vanishes.
+	   Dark: #1c1c1e ground, #2c2c2e surface (below). Mirrored, because static
+	   markup cannot read a CSS variable, in src/app.html and static/manifest.json. ===== */
+	--bg: #f5f5f7;
+	--surface: #ffffff;
 
 	/* ===== INK ===== */
 	--text-primary: rgba(0, 0, 0, 0.92);
 	--text-secondary: #6e6e73;
-	--text-tertiary: #a1a1a6;
+	--text-tertiary: #a1a1a6; /* placeholders and decoration only */
 	--icon: var(--text-primary);
 	--fill-subtle: rgba(0, 0, 0, 0.06);
 
 	/* ===== ACCENT ===== */
 	--accent: #0071e3;
 	--accent-hover: #005cba;
-	--accent-soft: rgba(0, 113, 227, 0.1);
-	--accent-fill: #0071e3;
+	--accent-soft: rgba(0, 113, 227, 0.1); /* replaced by a live-accent mix below */
+	--accent-fill: #0071e3; /* solid fills with white text, both themes */
 	--accent-fill-hover: #005cba;
+	--on-accent-fill: #ffffff;
 	--accent-on-tint: #0055b3;
-	--focus-ring: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent);
+	/* The halo and the 1px edge both follow the picked accent; the edge takes the
+	   contrast-clamped --accent-text, so orange, green and teal stay visible. */
+	--focus-ring: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent-text);
 
-	--danger: #ff3b30;
+	/* ===== SEMANTIC ===== */
+	--danger: #d70015;
 	--success: #34c759;
 	--warning: #ff9500;
 	--danger-text: #d70015;
+	--danger-fill: #d70015;
+	--on-danger-fill: #ffffff;
 	--success-text: #1c7c3a;
 
 	/* ===== GLASS — the soft look. One tint, only the blur changes. ===== */
@@ -41,6 +55,7 @@
 	--glass-medium-light: rgba(255, 255, 255, 0.12);
 	--glass-medium-dark: rgba(28, 28, 32, 0.14);
 	--glass-medium-filter: saturate(160%) blur(8px);
+	--glass-dialog-light: rgba(255, 255, 255, 0.7); /* dialogs and partial sheets, light only */
 	--glass-clear-light: rgba(255, 255, 255, 0.12);
 	--glass-clear-dark: rgba(28, 28, 32, 0.14);
 	--glass-clear-filter: saturate(160%) blur(3px);
@@ -55,9 +70,28 @@
 	--glass-border-clear: rgba(255, 255, 255, 0.4);
 	--glass-shadow-standard: 0 10px 40px rgba(0, 0, 0, 0.1);
 	--glass-shadow-popover: 0 2px 4px rgba(0, 0, 0, 0.15), 0 8px 15px 6px rgba(0, 0, 0, 0.18);
-	--modal-bg: rgba(255, 255, 255, 0.97);
+
+	/* ===== DIALOGS AND SHEETS ===== */
+	--modal-bg: rgba(255, 255, 255, 0.97); /* reduced-transparency surface */
 	--scrim: rgba(0, 0, 0, 0.45);
 	--sheet-solid: #f5f5f7;
+
+	/* ===== CONTROLS (components.md, navigation.md) ===== */
+	--on-accent: var(--on-accent-fill);
+	--edge: var(--glass-border-light);
+	--edge-strong: var(--glass-border-light-strong);
+	--film: rgba(255, 255, 255, 0.07);
+	--film-hover: rgba(255, 255, 255, 0.12);
+	--film-filter: blur(12px) saturate(150%);
+	--tint-neutral: rgba(120, 120, 128, 0.22);
+	--tint-accent: rgba(0, 113, 227, 0.22);
+	--tint-danger: rgba(255, 59, 48, 0.22);
+	--tint-success: rgba(52, 199, 89, 0.22);
+	--thumb: rgba(255, 255, 255, 0.85);
+	--thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+	--switch-off: rgba(120, 120, 128, 0.32);
+	--knob-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+	--nav-hover: rgba(0, 0, 0, 0.04);
 
 	/* ===== TYPE ===== */
 	--font-body:
@@ -109,6 +143,7 @@
 	--space-14: 56px;
 	--space-20: 80px;
 	--content-max: 920px;
+	--page-max: 1240px; /* the capsule and the page content share this edge */
 	--radius-xs: 8px;
 	--radius-sm: 12px;
 	--radius-md: 16px;
@@ -117,9 +152,18 @@
 	--radius-pill: 999px;
 	--ease: cubic-bezier(0.4, 0, 0.6, 1);
 	--ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-	--mask-opaque: #000; /* alpha-mask stop for the scroll-edge bands, not a colour */
 
-	/* ===== SCHEDULE COLOUR — one hue per period, Apple system palette ===== */
+	/* ===== APP TOKENS ===== */
+	--accent-text: var(--accent); /* accent-coloured text; clamped below for a picked accent */
+	--font-size-clock: clamp(64px, 11vw, 136px); /* the countdown: the one numeral above the ladder */
+	--mask-opaque: #000; /* alpha-mask stop for the blur bands, not a colour */
+	--ring-track: var(--fill-subtle); /* day-bar and progress tracks */
+	--side-w: 220px;
+	--bar-h: 56px; /* the capsule */
+	--edge-h: 72px; /* the scroll-edge blur */
+
+	/* Schedule colour — one hue per period, Apple system palette. Content
+	   colours: they fill bars, spines and dots, never text. */
 	--blk-0: #af52de;
 	--blk-1: #0071e3;
 	--blk-2: #0fb5ba;
@@ -131,40 +175,17 @@
 	--blk-advisory: #30b0c7;
 	--blk-break: #c7c7cc;
 	--blk-none: #8e8e93;
-	--ring-track: rgba(0, 0, 0, 0.09);
 
 	/* La Cañada cardinal, available as an accent choice only. */
 	--lchs-cardinal: #9e0426;
 
-	/* ===== ALIASES — the names the rest of this file already uses ===== */
+	/* ===== ALIASES — short names used across the components ===== */
 	--text: var(--text-primary);
 	--text-2: var(--text-secondary);
 	--text-3: var(--text-tertiary);
-	--border: var(--glass-border-light);
-	--border-strong: var(--glass-border-light-strong);
-	--shadow-standard: var(--glass-shadow-standard);
+	--border: var(--edge);
+	--border-strong: var(--edge-strong);
 	--fill: var(--fill-subtle);
-	--fill-soft: rgba(0, 0, 0, 0.04);
-	--glass-standard: var(--glass-medium-light);
-	--glass-opaque: var(--glass-standard-light);
-	--glass-clear: var(--glass-clear-light);
-	--glass-opaque-filter: var(--glass-standard-filter);
-	--ctrl-bg: var(--fill-subtle);
-	--ctrl-bg-hover: rgba(0, 0, 0, 0.12);
-	--ctrl-active: rgba(255, 255, 255, 0.96);
-	--ctrl-active-text: var(--text-primary);
-	--ctrl-filter: none;
-	--on-accent: #ffffff;
-	--edge: var(--glass-border-light);
-	--edge-strong: var(--glass-border-light-strong);
-	--film: rgba(255, 255, 255, 0.07);
-	--tint-neutral: rgba(120, 120, 128, 0.22);
-	--tint-accent: rgba(0, 113, 227, 0.22);
-	--tint-danger: rgba(255, 59, 48, 0.22);
-	--tint-success: rgba(52, 199, 89, 0.22);
-	--danger-fill: #d70015;
-	--on-danger-fill: #ffffff;
-	--font-ui: var(--font-body);
 	--t-fast: 150ms var(--ease);
 	--t-med: 220ms var(--ease-spring);
 }
@@ -189,27 +210,95 @@
 	--glass-specular:
 		inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.3), inset -1px -1px 0 rgba(255, 255, 255, 0.12);
 	--glass-capsule-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
-	--glass-border-clear: rgba(255, 255, 255, 0.18);
 	--glass-shadow-standard: 0 10px 40px rgba(0, 0, 0, 0.4);
+	--glass-border-clear: rgba(255, 255, 255, 0.18);
 	--modal-bg: rgba(34, 34, 38, 0.97);
 	--scrim: rgba(0, 0, 0, 0.5);
 	--sheet-solid: #2c2c2e;
-	--blk-break: #6a6a72;
-	--blk-none: #6a6a72;
-	--ring-track: rgba(255, 255, 255, 0.13);
-	--fill-soft: rgba(255, 255, 255, 0.05);
-	--border: var(--glass-border-dark);
-	--border-strong: var(--glass-border-dark-strong);
-	--glass-standard: var(--glass-medium-dark);
-	--glass-opaque: var(--glass-standard-dark);
-	--glass-clear: var(--glass-clear-dark);
-	--ctrl-bg-hover: rgba(255, 255, 255, 0.16);
-	--ctrl-active: rgba(255, 255, 255, 0.22);
-	--ctrl-active-text: rgba(255, 255, 255, 0.98);
 	--edge: var(--glass-border-dark);
 	--edge-strong: var(--glass-border-dark-strong);
 	--film: rgba(255, 255, 255, 0.05);
+	--film-hover: rgba(255, 255, 255, 0.09);
+	--thumb: rgba(255, 255, 255, 0.2);
+	--nav-hover: rgba(255, 255, 255, 0.06);
+	--blk-break: #6a6a72;
+	--blk-none: #6a6a72;
 }
+/* Without script (or before it runs) the system theme still applies: the dark
+   tokens are mirrored under the media query, guarded so an explicit light choice
+   wins. Keep the two blocks identical. */
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) {
+		color-scheme: dark;
+		--bg: #1c1c1e;
+		--surface: #2c2c2e;
+		--text-primary: #ffffff;
+		--text-secondary: #a1a1a6;
+		--text-tertiary: #86868b;
+		--fill-subtle: rgba(255, 255, 255, 0.08);
+		--accent: #3d9bff;
+		--accent-hover: #66b0ff;
+		--accent-soft: rgba(61, 155, 255, 0.18);
+		--accent-on-tint: #66b0ff;
+		--danger-text: #ff6961;
+		--success-text: #5fe08a;
+		--glass-edge: rgba(255, 255, 255, 0.18);
+		--glass-specular:
+			inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.3), inset -1px -1px 0 rgba(255, 255, 255, 0.12);
+		--glass-capsule-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+		--glass-shadow-standard: 0 10px 40px rgba(0, 0, 0, 0.4);
+		--glass-border-clear: rgba(255, 255, 255, 0.18);
+		--modal-bg: rgba(34, 34, 38, 0.97);
+		--scrim: rgba(0, 0, 0, 0.5);
+		--sheet-solid: #2c2c2e;
+		--edge: var(--glass-border-dark);
+		--edge-strong: var(--glass-border-dark-strong);
+		--film: rgba(255, 255, 255, 0.05);
+		--film-hover: rgba(255, 255, 255, 0.09);
+		--thumb: rgba(255, 255, 255, 0.2);
+		--nav-hover: rgba(255, 255, 255, 0.06);
+		--blk-break: #6a6a72;
+		--blk-none: #6a6a72;
+	}
+}
+/* Blue is the system accent. Small blue text on the #f5f5f7 ground falls to
+   4.3:1 in #0071e3, so light-theme blue text takes --accent-on-tint (#0055b3,
+   well over 4.5:1 on both grounds). Dark keeps #3d9bff, which is fine on #1c1c1e. */
+:root:not([data-theme='dark']):not([data-accent]),
+:root:not([data-theme='dark'])[data-accent='blue'] {
+	--accent-text: var(--accent-on-tint);
+}
+/* A picked accent (Settings → Accent color) arrives inline as --accent. Text
+   and solid fills made from it are clamped in OKLCH lightness so they keep
+   4.5:1 on the grounds and under white text. */
+@supports (color: oklch(from red l c h)) {
+	:root[data-accent]:not([data-accent='blue']) {
+		--accent-text: oklch(from var(--accent) min(l, 0.5) c h);
+		--accent-fill: oklch(from var(--accent) min(l, 0.5) c h);
+		--accent-fill-hover: oklch(from var(--accent) min(l, 0.44) c h);
+	}
+	:root[data-theme='dark'][data-accent]:not([data-accent='blue']) {
+		--accent-text: oklch(from var(--accent) max(l, 0.74) c h);
+	}
+}
+
+/* The soft tint (focus halo, tinted badges) follows the picked accent. Browsers
+   without color-mix keep the blue rgba above. */
+@supports (color: color-mix(in srgb, red 10%, transparent)) {
+	:root {
+		--accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+	}
+	:root[data-theme='dark'] {
+		--accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
+	}
+	@media (prefers-color-scheme: dark) {
+		:root:not([data-theme='light']) {
+			--accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
+		}
+	}
+}
+
+/* ===== BASE ===== */
 * {
 	box-sizing: border-box;
 	margin: 0;
@@ -218,6 +307,33 @@
 }
 html {
 	min-height: 100%;
+	background: var(--bg);
+	scroll-padding-top: var(--space-20);
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+/* html paints the ground (the canvas, so overscroll matches). The fade is for a
+   theme switch only: it is gated on data-ready (set after the first frame), so a
+   reload never fades the ground in from the UA canvas. */
+body {
+	font-family: var(--font-body);
+	font-weight: var(--fw-read);
+	font-synthesis: none;
+	font-size: var(--font-size-base);
+	line-height: var(--leading-loose);
+	letter-spacing: var(--tracking-snug);
+	color: var(--text-primary);
+	min-height: 100vh;
+	overflow-x: clip;
+	overscroll-behavior: none;
+	-webkit-font-smoothing: antialiased;
+	text-rendering: optimizeLegibility;
+}
+html[data-ready],
+html[data-ready] body {
+	transition:
+		background-color var(--t-med),
+		color var(--t-med);
 }
 h1,
 h2,
@@ -225,6 +341,7 @@ h3,
 h4 {
 	font-family: var(--font-display);
 	font-weight: var(--fw-title);
+	line-height: var(--leading-snug);
 	text-wrap: balance;
 }
 button,
@@ -243,7 +360,7 @@ i {
 	font-style: normal;
 	font-weight: var(--fw-tap);
 }
-:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
 	outline: none;
 	box-shadow: var(--focus-ring);
 }
@@ -261,40 +378,23 @@ i {
 		transform: none !important;
 	}
 }
-body {
-	font-family: var(--font-body);
-	font-synthesis: none;
-	color: var(--text);
-	background: var(--bg);
-	min-height: 100vh;
-	font-size: var(--font-size-md);
-	line-height: 1.5;
-	letter-spacing: -0.01em;
-	overflow-x: hidden;
-	overscroll-behavior: none;
-	-webkit-font-smoothing: antialiased;
-	transition:
-		background-color var(--t-med),
-		color var(--t-med);
+/* Solar's faint secondary tone, pinned to the house value. */
+svg [opacity] {
+	opacity: 0.45;
 }
-.bg {
-	position: fixed;
-	inset: 0;
-	z-index: -1;
-	background: var(--bg);
-	transition: background-color var(--t-med);
-}
-/* GLASS = the functional layer only: bars, the sidebar, floating controls,
-   dialogs. Content is solid. The material switches through --g-* so a single
-   rule set covers every material and both themes. */
+
+/* ===== GLASS = the functional layer only: the header, the sidebar, the Ask
+   pill, the composer and the dialogs. Content is solid. The material lives on
+   ::before; the specular pair sits on ::after, above it. The default material
+   is Standard (Regular, blur 8); data-material picks Opaque (22) or Clear (3).
+   All three share one tint, edge and specular: only the blur differs. ===== */
 .glass {
 	--g-tint: var(--glass-medium-light);
 	--g-filter: var(--glass-medium-filter);
-	--g-edge: var(--glass-border-light);
 	position: relative;
 	overflow: hidden;
+	border: 0.5px solid var(--glass-edge);
 	border-radius: var(--radius-lg);
-	border: 0.5px solid var(--g-edge);
 	box-shadow: var(--glass-shadow-standard);
 }
 .glass::before {
@@ -305,16 +405,25 @@ body {
 	border-radius: inherit;
 	pointer-events: none;
 	background: var(--g-tint);
-	backdrop-filter: var(--g-filter);
+	/* ORDER MATTERS: prefixed first, unprefixed last. The production minifier
+	   (lightningcss) keeps only the later of an unprefixed/prefixed pair when the
+	   prefixed one comes last, and Chrome does not read -webkit-backdrop-filter,
+	   so the glass vanished in the build. Same order everywhere in this file. */
 	-webkit-backdrop-filter: var(--g-filter);
+	backdrop-filter: var(--g-filter);
+}
+.glass::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	border-radius: inherit;
+	pointer-events: none;
+	box-shadow: var(--glass-specular);
 }
 .glass > * {
 	position: relative;
 	z-index: 1;
-}
-[data-theme='dark'] .glass {
-	--g-tint: var(--glass-medium-dark);
-	--g-edge: var(--glass-border-dark);
 }
 .glass[data-material='opaque'] {
 	--g-tint: var(--glass-standard-light);
@@ -323,7 +432,9 @@ body {
 .glass[data-material='clear'] {
 	--g-tint: var(--glass-clear-light);
 	--g-filter: var(--glass-clear-filter);
-	--g-edge: var(--glass-border-clear);
+}
+[data-theme='dark'] .glass {
+	--g-tint: var(--glass-medium-dark);
 }
 [data-theme='dark'] .glass[data-material='opaque'] {
 	--g-tint: var(--glass-standard-dark);
@@ -331,392 +442,637 @@ body {
 [data-theme='dark'] .glass[data-material='clear'] {
 	--g-tint: var(--glass-clear-dark);
 }
-/* CONTENT = solid. Cards, tiles, settings rows, tables. No backdrop-filter. */
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) .glass {
+		--g-tint: var(--glass-medium-dark);
+	}
+	:root:not([data-theme='light']) .glass[data-material='opaque'] {
+		--g-tint: var(--glass-standard-dark);
+	}
+	:root:not([data-theme='light']) .glass[data-material='clear'] {
+		--g-tint: var(--glass-clear-dark);
+	}
+}
+/* A browser without backdrop-filter gets a near-solid bar, not text on text. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+	.glass::before {
+		background: var(--modal-bg);
+	}
+}
+
+/* ===== CONTENT = solid. Cards, tiles, settings rows, messages. No blur, no
+   shadow: a 0.5px hairline and the step from the ground are the whole edge. ===== */
 .surface {
 	position: relative;
 	background: var(--surface);
-	border: 0.5px solid var(--glass-border-light);
+	border: 0.5px solid var(--edge);
 	border-radius: var(--radius-lg);
-}
-[data-theme='dark'] .surface {
-	border-color: var(--glass-border-dark);
 }
 .card {
 	padding: var(--space-6);
 }
-.muted {
-	color: var(--text-2);
-}
 .faint {
-	color: var(--text-3);
+	color: var(--text-secondary);
 }
 .eyebrow {
 	font-size: var(--font-size-sm);
 	font-weight: var(--fw-caps);
-	letter-spacing: 0.09em;
+	line-height: var(--leading-normal);
+	letter-spacing: var(--tracking-wide);
 	text-transform: uppercase;
-	color: var(--text-3);
+	color: var(--text-secondary);
 }
-/* ===== HEADER (top nav) ===== */
-.site-header {
-	position: fixed;
-	top: 14px;
-	left: 50%;
-	transform: translateX(-50%);
-	width: calc(100% - 28px);
-	max-width: 940px;
-	height: 54px;
-	z-index: 100;
+.list-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	margin-bottom: var(--space-4);
+}
+/* Shared by the day rail, the week strip and the Ask source label. */
+.rail-sub {
+	font-size: var(--font-size-sm);
+	font-weight: var(--fw-small);
+	color: var(--text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+/* Small solid colour dot used beside schedule labels across pages. */
+.swatch {
+	width: var(--space-2);
+	height: var(--space-2);
 	border-radius: var(--radius-pill);
-	border: 0.5px solid var(--border);
-	box-shadow: var(--shadow-standard);
-	overflow: hidden;
+	flex: 0 0 auto;
+	display: inline-block;
 }
-.site-header::before {
+
+/* ===== BUTTONS — a frosted tinted-glass pill by default; one solid
+   .btn-primary per area. Two layers: a colour base on the button, and a glass
+   film on ::before. Hover raises the film (never filter: brightness, which
+   makes the button a backdrop root and stops its film blurring). The label sits
+   above the film, so a bare-text label is wrapped in a <span>. ===== */
+.btn {
+	--tint: var(--tint-neutral);
+	position: relative;
+	overflow: hidden;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+	padding: 10px 20px;
+	border: 0.5px solid var(--edge);
+	border-radius: var(--radius-pill);
+	background: var(--tint);
+	color: var(--text-primary);
+	font-size: var(--font-size-md);
+	font-weight: var(--fw-tap);
+	line-height: var(--leading-normal);
+	letter-spacing: var(--tracking-snug);
+	white-space: nowrap;
+	text-decoration: none;
+	cursor: pointer;
+	transition: transform 0.12s var(--ease);
+}
+.btn::before {
 	content: '';
 	position: absolute;
 	inset: 0;
-	z-index: 0;
-	border-radius: inherit;
-	pointer-events: none;
-	backdrop-filter: var(--glass-medium-filter);
-	-webkit-backdrop-filter: var(--glass-medium-filter);
-	background: var(--glass-medium-light);
-}
-[data-theme='dark'] .site-header::before {
-	background: var(--glass-medium-dark);
-}
-.hdr-inner {
-	position: relative;
 	z-index: 1;
-	height: 100%;
-	padding: 0 8px 0 16px;
-	display: flex;
-	align-items: center;
-	gap: 10px;
+	pointer-events: none;
+	border-radius: inherit; /* without it the film paints square past the pill */
+	background: var(--film);
+	-webkit-backdrop-filter: var(--film-filter);
+	backdrop-filter: var(--film-filter);
+	transition: background 0.15s var(--ease);
 }
-.brand {
-	display: flex;
+.btn > * {
+	position: relative;
+	z-index: 2;
+}
+/* Inside a glass bar, composer or dialog: colour base only, no stacked blur. */
+.glass .btn::before {
+	content: none;
+}
+.btn:hover::before {
+	background: var(--film-hover);
+}
+.glass .btn:hover:not(:focus-visible) {
+	box-shadow: inset 0 0 0 var(--radius-pill) var(--film-hover);
+}
+.btn:active {
+	transform: scale(0.97);
+}
+.btn:disabled {
+	--tint: var(--fill-subtle);
+	color: var(--text-secondary);
+	cursor: default;
+	transform: none;
+}
+.btn:disabled:hover::before {
+	background: var(--film);
+}
+.btn-primary {
+	display: inline-flex;
 	align-items: center;
-	font-weight: var(--fw-title);
+	justify-content: center;
+	gap: var(--space-2);
+	padding: 10px 20px;
+	border: 0;
+	border-radius: var(--radius-pill);
+	background: var(--accent-fill);
+	color: var(--on-accent-fill);
 	font-size: var(--font-size-md);
-	letter-spacing: -0.01em;
+	font-weight: var(--fw-tap);
+	line-height: var(--leading-normal);
+	letter-spacing: var(--tracking-snug);
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background 0.15s var(--ease),
+		transform 0.12s var(--ease);
+}
+.btn-primary:hover {
+	background: var(--accent-fill-hover);
+}
+.btn-primary:active {
+	transform: scale(0.97);
+}
+.btn--compact {
+	padding: 6px 12px;
+	font-size: var(--font-size-sm);
+}
+.btn--icon {
+	flex: 0 0 auto;
+	width: 36px;
+	height: 36px;
+	padding: 0;
+}
+.btn svg,
+.btn-primary svg {
+	display: block;
+	flex: none;
+}
+@media (pointer: coarse) {
+	.btn,
+	.btn-primary {
+		min-height: 44px;
+	}
+	.btn--icon {
+		min-width: 44px;
+	}
+}
+
+/* ===== SEGMENTED CONTROL ===== */
+.seg {
+	display: inline-flex;
+	flex: 0 0 auto;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 2px;
+	padding: 3px;
+	border-radius: var(--radius-pill);
+	background: var(--tint-neutral);
+}
+.seg button {
+	appearance: none;
+	height: 30px;
+	padding: 0 11px;
+	border: 0;
+	border-radius: var(--radius-pill);
+	background: transparent;
+	color: var(--text-secondary);
+	font-size: var(--font-size-xs);
+	font-weight: var(--fw-tap);
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background 0.15s var(--ease),
+		color 0.15s var(--ease),
+		transform 0.12s var(--ease);
+}
+.seg button:hover {
+	color: var(--text-primary);
+}
+.seg button:active {
+	transform: scale(0.96);
+}
+.seg button.on {
+	background: var(--thumb);
+	color: var(--text-primary);
+	box-shadow: var(--thumb-shadow);
+}
+.seg button.on:focus-visible {
+	box-shadow: var(--focus-ring);
+}
+@media (pointer: coarse) {
+	.seg button {
+		min-width: 44px;
+		height: 44px;
+	}
+}
+
+/* ===== SWITCH — a real checkbox under a drawn track and knob ===== */
+.switch {
+	position: relative;
+	width: 52px;
+	height: 32px;
 	flex: 0 0 auto;
 }
-.brand b span {
-	color: var(--accent);
+.switch input {
+	display: block;
+	opacity: 0;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	cursor: pointer;
+}
+.switch .track {
+	position: absolute;
+	inset: 0;
+	background: var(--switch-off);
+	border-radius: var(--radius-pill);
+	transition: background 0.2s var(--ease);
+	pointer-events: none;
+}
+.switch .knob {
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	width: 28px;
+	height: 28px;
+	background: var(--on-accent-fill);
+	border-radius: var(--radius-pill);
+	box-shadow: var(--knob-shadow);
+	transition: transform 0.22s var(--ease-spring);
+	pointer-events: none;
+}
+.switch input:checked + .track {
+	background: var(--accent-fill);
+}
+.switch input:checked + .track + .knob {
+	transform: translateX(20px);
+}
+/* The checkbox is transparent, so its ring is drawn on the track. */
+.switch input:focus-visible + .track {
+	box-shadow: var(--focus-ring);
+}
+@media (pointer: coarse) {
+	.switch::after {
+		content: '';
+		position: absolute;
+		inset: calc(-1 * var(--space-2)) calc(-1 * var(--space-1));
+	}
+}
+
+/* ===== INPUTS — rounded rectangles, never pills. 17px text keeps iOS Safari
+   from zooming on focus. The fill is the other of the two grounds: --surface
+   on the page, --bg inside a card. ===== */
+.input {
+	width: 100%;
+	min-height: 44px;
+	padding: 10px 14px;
+	border: 1px solid var(--edge-strong);
+	border-radius: var(--radius-xs);
+	background: var(--input-bg, var(--surface));
+	color: var(--text-primary);
+	font-size: var(--font-size-base);
+	font-weight: var(--fw-read);
+	line-height: var(--leading-normal);
+	transition: border-color 0.12s var(--ease);
+}
+.card .input {
+	--input-bg: var(--bg);
+}
+.input::placeholder {
+	color: var(--text-tertiary);
+}
+.input:focus-visible {
+	border-color: var(--accent);
+}
+
+/* ===== HEADER (top nav): a Standard-preset capsule, Opaque material, because
+   long text and colour scroll under it. Brand left, links after it. ===== */
+.site-header {
+	position: fixed;
+	top: var(--space-4);
+	left: var(--space-4);
+	right: var(--space-4);
+	max-width: var(--page-max);
+	margin-inline: auto;
+	height: var(--bar-h);
+	z-index: 150;
+	border-radius: var(--radius-pill);
+	box-shadow: var(--glass-capsule-shadow);
+}
+.hdr-inner {
+	height: 100%;
+	padding: 0 var(--space-2) 0 var(--space-6);
+	display: flex;
+	align-items: center;
+	gap: var(--space-6);
+}
+.brand,
+.sb-brand {
+	display: flex;
+	align-items: center;
+	font-family: var(--font-display);
+	font-weight: var(--fw-title);
+	letter-spacing: var(--tracking-snug);
+	white-space: nowrap;
+	color: var(--text-primary);
+	text-decoration: none;
+}
+.brand b,
+.sb-brand b {
+	font-weight: inherit;
+}
+.brand b span,
+.sb-brand b span {
+	color: var(--accent-text);
+}
+.brand {
+	flex: 0 0 auto;
+	font-size: var(--font-size-base);
 }
 .tabs {
 	flex: 1 1 auto;
+	min-width: 0;
 	display: flex;
-	justify-content: center;
+	justify-content: flex-start;
 	gap: 2px;
 }
 .navbtn {
-	appearance: none;
-	border: none;
-	background: transparent;
-	color: var(--text-2);
-	cursor: pointer;
-	font-family: inherit;
-	font-size: var(--font-size-sm);
+	color: var(--text-secondary);
+	font-size: var(--font-size-md);
 	font-weight: var(--fw-tap);
-	letter-spacing: -0.005em;
-	padding: 8px 14px;
+	line-height: var(--leading-normal);
+	letter-spacing: var(--tracking-snug);
+	text-decoration: none;
+	white-space: nowrap;
+	padding: var(--space-2) var(--space-4);
 	border-radius: var(--radius-pill);
 	transition:
 		background var(--t-fast),
 		color var(--t-fast);
 }
 .navbtn:hover {
-	color: var(--text);
-	background: var(--ctrl-bg);
+	color: var(--text-primary);
+	background: var(--nav-hover);
 }
 .navbtn.on {
-	background: var(--ctrl-active);
-	color: var(--ctrl-active-text);
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+	background: var(--thumb);
+	color: var(--text-primary);
+	box-shadow: var(--thumb-shadow);
 }
-.icon-btn {
-	appearance: none;
-	flex: 0 0 auto;
-	width: 36px;
-	height: 36px;
-	border-radius: var(--radius-pill);
-	cursor: pointer;
-	border: 0.5px solid var(--border-strong);
-	background: var(--ctrl-bg);
-	backdrop-filter: var(--ctrl-filter);
-	-webkit-backdrop-filter: var(--ctrl-filter);
-	color: var(--text);
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	transition:
-		background var(--t-fast),
-		transform var(--t-fast);
-	font-size: var(--font-size-base);
-	font-family: inherit;
+.navbtn.on:focus-visible {
+	box-shadow: var(--focus-ring);
 }
-.icon-btn:hover {
-	background: var(--ctrl-bg-hover);
+@media (pointer: coarse) {
+	.navbtn {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
 }
-.icon-btn:active {
-	transform: scale(0.94);
-}
-.icon-btn svg {
-	width: 17px;
-	height: 17px;
-	display: block;
-}
-/* Solar's faint secondary tone, pinned to the house value. */
-svg [opacity] {
-	opacity: 0.45;
-}
-/* ===== MIXED MODE: full-width progressive-blur band behind the pill ===== */
-.nav-blur-band {
-	position: fixed;
-	top: 0;
-	left: 0;
-	right: 0;
-	height: 96px;
-	z-index: 99;
-	pointer-events: none;
-	display: none;
-}
-[data-nav='top'] .nav-blur-band,
-[data-nav='side'] .nav-blur-band {
-	display: block;
-}
-[data-nav='side'] .nav-blur-band {
-	height: 72px;
-}
-.nbb {
-	position: absolute;
-	left: 0;
-	right: 0;
-	top: 0;
-	height: calc(100% + 24px);
-	backdrop-filter: blur(var(--b));
-	-webkit-backdrop-filter: blur(var(--b));
-	-webkit-mask-repeat: no-repeat;
-	mask-repeat: no-repeat;
-	-webkit-mask-size: 100% 100%;
-	mask-size: 100% 100%;
-}
-.nbb1 {
-	--b: 1px;
-	-webkit-mask-image: linear-gradient(to bottom, var(--mask-opaque) 0%, transparent 100%);
-	mask-image: linear-gradient(to bottom, var(--mask-opaque) 0%, transparent 100%);
-}
-.nbb2 {
-	--b: 1.5px;
-	-webkit-mask-image: linear-gradient(to bottom, var(--mask-opaque) 0%, transparent 78%);
-	mask-image: linear-gradient(to bottom, var(--mask-opaque) 0%, transparent 78%);
-}
-.nbb3 {
-	--b: 2.5px;
-	-webkit-mask-image: linear-gradient(to bottom, var(--mask-opaque) 0%, transparent 56%);
-	mask-image: linear-gradient(to bottom, var(--mask-opaque) 0%, transparent 56%);
-}
-.nbb4 {
-	--b: 4px;
-	-webkit-mask-image: linear-gradient(to bottom, var(--mask-opaque) 0%, transparent 38%);
-	mask-image: linear-gradient(to bottom, var(--mask-opaque) 0%, transparent 38%);
-}
-.nbb5 {
-	--b: 8px;
-	-webkit-mask-image: linear-gradient(to bottom, var(--mask-opaque) 0%, transparent 22%);
-	mask-image: linear-gradient(to bottom, var(--mask-opaque) 0%, transparent 22%);
-}
-/* ===== BOTTOM EDGE BLUR (always on — pairs with the top band for both-edge effect) ===== */
-.edge-bottom {
-	position: fixed;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	height: 74px;
-	z-index: 90;
-	pointer-events: none;
-}
-.eb {
-	position: absolute;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	height: calc(100% + 24px);
-	backdrop-filter: blur(var(--b));
-	-webkit-backdrop-filter: blur(var(--b));
-	-webkit-mask-repeat: no-repeat;
-	mask-repeat: no-repeat;
-	-webkit-mask-size: 100% 100%;
-	mask-size: 100% 100%;
-}
-.eb1 {
-	--b: 1px;
-	-webkit-mask-image: linear-gradient(to top, var(--mask-opaque) 0%, transparent 100%);
-	mask-image: linear-gradient(to top, var(--mask-opaque) 0%, transparent 100%);
-}
-.eb2 {
-	--b: 1.5px;
-	-webkit-mask-image: linear-gradient(to top, var(--mask-opaque) 0%, transparent 78%);
-	mask-image: linear-gradient(to top, var(--mask-opaque) 0%, transparent 78%);
-}
-.eb3 {
-	--b: 2.5px;
-	-webkit-mask-image: linear-gradient(to top, var(--mask-opaque) 0%, transparent 56%);
-	mask-image: linear-gradient(to top, var(--mask-opaque) 0%, transparent 56%);
-}
-.eb4 {
-	--b: 4px;
-	-webkit-mask-image: linear-gradient(to top, var(--mask-opaque) 0%, transparent 38%);
-	mask-image: linear-gradient(to top, var(--mask-opaque) 0%, transparent 38%);
-}
-.eb5 {
-	--b: 8px;
-	-webkit-mask-image: linear-gradient(to top, var(--mask-opaque) 0%, transparent 22%);
-	mask-image: linear-gradient(to top, var(--mask-opaque) 0%, transparent 22%);
-}
-/* ===== SMALL PILL BUTTON ===== */
-.mini-btn {
-	appearance: none;
-	border: 0.5px solid var(--border-strong);
-	background: var(--ctrl-bg);
-	backdrop-filter: var(--ctrl-filter);
-	-webkit-backdrop-filter: var(--ctrl-filter);
-	color: var(--text);
-	font-family: inherit;
-	font-weight: var(--fw-tap);
-	font-size: var(--font-size-sm);
-	padding: 8px 14px;
-	border-radius: var(--radius-pill);
-	cursor: pointer;
-	transition:
-		background var(--t-fast),
-		transform var(--t-fast);
-}
-.mini-btn:hover {
-	background: var(--ctrl-bg-hover);
-}
-.mini-btn:active {
-	transform: scale(0.96);
-}
-/* ===== SIDEBAR (side nav) ===== */
+
+/* ===== SIDEBAR (side nav): the same capsule turned upright ===== */
 .site-sidebar {
 	position: fixed;
-	top: 14px;
-	left: 14px;
-	bottom: 14px;
-	width: 212px;
-	z-index: 100;
+	top: var(--space-4);
+	left: var(--space-4);
+	bottom: var(--space-4);
+	width: var(--side-w);
+	z-index: 150;
 	border-radius: var(--radius-lg);
-	border: 0.5px solid var(--border);
-	box-shadow: var(--shadow-standard);
-	overflow: hidden;
+	box-shadow: var(--glass-capsule-shadow);
 	display: none;
 	flex-direction: column;
 }
-.site-sidebar::before {
-	content: '';
-	position: absolute;
-	inset: 0;
-	z-index: 0;
-	border-radius: inherit;
-	pointer-events: none;
-	backdrop-filter: var(--glass-medium-filter);
-	-webkit-backdrop-filter: var(--glass-medium-filter);
-	background: var(--glass-medium-light);
-}
-[data-theme='dark'] .site-sidebar::before {
-	background: var(--glass-medium-dark);
-}
 .sb-inner {
-	position: relative;
-	z-index: 1;
 	height: 100%;
 	display: flex;
 	flex-direction: column;
-	padding: 16px 14px;
-	gap: 8px;
+	padding: var(--space-6) var(--space-4);
+	gap: var(--space-5);
 }
 .sb-brand {
-	display: flex;
-	align-items: center;
-	font-weight: var(--fw-title);
 	font-size: var(--font-size-base);
-	padding: 4px 8px 12px;
+	padding: 0 var(--space-2);
 }
-.sb-brand b span {
-	color: var(--accent);
+.sb-nav {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
 }
 .navlink {
 	display: flex;
 	align-items: center;
-	gap: 12px;
+	gap: var(--space-3);
 	width: 100%;
-	text-align: left;
-	padding: 12px;
-	border-radius: var(--radius-sm);
-	border: none;
+	padding: var(--space-2) 10px;
+	border: 0;
+	border-radius: var(--radius-xs);
 	background: transparent;
-	color: var(--text-2);
-	font-family: inherit;
+	color: var(--text-secondary);
+	font-size: var(--font-size-sm);
 	font-weight: var(--fw-tap);
-	font-size: var(--font-size-md);
+	line-height: var(--leading-normal);
+	letter-spacing: var(--tracking-snug);
+	text-align: left;
+	text-decoration: none;
 	cursor: pointer;
 	transition:
 		background var(--t-fast),
 		color var(--t-fast);
 }
 .navlink .ic {
-	width: 18px;
-	text-align: center;
-	font-size: var(--font-size-md);
-	opacity: 0.9;
+	display: inline-flex;
+	flex: 0 0 auto;
 }
-.navlink:hover {
-	color: var(--text);
-	background: var(--fill-soft);
-}
+.navlink:hover,
 .navlink.on {
-	color: var(--text);
-	background: var(--fill);
-	box-shadow: inset 0 0 0 0.5px var(--border-strong);
+	color: var(--text-primary);
+	background: var(--nav-hover);
 }
-[data-nav='side'] .site-header {
+.sb-controls {
+	margin-top: auto;
+	padding-top: var(--space-4);
+	border-top: 0.5px solid var(--edge);
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.sb-version {
+	padding: 0 10px;
+	font-size: var(--font-size-xs);
+	font-weight: var(--fw-small);
+	color: var(--text-secondary);
+}
+
+/* ===== MIXED NAV BAND + SCROLL EDGES — progressive blur, five stacked layers,
+   each with its own radius and mask. Top nav: the ambient band behind the capsule
+   plus a bottom edge. Sidebar: the band turns into a LEFT band (masks to the
+   right) and the top edge returns, because there is no toolbar to frost it. ===== */
+.nav-blur-band,
+.edge-blur {
+	position: fixed;
+	pointer-events: none;
+	--dir: bottom;
+}
+.nav-blur-band > i,
+.edge-blur > i {
+	position: absolute;
+	inset: 0;
+	-webkit-backdrop-filter: blur(var(--b));
+	backdrop-filter: blur(var(--b));
+	-webkit-mask-repeat: no-repeat;
+	mask-repeat: no-repeat;
+	-webkit-mask-size: 100% 100%;
+	mask-size: 100% 100%;
+	-webkit-mask-image: var(--m);
+	mask-image: var(--m);
+}
+/* Mixed uses the ambient strengths, half the scroll-edge values, so the band
+   does not double-frost the capsule. */
+.nav-blur-band {
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 96px;
+	z-index: 120;
+	--b1: 1px;
+	--b2: 1.5px;
+	--b3: 2.5px;
+	--b4: 4px;
+	--b5: 8px;
+}
+.nav-blur-band > i:nth-child(1) {
+	--b: var(--b1);
+	--m: linear-gradient(
+		to var(--dir),
+		transparent 0%,
+		transparent 40%,
+		var(--mask-opaque) 60%,
+		var(--mask-opaque) 80%,
+		transparent 100%
+	);
+}
+.nav-blur-band > i:nth-child(2) {
+	--b: var(--b2);
+	--m: linear-gradient(
+		to var(--dir),
+		transparent 0%,
+		transparent 20%,
+		var(--mask-opaque) 40%,
+		var(--mask-opaque) 60%,
+		transparent 80%,
+		transparent 100%
+	);
+}
+.nav-blur-band > i:nth-child(3) {
+	--b: var(--b3);
+	--m: linear-gradient(
+		to var(--dir),
+		transparent 0%,
+		var(--mask-opaque) 20%,
+		var(--mask-opaque) 40%,
+		transparent 60%,
+		transparent 100%
+	);
+}
+.nav-blur-band > i:nth-child(4) {
+	--b: var(--b4);
+	--m: linear-gradient(
+		to var(--dir),
+		var(--mask-opaque) 0%,
+		var(--mask-opaque) 20%,
+		transparent 40%,
+		transparent 100%
+	);
+}
+.nav-blur-band > i:nth-child(5) {
+	--b: var(--b5);
+	--m: linear-gradient(to var(--dir), var(--mask-opaque) 0%, transparent 20%, transparent 100%);
+}
+/* Scroll edges frost content as it passes the screen edge; the heaviest layer
+   hugs the edge. */
+.edge-blur {
+	left: 0;
+	right: 0;
+	height: var(--edge-h);
+	z-index: 90;
+}
+.edge-blur--top {
+	top: 0;
 	display: none;
 }
-[data-nav='side'] .site-sidebar {
-	display: flex;
+.edge-blur--bottom {
+	bottom: 0;
+	--dir: top;
 }
-[data-nav='side'] main {
-	padding-left: 244px;
-	padding-top: 60px;
+.edge-blur > i {
+	--m: linear-gradient(to var(--dir), var(--mask-opaque) 0%, transparent var(--s));
 }
-@media (max-width: 860px) {
+.edge-blur > i:nth-child(1) {
+	--b: 4px;
+	--s: 100%;
+}
+.edge-blur > i:nth-child(2) {
+	--b: 6px;
+	--s: 78%;
+}
+.edge-blur > i:nth-child(3) {
+	--b: 10px;
+	--s: 56%;
+}
+.edge-blur > i:nth-child(4) {
+	--b: 18px;
+	--s: 38%;
+}
+.edge-blur > i:nth-child(5) {
+	--b: 34px;
+	--s: 22%;
+}
+
+/* ===== LAYOUT — 16 offset + 56 bar + 28 gap = 100px under the capsule ===== */
+/* The content box is the capsule's box: 16 in from each edge, never wider than
+   --page-max, on every page (Settings narrows itself to a prose column). */
+main {
+	width: min(100%, calc(var(--page-max) + 2 * var(--space-4)));
+	margin: 0 auto;
+	padding: calc(var(--space-20) + var(--space-5)) var(--space-4)
+		calc(var(--space-20) + var(--space-3));
+}
+/* Side nav, wide screens: the capsule gives way to the sidebar. Below 861px the
+   header comes back and the page is the top-nav layout. */
+@media (min-width: 861px) {
 	[data-nav='side'] .site-header {
-		display: block;
-	}
-	[data-nav='side'] .site-sidebar {
 		display: none;
 	}
+	[data-nav='side'] .site-sidebar {
+		display: flex;
+	}
 	[data-nav='side'] main {
-		padding-left: 20px;
-		padding-top: 124px;
+		padding-left: calc(var(--side-w) + 2 * var(--space-4));
+		padding-top: var(--space-20);
+	}
+	[data-nav='side'] .nav-blur-band {
+		top: 0;
+		bottom: 0;
+		right: auto;
+		width: 280px;
+		height: auto;
+		--dir: right;
+	}
+	[data-nav='side'] .edge-blur--top {
+		display: block;
+	}
+	[data-nav='side'] .ask-fab {
+		left: calc(var(--side-w) + 2 * var(--space-4));
 	}
 }
-/* ===== LAYOUT ===== */
-main {
-	width: min(96vw, 1200px);
-	margin: 0 auto;
-	padding: 124px 20px 92px;
-}
-/* The calendar earns more width than a column of prose does. */
-:root[data-view='cal'] main {
-	width: min(97vw, 1560px);
-}
-.page {
-	animation: fade 0.32s ease;
+/* A page enters only on a client navigation. The first paint is never held
+   at opacity 0 waiting on an animation. */
+.page.enter {
+	animation: fade 0.32s var(--ease-spring);
 }
 @keyframes fade {
 	from {
@@ -728,195 +1084,193 @@ main {
 		transform: none;
 	}
 }
-.hidden {
-	display: none;
-}
-.now-col {
-	display: flex;
-	flex-direction: column;
-	gap: 16px;
-	min-width: 0;
-}
-/* event detail modal */
-.modal-backdrop {
+
+/* ===== ASK PILL: a floating Standard-preset control, Opaque material ===== */
+.ask-fab {
 	position: fixed;
-	inset: 0;
-	z-index: 200;
-	display: none;
+	z-index: 150;
+	left: 0;
+	right: 0;
+	bottom: calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
+	width: fit-content;
+	margin-inline: auto;
+	display: inline-flex;
 	align-items: center;
-	justify-content: center;
-	padding: var(--space-6);
-	background: var(--scrim);
+	gap: var(--space-2);
+	height: 50px;
+	padding: 0 var(--space-4);
+	border-radius: var(--radius-pill);
+	box-shadow: var(--glass-capsule-shadow);
+	background: transparent;
+	color: var(--text-primary);
+	font-size: var(--font-size-md);
+	font-weight: var(--fw-tap);
+	cursor: pointer;
+	transition:
+		transform var(--t-fast),
+		opacity var(--t-fast),
+		visibility var(--t-fast);
 }
-.modal-backdrop.open {
-	display: flex;
-	animation: fade 0.2s ease;
+.ask-fab:focus-visible {
+	box-shadow: var(--focus-ring), var(--glass-capsule-shadow);
 }
-.modal-card {
-	position: relative;
-	overflow: hidden;
-	width: min(100%, 400px);
-	padding: 24px;
-	border-radius: var(--radius-lg);
-	border: 0.5px solid var(--border-strong);
-	box-shadow: var(--shadow-standard);
-}
-.modal-card::before {
-	content: '';
-	position: absolute;
-	inset: 0;
-	z-index: 0;
-	border-radius: inherit;
+/* The Home composer is on screen, so the pill would sit on top of it. */
+[data-ask-visible] .ask-fab {
+	opacity: 0;
+	visibility: hidden;
 	pointer-events: none;
-	backdrop-filter: var(--glass-medium-filter);
-	-webkit-backdrop-filter: var(--glass-medium-filter);
-	background: var(--glass-medium-light);
 }
-[data-theme='dark'] .modal-card::before {
+.ask-fab .ic {
+	display: inline-flex;
+	color: var(--accent-text);
+}
+.ask-fab kbd {
+	font-family: var(--font-mono);
+	font-size: var(--font-size-2xs);
+	font-weight: var(--fw-small);
+	line-height: var(--leading-relaxed);
+	color: var(--text-secondary);
+	border: 0.5px solid var(--edge-strong);
+	border-radius: var(--radius-xs);
+	padding: 0 var(--space-1);
+}
+.ask-fab:hover {
+	transform: translateY(-2px);
+}
+.ask-fab:active {
+	transform: scale(0.97);
+}
+@media (max-width: 520px), (hover: none) {
+	.ask-fab kbd {
+		display: none;
+	}
+}
+@media (max-width: 520px) {
+	.ask-fab .lbl {
+		display: none;
+	}
+	.ask-fab {
+		width: 50px;
+		padding: 0;
+		justify-content: center;
+	}
+}
+
+/* ===== DIALOGS — Regular glass over a flat scrim (native <dialog>). Light
+   mode takes the 70% dialog tint. Copy on them is --text-primary. ===== */
+dialog.modal {
+	position: fixed; /* .glass sets relative, which would break the UA centring */
+}
+.modal {
+	width: min(100% - 2 * var(--space-6), 480px);
+	max-width: none;
+	margin: auto; /* the global reset zeroes the UA centring margin */
+	padding: 0;
+	border-radius: var(--radius-xl);
+	color: var(--text-primary);
+	background: transparent;
+}
+.glass.modal::before {
+	background: var(--glass-dialog-light);
+}
+[data-theme='dark'] .glass.modal::before {
 	background: var(--glass-medium-dark);
 }
-.modal-card > * {
-	position: relative;
-	z-index: 1;
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) .glass.modal::before {
+		background: var(--glass-medium-dark);
+	}
+}
+.modal::backdrop {
+	background: var(--scrim);
+}
+.modal[open] {
+	animation: modal-in 0.22s var(--ease-spring);
+}
+@keyframes modal-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px) scale(0.98);
+	}
+}
+body:has(dialog[open]) {
+	overflow: hidden;
+}
+.modal--lg {
+	width: min(100% - 2 * var(--space-6), 640px);
+}
+.modal-body {
+	padding: 28px;
 }
 .modal-close {
 	position: absolute;
-	top: 12px;
-	right: 12px;
+	top: var(--space-4);
+	right: var(--space-4);
 	z-index: 2;
-	width: 30px;
-	height: 30px;
-	border-radius: 50%;
-	border: 0.5px solid var(--border-strong);
-	background: var(--ctrl-bg);
-	color: var(--text);
-	font-size: var(--font-size-lg);
-	line-height: 1;
-	cursor: pointer;
-	font-family: inherit;
+}
+/* The glyph is Solar's close-circle; the button is already round, so the ring
+   goes and the X stays. */
+.modal-close svg circle {
+	display: none;
+}
+/* Solar draws the X small inside its ring, so the glyph is scaled up and the
+   (hidden-ring) overflow is clipped by the round button. */
+.modal-close svg {
+	width: var(--space-10);
+	height: var(--space-10);
 }
 .modal-date {
 	font-size: var(--font-size-xs);
 	font-weight: var(--fw-caps);
-	letter-spacing: 0.06em;
+	line-height: var(--leading-normal);
+	letter-spacing: var(--tracking-wide);
 	text-transform: uppercase;
-	color: var(--text-3);
-	margin-bottom: 6px;
+	color: var(--text-primary);
+	margin-bottom: var(--space-2);
+	padding-right: var(--space-10);
 }
 .modal-title {
 	font-size: var(--font-size-xl);
 	font-weight: var(--fw-title);
-	letter-spacing: -0.02em;
-	line-height: 1.2;
-	margin-bottom: 10px;
-	padding-right: 30px;
+	letter-spacing: var(--tracking-tight);
+	line-height: var(--leading-normal);
+	padding-right: var(--space-10);
 }
 .modal-row {
-	font-size: var(--font-size-md);
-	color: var(--text-primary);
-	margin-top: var(--space-2);
-}
-.modal-row a {
-	color: var(--accent);
-	text-decoration: none;
-}
-.modal-row a:hover {
-	text-decoration: underline;
-}
-/* ===== PERIOD LIST ===== */
-.list-head {
 	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
-	margin-bottom: 10px;
+	align-items: flex-start;
+	gap: var(--space-2);
+	font-size: var(--font-size-base);
+	line-height: var(--leading-relaxed);
+	color: var(--text-primary);
+	margin-top: var(--space-4);
 }
-/* 50-odd events in a month would otherwise stretch the page forever */
-#monthEventsList {
-	max-height: min(56vh, 560px);
-	overflow-y: auto;
-	scrollbar-width: thin;
-}
-.seg {
-	display: inline-flex;
-	background: var(--ctrl-bg);
-	border: 0.5px solid var(--border-strong);
-	backdrop-filter: var(--ctrl-filter);
-	-webkit-backdrop-filter: var(--ctrl-filter);
-	border-radius: var(--radius-pill);
-	padding: 3px;
-	gap: 2px;
-	flex: 0 0 auto;
-	flex-wrap: wrap;
-	justify-content: flex-end;
-}
-.seg button {
-	appearance: none;
-	border: none;
-	background: transparent;
-	color: var(--text-2);
-	font-family: inherit;
-	font-weight: var(--fw-tap);
-	font-size: var(--font-size-sm);
-	padding: 8px 14px;
-	border-radius: var(--radius-pill);
-	cursor: pointer;
-	transition:
-		background var(--t-fast),
-		color var(--t-fast);
-	white-space: nowrap;
-}
-.seg button:hover {
-	color: var(--text);
-}
-.seg button.on {
-	background: var(--ctrl-active);
-	color: var(--ctrl-active-text);
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-}
-.switch {
-	position: relative;
-	width: 50px;
-	height: 30px;
-	flex: 0 0 auto;
-}
-.switch input {
-	opacity: 0;
-	width: 100%;
-	height: 100%;
-	margin: 0;
-	cursor: pointer;
-}
-.switch .track {
-	position: absolute;
-	inset: 0;
-	background: var(--ring-track);
-	border-radius: var(--radius-pill);
-	transition: 0.2s;
-	pointer-events: none;
-}
-.switch .knob {
-	position: absolute;
-	top: 3px;
-	left: 3px;
-	width: 24px;
-	height: 24px;
-	background: var(--on-accent);
-	border-radius: 50%;
-	transition: 0.2s;
-	box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
-	pointer-events: none;
-}
-.switch input:checked + .track {
-	background: var(--accent);
-}
-.switch input:checked + .track + .knob {
-	transform: translateX(20px);
-}
-.psub {
-	font-size: var(--font-size-xs);
-	color: var(--text-3);
+.modal-row svg {
+	flex: none;
 	margin-top: 2px;
 }
+/* Links on dialog glass: full-strength ink, accent underline (blue text fell
+   to about 3.4:1 on the scrimmed light dialog). */
+.modal-row a {
+	color: var(--text-primary);
+	text-decoration: underline;
+	text-decoration-color: var(--accent);
+	text-underline-offset: 0.2em;
+}
+.modal-row a:hover {
+	text-decoration-color: currentColor;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+	.glass::before {
+		background: var(--modal-bg) !important;
+	}
+	.glass.modal::before {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+	}
+}
+
+/* ===== SHARED KEYFRAMES ===== */
 @keyframes stageBreathe {
 	0%,
 	100% {
@@ -924,82 +1278,6 @@ main {
 	}
 	50% {
 		opacity: 0.72;
-	}
-}
-.ask-fab {
-	position: fixed;
-	z-index: 90;
-	left: 50%;
-	transform: translateX(-50%);
-	overflow: hidden;
-	cursor: pointer;
-	bottom: calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	height: 50px;
-	padding: 0 var(--space-4);
-	border-radius: var(--radius-pill);
-	border: 0.5px solid var(--border-strong);
-	background: transparent;
-	font-family: var(--font-ui);
-	font-size: var(--font-size-md);
-	font-weight: var(--fw-tap);
-	color: var(--text);
-	box-shadow: var(--glass-capsule-shadow);
-	transition: transform var(--t-fast);
-}
-.ask-fab::before {
-	content: '';
-	position: absolute;
-	inset: 0;
-	z-index: 0;
-	border-radius: inherit;
-	pointer-events: none;
-	background: var(--glass-medium-light);
-	backdrop-filter: var(--glass-medium-filter);
-	-webkit-backdrop-filter: var(--glass-medium-filter);
-}
-[data-theme='dark'] .ask-fab::before {
-	background: var(--glass-medium-dark);
-}
-.ask-fab > * {
-	position: relative;
-	z-index: 1;
-}
-.ask-fab .ic {
-	display: inline-flex;
-	color: var(--accent);
-}
-.ask-fab .ic svg {
-	width: 17px;
-	height: 17px;
-}
-.ask-fab kbd {
-	font-family: var(--font-mono);
-	font-size: var(--font-size-2xs);
-	font-weight: var(--fw-tap);
-	color: var(--text-3);
-	border: 0.5px solid var(--border-strong);
-	border-radius: var(--radius-xs);
-	padding: 1px 5px;
-	line-height: 1.5;
-}
-.ask-fab:hover {
-	transform: translateX(-50%) translateY(-2px);
-}
-.ask-fab:active {
-	transform: translateX(-50%) scale(0.97);
-}
-@media (max-width: 520px) {
-	.ask-fab .lbl,
-	.ask-fab kbd {
-		display: none;
-	}
-	.ask-fab {
-		width: 50px;
-		padding: 0;
-		justify-content: center;
 	}
 }
 @keyframes spin {
@@ -1026,47 +1304,38 @@ main {
 		opacity: 1;
 	}
 }
-@media (max-width: 540px) {
+
+/* ===== NARROW: the links stay (there are only three) and size down so the
+   capsule never clips, down to 320px. ===== */
+@media (max-width: 760px) {
+	.hdr-inner {
+		padding: 0 var(--space-2) 0 var(--space-4);
+		gap: var(--space-3);
+	}
+	.brand {
+		font-size: var(--font-size-md);
+	}
+	.navbtn {
+		font-size: var(--font-size-sm);
+		padding: var(--space-2) var(--space-3);
+	}
+}
+/* Phones keep the 760px type (13px links, 15px brand) and only tighten the
+   padding; the 12px tier is for the very narrowest screens (320-359px). */
+@media (max-width: 420px) {
+	.hdr-inner {
+		padding-left: var(--space-3);
+		gap: var(--space-2);
+	}
+	.navbtn {
+		padding: var(--space-2);
+	}
+}
+@media (max-width: 359px) {
 	.brand {
 		font-size: var(--font-size-sm);
 	}
 	.navbtn {
-		padding: 8px 10px;
 		font-size: var(--font-size-xs);
 	}
-	.hdr-inner {
-		padding: 0 8px 0 12px;
-		gap: 6px;
-	}
-}
-@media (max-width: 360px) {
-	.brand {
-		display: none;
-	}
-}
-@media (prefers-reduced-motion: reduce) {
-	* {
-		animation-duration: 0.01ms !important;
-		transition-duration: 0.01ms !important;
-	}
-}
-/* Shared by the day rail, the week strip and the Ask source label. */
-.rail-sub {
-	font-size: var(--font-size-xs);
-	color: var(--text-3);
-	font-variant-numeric: tabular-nums;
-}
-/* Small solid colour dot used beside schedule labels across pages. */
-.swatch {
-	width: 9px;
-	height: 9px;
-	border-radius: 50%;
-	flex: 0 0 auto;
-	display: inline-block;
-}
-
-/* Nav items are real links now, so Calendar and Settings have their own URLs. */
-a.navbtn,
-a.navlink {
-	text-decoration: none;
 }
