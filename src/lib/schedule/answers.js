@@ -9,7 +9,7 @@
  *
  * "Now" always comes from the Parts passed in, never from the clock.
  */
-import { SCHEDULE, SCHEDULE_LABELS, PERIOD_LABELS } from './data.js';
+import { SCHEDULE, SCHEDULE_LABELS, PERIOD_LABELS, LUNCH_PATTERNS } from './data.js';
 import {
 	minutesOfDay,
 	weekdayOf,
@@ -74,7 +74,7 @@ import { live } from '#lib/state/live.svelte.js';
 /**
  * @typedef {{raw:string, toks:string[], rawToks:string[], text:string, negCount:number,
  *   shout:boolean, tag:boolean, now:Now, ents:Ents, flags:Set<string>,
- *   typeConflict:boolean, claimed:string|null, has:(t:string)=>boolean}} Ctx
+ *   typeConflict:boolean, claimed:string|null, lead:Ctx|null, has:(t:string)=>boolean}} Ctx
  */
 
 /* ---------- small helpers ---------- */
@@ -240,18 +240,88 @@ const MONTHWORDS =
 	'january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec';
 
 /*
+ * Words said while thinking, and the words a phrase rewrite must be able to see through. An interjection
+ * ("um", "uh") is never part of the question, so it is dropped outright; the others ("like", "just", "our")
+ * are tolerated only inside the phrases that name them (see GAP).
+ */
+const INTERJECTION = /\b(?:u+h*m+|u+h+|e+r+m*|h+m+|a+h+|e+h+)\b/g;
+/** Filler that may sit between the words of a phrase: "next like class", "winter our break", "is it my lunch yet". */
+const GAP =
+	'(?:\\s+(?:like|just|actually|literally|basically|really|honestly|so|our|my|the|that|this))*';
+
+/**
+ * Spellings that punctuation would break before anything reads them. "3:00 a.m.", "5 A.M.", "9 p m" and
+ * "9:15a" are times; "nov. 12" is a date, not the end of a sentence; "hey claude," is someone being addressed,
+ * not a question about Claude. Done before the question is split into sentences, so the dot of "a.m." or
+ * "nov." never ends one.
+ * @param {string} q
+ */
+function tidy(q) {
+	const out = q
+		// "3:00 a.m.", "5 A.M.", "9 p m", "3:00 a. m.", "8:30a.m." -> "3:00 am", "5 am", "9 pm"...
+		.replace(/\b(\d{1,2}(?::\d{2})?)\s*([ap])\s*\.?\s*m\b\.?/gi, '$1 $2m')
+		// ...and one letter attached to a clock time ("9:15a", "12:42p"), or to an hour after "at" ("at 9a").
+		.replace(/\b(\d{1,2}:\d{2})([ap])\b/gi, '$1 $2m')
+		.replace(/\b(at|by|around|until|till|before|after|from|to)\s+(\d{1,2})([ap])\b/gi, '$1 $2 $3m')
+		// "nov. 12": the dot belongs to the abbreviation.
+		.replace(/\b(jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\.(?=\s*\d)/gi, '$1')
+		// "hey claude when is lunch": a name at the front is the person being spoken to.
+		.replace(
+			/^\s*(?:(?:hey|hi|hello|yo|ok|okay)[\s,]+)?(?:claude|chatgpt|gpt|gemini|bard|siri|alexa|google|spartan\s*go|assistant)\b[\s,:!.-]*/i,
+			''
+		);
+	return out.trim() ? out : q;
+}
+
+/*
  * Phrase rewrites, applied once, in order, before token repair. Lexicalising
  * "no school" and "day off" is what lets a bare "no" count as a negation
  * without firing on every calendar question.
  */
 /** @type {[RegExp, string|((...m:string[])=>string)][]} */
 const PHRASES = [
-	/* "p2" is the second period, however it is typed. */
+	/* "p2", "pd2" and "period2" are the second period, however they are typed. */
 	[/\bp([0-9])\b/g, ' period $1 '],
+	[/\b(?:pd|prd|period)\s*([0-9])\b/g, ' period $1 '],
+	/* "im in 10th what time is lunch", "what lunch does 9th have": a grade, not the 10th of the month. */
+	[
+		new RegExp(
+			`\\b(im|i\\s+am|am|a|an|my|as|does|do|has|have|for|in)\\s+(7|8|9|10|11|12)th\\b(?!\\s+(?:grade|graders?|period|class|classes|of|${MONTHWORDS})\\b)`,
+			'g'
+		),
+		'$1 $2th grade'
+	],
+	[/^(\s*)(7|8|9|10|11|12)th\s+(?=(?:what|whats|when|how|where|who|which)\b)/, '$1$2th grade '],
+	/* "may the 28th" is May 28: the article does not make the month a verb or the day the next 28th. */
+	[new RegExp(`\\b(${MONTHWORDS})\\s+the\\s+(?=\\d{1,2}(?:st|nd|rd|th)?\\b)`, 'g'), '$1 '],
+	/* A word said between the words of a break's name ("winter our break") is not part of it. */
+	[
+		/\b(fall|winter|spring|summer|thanksgiving|turkey|christmas|xmas)(?:\s+(?:like|just|actually|literally|basically|really|honestly|so|our|my|the|a|an|that))+\s+(break|brake|brk|vacation|recess|holidays?)\b/g,
+		'$1 $2'
+	],
 	/* "in three days" is "in 3 days": a spelled-out count must not be read as a period number or a cue. */
 	[
 		/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?=\s+(?:days?|weeks?|months?|years?)\b)/g,
 		(w) => String(COUNTWORD[w])
+	],
+	/* What the student says about themselves around the question is not part of it. */
+	[
+		/\b(?:bc|because|cuz|cause|coz)?\s*(?:im|i\s+am)\s+(?:so\s+|really\s+|very\s+)?(?:starving|hungry|tired|bored|sleepy|exhausted|confused|lost)\b/g,
+		' '
+	],
+	[/\bi\s+guess\b/g, ' '],
+	[
+		/\bi\s+(?:dont|do\s+not|cant|cannot|didnt)\s+(?:have|see|get|find|remember)\s+(?:my|a|the|any|our)\s+(?:schedule|planner|paper|copy|app|bell\s+schedule|list|calendar)\b/g,
+		' '
+	],
+	/* "Im late, when is first period": the lateness is said, not asked. */
+	[
+		/\b(?:im|i\s+am|running|so|really|very)\s+(?:so\s+|really\s+|very\s+)?late\b(?!\s+(?:for|to)\b)/g,
+		' '
+	],
+	[
+		/\bi\s+(?:cant|cannot|can\s+not)\s+find\s+(?:it|them|that|mine|my\s+schedule|the\s+schedule)\b/g,
+		' '
 	],
 	/* "feel free to ask" is politeness, not a question about what is free. */
 	[/\bfeel\s+free\b/g, ' '],
@@ -263,7 +333,7 @@ const PHRASES = [
 		' '
 	],
 	[/\bplease\s+no\b/g, ' '],
-	[/\bi\s+(?:dont|do\s+not)\s+know\b/g, ' '],
+	[/\bi\s+(?:dont|do\s+not|cant|cannot)\s+(?:know|remember|recall|tell)\b/g, ' '],
 	/* A room number is not a clock time. */
 	[/\b(?:room|rm|classroom|bldg|building)\s*#?\s*\d{1,4}\b/g, ' roomnum '],
 	[/\bbefore\s+this(?:\s+(?:one|class|period))?\b/g, ' before_this '],
@@ -281,6 +351,11 @@ const PHRASES = [
 	[/\bap\s+(?:exams?|tests?)\b/g, ' apexams '],
 	[/\b(min|minimun|minimum|half)\s+days\b/g, ' minimumday pluraltype '],
 	[/\b(min|minimun|minimum|half)\s+day\b/g, ' minimumday '],
+	/* The school's own words for the same short day. */
+	[/\b(?:early\s+(?:release|out|dismissal)|short(?:ened)?)\s+days\b/g, ' minimumday pluraltype '],
+	[/\b(?:early\s+(?:release|out|dismissal)|short(?:ened)?\s+day)\b/g, ' minimumday '],
+	/* "Are we out early" is "do we get out early". */
+	[/\b(?:are|r)\s+we\s+(?:out|done|let\s+out)\s+early\b/g, ' dismissal early '],
 	/* "not sure when school ends" is doubt, not a negation. */
 	[/\b(i\s+am\s+|im\s+|i\s+m\s+)?not\s+(really\s+)?sure\b/g, ' '],
 	[/\bno\s+(school|skool|skewl|scool|shool|class|classes)\b/g, ' noschool '],
@@ -289,6 +364,9 @@ const PHRASES = [
 		' next dayoff offday_$1 '
 	],
 	[/\bdays?\s*off\b/g, ' dayoff '],
+	/* "Do we have off today", "are we off": is it a day off. */
+	[/\b(?:do|will|did)\s+(?:we|i|you)\s+(?:have|get|got)\s+(?:the\s+day\s+)?off\b/g, ' is dayoff '],
+	[/\b(?:are|r)\s+(?:we|u|you)\s+off\b/g, ' is dayoff '],
 	/* Closed, off or cancelled is the opposite of open: "is school closed monday" is a no-school question. */
 	[
 		/\b(school|classes|class|tomorrow|today|monday|tuesday|wednesday|thursday|friday)\s+(?:is\s+|are\s+|be\s+|will\s+be\s+)?(?:closed|shut|off)\b/g,
@@ -299,6 +377,16 @@ const PHRASES = [
 		' $1 noschool cancelled '
 	],
 	[/\b(school|classes)\s+(?:is\s+|are\s+)?(?:delayed|on\s+a\s+delay)\b/g, ' $1 latestart '],
+	/* "When is school over" asks for a time, so it is "when does school end", not the yes/no "is it over". */
+	[
+		/\b(when|what\s+time)\s+(?:is|does|will|do)\s+(?:school|the\s+school\s+day|the\s+day|classes)\s+(?:over|done|out|ended|finished|end|finish)\b/g,
+		' $1 school end '
+	],
+	/* "Has school started" is the beginning's yes/no, as "is school over" is the end's. */
+	[
+		/\b(?:has|did|have)\s+(?:school|classes|the\s+school\s+day|the\s+day)\s+(?:start|started|begin|begun|began)(?:\s+yet)?\b/g,
+		' school_started '
+	],
 	/* The yes/no "is it over" family: one token, so no other intent can half-match it. */
 	[
 		/\b(?:is|has|did|are)\s+(?:school|the\s+school\s+day|the\s+day|classes)\s+(?:over|done|out|ended|finished|end|finish)(?:\s+yet)?\b/g,
@@ -306,9 +394,9 @@ const PHRASES = [
 	],
 	[/\b(?:are\s+we|can\s+we|can\s+i)\s+(?:out|done|leave|go\s+home)\s+yet\b/g, ' school_done '],
 	[/\bare\s+we\s+(?:out|done)\b/g, ' school_done '],
-	[/\b(get|gets|getting|let|lets)\s+out\b/g, ' dismissal '],
+	[new RegExp(`\\b(get|gets|getting|let|lets)${GAP}\\s+out\\b`, 'g'), ' dismissal '],
 	[/\b(go|goes|going)\s+home\b/g, ' dismissal '],
-	[/\b(?:last|final)\s+bell\b/g, ' dismissal '],
+	[/\b(?:last|final)\s+bell(?:\s+(?:ring|rings|go\s+off))?\b/g, ' dismissal '],
 	/* The end of the school day, however it is worded. */
 	[
 		/\b(?:dismissal|ends?|out)\s+for\s+(?:the\s+)?(?:summer|year|school\s+year)\b(?!\s+(?:break|vacation))/g,
@@ -325,28 +413,59 @@ const PHRASES = [
 	],
 	[/\bwhat\s+time\s+is\s+school\s+(?:over|out|done|finished)\b/g, ' what time school end '],
 	[/\b(classes|the\s+day|school\s+day)\s+(?:starts?|begins?)\b/g, ' school start '],
-	[/\bwhat\s+time\s+do\s+(?:we|i)\s+(?:start|begin)\b/g, ' what time school start '],
 	[
-		/\bhow\s+long\s+(?:is|are)\s+(?:the\s+)?(?:school|school\s+day|the\s+day|classes)\b/g,
+		/\b(?:when|what\s+time)\s+(?:do\s+(?:we|i)|does\s+my\s+(?:school\s+)?day)\s+(?:start|begin)\b(?!\s+(?:(?:school|class|classes)\s+)?(?:again\s+)?(?:after|from)\b)/g,
+		' what time school start '
+	],
+	/* The end and the start of the day, and of a period: "when is the end of the day", "the start of lunch". */
+	[/\b(?:the\s+)?end\s+of\s+(?:the\s+)?(?:school\s+)?day\b/g, ' dismissal '],
+	[
+		/\b(?:the\s+)?(?:start|beginning)\s+of\s+(?:the\s+)?(?:school\s+)?(?:day|school)\b/g,
+		' first bell '
+	],
+	[
+		/\b(?:the\s+)?(end|start|beginning)\s+of\s+(period\s+\d|lunch|break|advisory|passing)\b/g,
+		(_, w, k) => ' ' + k + (w === 'end' ? ' end ' : ' start ')
+	],
+	/* "Do we have school" asks about today. */
+	[/\bdo\s+(?:we|i)\s+have\s+(?:school|class|classes)(?=\s*$|\s+today\b)/g, ' is there school '],
+	/* "Do I have any more classes" is "what's my next class": the next one, or none. */
+	[
+		/\b(?:do\s+(?:i|we)\s+have|are\s+there)\s+any\s+(?:more|other)\s+(?:classes|class|periods)(?:\s+(?:today|left))?\b/g,
+		' nextclass '
+	],
+	[
+		/\bhow\s+long\s+(?:is|are)\s+(?:the\s+)?(?:school|school\s+day|the\s+day|classes)\b(?!\s+(?:lunch|break|passing|assembly|advisory))/g,
 		' school_length '
 	],
 	[
-		/\b(?:when|what\s+time)\s+(?:does|do|will|is)\s+(?:school|classes|class|the\s+day)\s+(?:start|begin|resume|restart)(?:\s+again)?\s+(?:after|from)\b/g,
+		/\b(?:when|what\s+(?:time|day)|which\s+day)\s+(?:does|do|will|is|are)\s+(?:(?:school|classes|class|the\s+day)\s+(?:start|begin|resume|restart)|(?:we|i)\s+(?:start|begin|go\s+back)(?:\s+(?:school|class|classes))?)(?:\s+again)?\s+(?:after|from)\b/g,
 		' when do we come back from '
 	],
 	[
 		/\bfirst\s+day\s+(?:of|at|back\s+to)\s+(?:school|class|classes)\b|\bschool\s+(?:starts?|begins?)\s+(?:again|in\s+the\s+fall|next\s+year|in\s+august|in\s+september)\b/g,
 		' first_day '
 	],
+	/* "When do we get out for christmas" is "for winter break", as "for thanksgiving" is "for fall break". */
+	[
+		/\b(ends?|dismissal)\s+for\s+(?:the\s+)?(xmas|christmas|thanksgiving|turkey\s+day)\b(?!\s+(?:day|eve|break|brake|vacation|recess|holidays?))/g,
+		(_, w, h) => ' ' + w + ' before ' + (/thanks|turkey/.test(h) ? 'fall' : 'winter') + ' break '
+	],
 	/* "when does school end for winter break" asks for the last day before it. */
 	[
 		/\b(ends?|dismissal)\s+for(?=\s+(?:the\s+)?(?:winter|fall|spring|thanksgiving|xmas|christmas|turkey|holiday|break))/g,
 		' $1 before '
 	],
-	[/\blast\s+day\s+(?:of|before)\s+(?:school|skool|skewl|scool|shool)\b/g, ' lastday '],
+	[
+		new RegExp(
+			`\\blast${GAP}\\s+day${GAP}\\s+(?:of|before)${GAP}\\s+(?:school|skool|skewl|scool|shool)\\b`,
+			'g'
+		),
+		' lastday '
+	],
 	[/\blast\s+(?:school|skool|skewl|scool|shool)\s+day\b/g, ' lastday '],
-	[/\b(1st|first|early)\s+lunch\b/g, ' earlylunch '],
-	[/\b(2nd|second|late)\s+lunch\b/g, ' latelunch '],
+	[/\b(1st|first|early)(?:\s+(?:my|the|our|a))?\s+lunch\b/g, ' earlylunch '],
+	[/\b(2nd|second|late)(?:\s+(?:my|the|our|a))?\s+lunch\b/g, ' latelunch '],
 	[/\b(thanksgiving|turkey)\s+(break|brake|vacation|recess|holidays?)\b/g, ' fall break '],
 	[/\bthanksgiving\s+week\b/g, ' fall break week '],
 	[/\b(back\s+from|return\s+from|after|from)\s+thanksgiving\b(?!\s+day)/g, ' $1 fall break '],
@@ -372,8 +491,13 @@ const PHRASES = [
 	[/\bback\s+to\s+normal\b/g, ' blockswitch '],
 	[/\bbell\s+schedule\b/g, ' schedule '],
 	/* The feed calls the block days "Block 1,3,5" and "Block 2,4,6". */
-	[/\b(?:block\s+)?1\s+3\s+5\b/g, ' odd block '],
-	[/\b(?:block\s+)?2\s+4\s+6\b/g, ' even block '],
+	[/\bblock(?:\s+day)?\s+1\s+3\s+5\b/g, ' odd block '],
+	[/\bblock(?:\s+day)?\s+2\s+4\s+6\b/g, ' even block '],
+	/* "What block are we on", "which block is it": which of the two block days. */
+	[
+		/\b(?:what|which)\s+block(?:\s+day)?\s+(?:is\s+(?=(?:it|today|tomorrow|yesterday|monday|tuesday|wednesday|thursday|friday)\b)|are\s+we\s+(?:on|in)|am\s+i\s+(?:on|in))/g,
+		' odd or even '
+	],
 	[/\b(?:which|what)\s+classroom\b/g, ' what room '],
 	[/\blate\s+start\b/g, ' latestart '],
 	[/\ba\s+(day\s+)?or\s+b\s+day\b/g, ' abday '],
@@ -394,8 +518,11 @@ const PHRASES = [
 	[/\bnext\s+school\s+day\b/g, ' nextschoolday '],
 	[/\b(school|skool|skewl|scool|shool)\s+days\b/g, ' schooldays '],
 	[/\bday\s+of\s+the\s+week\b/g, ' weekday '],
-	/* "What's today's date" is the weekday-and-date answer, nothing more. */
-	[/\bwhat(?:s|\s+is)\s+(?:todays\s+date|the\s+date(?:\s+today)?|date\s+today)\s*$/g, ' weekday '],
+	/* "What's today's date", "what date is it": the weekday-and-date answer, nothing more. */
+	[
+		/\bwhat(?:s|\s+is)?\s+(?:(?:the\s+|todays\s+)?date(?:\s+(?:is\s+)?(?:it|today|this))?|date\s+today)\s*$/g,
+		' weekday '
+	],
 	[/\blast\s+day\s+(of|before)\s+(the\s+year|the\s+school\s+year|summer)\b/g, ' lastday '],
 	[/\bafter\s+this(\s+(one|class|period))?\b/g, ' next '],
 	[
@@ -403,7 +530,7 @@ const PHRASES = [
 		' nextclass '
 	],
 	[/\b(?:class|period)\s+do\s+i\s+have\s+next\b/g, ' nextclass '],
-	[/\bnext\s+(class|period)\b(?!\s+of\b|\s*\d)/g, ' nextclass '],
+	[new RegExp(`\\bnext${GAP}\\s+(class|period)\\b(?!\\s+of\\b|\\s*\\d)`, 'g'), ' nextclass '],
 	[
 		/\b(?:my\s+|the\s+)?(?:last|final)\s+(?:class|period)(?:\s+of\s+the\s+day)?\b|\bperiod\s+is\s+last\b/g,
 		' last_class '
@@ -414,29 +541,55 @@ const PHRASES = [
 		' what period is it '
 	],
 	[/\b(?:what|which)\s+(?:class|period)\s+is\s+(?:it|this|that)\b/g, ' what period is it '],
-	/* Is it lunch? Is it break? Yes or no about the present. */
+	/* ...and its other wordings: "are we in school", "should i be in class", "what am i in", "is there class now". */
 	[
-		/\b(?:is\s+it|are\s+we\s+(?:in|at|on)|am\s+i\s+(?:in|at)|is\s+it\s+time\s+for)\s+(?=(?:lunch|break|advisory)\b)/g,
+		/\b(?:(?:are\s+we|am\s+i|r\s+we)\s+in\s+school|should\s+(?:i|we)\s+be\s+in\s+(?:class|school)|is\s+there\s+(?:a\s+)?class)(?=\s*$|\s+(?:now|rightnow|today)\b)/g,
+		' what period is it '
+	],
+	[/\bwhat\s+(?:am\s+i|are\s+we|r\s+we)\s+in\s*$/g, ' what period is it '],
+	/* Is it lunch? Is it break? Yes or no about the present. */
+	[/\blunch\s*time\b/g, ' lunch '],
+	[
+		/\b(?:is\s+it|are\s+we\s+(?:in|at|on)|am\s+i\s+(?:in|at)|is\s+it\s+time\s+for)(?:\s+(?:my|our|the|just|really|actually|already|still|now|currently))*\s+(?=(?:lunch|break|advisory)\b)/g,
 		' is_now '
 	],
+	/* "lunch yet" is "is it lunch yet". */
+	[/^\s*(?:is\s+)?(lunch|break|advisory)\s+yet\s*$/g, ' is_now $1 '],
 	[/\b(?:are\s+we|am\s+i)\s+(?:in|at|on)\s+(?=passing\b)/g, ' is it '],
 	[
 		/\bwhen\s+(?:is|are|does|do)\s+(?:the\s+)?(?:next\s+)?passing(?:\s+period|\s+time|\s+periods)?\b/g,
 		' passing_when '
 	],
 	[/\bhow\s+(long|much\s+time)\s+do\s+(i|we)\s+(have|got)\b/g, ' how long left '],
-	/* "Days of school left" counts school days to the end of the year; "how many days is winter break" asks how long. */
-	[/\bdays\s+of\s+(?:school|class|classes)\s+(?:left|remaining)\b/g, ' schooldays left year '],
+	/* "time until lunch" and "how long until the end of the period" count down like "how long until lunch". */
+	[/^\s*(?:the\s+)?time\s+(?:left\s+)?(?=(?:until|till|before)\b)/g, ' how long '],
 	[
-		/\bhow\s+many\s+days\s+is\s+(?=(?:the\s+)?(?:winter|fall|spring|summer|thanksgiving|christmas|xmas)\b)/g,
+		/\bhow\s+long\s+(?:until|till)\s+(?:the\s+)?end\s+of\s+(?:this\s+|the\s+|my\s+)?(?:class|period)\b/g,
+		' how long left '
+	],
+	/* "Days of school left" counts school days to the end of the year; "how many days is winter break" asks how long. */
+	[/\bdays\s+(?:left\s+)?of\s+(?:school|class|classes)\b/g, ' schooldays left year '],
+	[
+		/\bhow\s+many\s+(?:days|weeks)\s+(?:is|are|does)\s+(?=(?:the\s+)?(?:winter|fall|spring|summer|thanksgiving|christmas|xmas)\b)/g,
 		' how long '
+	],
+	/* "How many minutes of school are left" counts to the end of the day, not of the period. */
+	[
+		/\bhow\s+many\s+(?:minutes|mins|hours)\s+of\s+(?:school|the\s+school\s+day|the\s+day)\s+(?:are\s+|is\s+)?(?:left|remaining)\b/g,
+		' how long until school end '
 	],
 	/* "How many minutes" is "how long" asked in a unit; the unit stays so counts of days can veto it. */
 	[/\bhow\s+many\s+(?:minutes|minute|mins|min)\b/g, ' how long minutes '],
-	[/\b(?:minutes|mins|min)\s+(until|till|before|to|left|remaining)\b/g, ' how long minutes $1 '],
+	[
+		/(?<!\bhow\s+long\s+)\b(?:minutes|mins|min)\s+(until|till|before|to|left|remaining)\b/g,
+		' how long minutes $1 '
+	],
 	/* "how many minutes before lunch" and "to lunch" count down; they do not ask how long lunch is. */
 	[/\bhow\s+long\s+minutes\s+(?:before|to)\b/g, ' how long minutes until '],
-	[/\bhow\s+(?:long|much\s+time|much\s+longer)\s+(?:before|till|until)\b/g, ' how long until '],
+	[
+		/\bhow\s+(?:long|much\s+time|much\s+longer)\s+(?:before|till|until|tell)\b/g,
+		' how long until '
+	],
 	[
 		/\bhow\s+long\s+(?:until|till)\s+(?:this\s+|the\s+|my\s+)?(?:class|period)\s+(?:ends?|is\s+over|finish(?:es)?)\b/g,
 		' how long left '
@@ -450,9 +603,10 @@ const PHRASES = [
 	[/\b(?:finals?|exams?)\s+week\b/g, ' finals '],
 	[/\bwhat(?:s|\s+is)\s+going\s+on\b/g, ' what happening '],
 	[/\b(?:starts?|begins?)\s+and\s+(?:ends?|finish(?:es)?)\b/g, ' start_end '],
+	/* "12 noon" is noon, not 12 and then noon (which "at 12 12:00" would glue into 12:12). */
+	[/\b(?:12|twelve)(?::00)?\s+(?:oclock\s+)?(noon|midnight)\b/g, ' $1 '],
 	[/\bnoon\b/g, ' 12:00 pm '],
 	[/\bmidnight\b/g, ' 12:00 am '],
-	[/\blunch\s*time\b/g, ' lunch '],
 	/* "at 2 20" is a time; the minutes are not another number. */
 	[
 		/\b(at|by|around|until|till|before|after)\s+(\d{1,2})\s+([0-5]\d)\b(?!\s*(?:st|nd|rd|th|minutes?|mins?|days?|weeks?))/g,
@@ -471,9 +625,18 @@ const PHRASES = [
 			`(?<![/:\\d])\\b(?!20\\d\\d\\b)(?<!\\b(?:${MONTHWORDS})\\s+\\d{1,2}\\s+)(\\d{1,2})([0-5]\\d)\\b`,
 			'g'
 		),
-		(m, h, mm) => {
+		(m, h, mm, off, str) => {
 			if (h.length === 1 && +h === 0) return m;
 			if (h.length === 2 && +h > 23) return m;
+			// "chem 101" and "period 100" are a course and a period, not 1:01 and 1:00: a clock follows "at".
+			const before = String(str).slice(0, +off).trim().split(/\s+/).pop() || '';
+			if (
+				before &&
+				!/^(at|by|around|until|till|before|after|from|to|between|and|than|about|exactly|is|was|it|time|for|then|past|since|am|pm)$/.test(
+					before
+				)
+			)
+				return m;
 			return h.length === 2 && h[0] === '0' ? ' ' + h[1] + ':' + mm + ' am ' : h + ':' + mm;
 		}
 	],
@@ -488,10 +651,10 @@ const SLANG = dict(
 		Object.entries({
 			school: 'skool skewl shcool schoool scool shool',
 			tomorrow:
-				'tmrw tmr tmmrw tmw tomm tmo tmrow tomorow tomorrw tomrrow 2moro 2mrw 2morrow tomoz',
+				'tmrw tmr tmmrw tmw tomm tmo tmrow tomorow tomorrw tomrrow 2moro 2mrw 2morrow tomoz tmorrow tomarrow tommorow tommorrow tmrws',
 			today: '2day tdy',
 			tonight: 'tonite',
-			yesterday: 'yesterady yday',
+			yesterday: 'yesterady yday yest',
 			when: 'wen whn wheb wens whens',
 			what: 'wat wut wuts whats wats wht wot',
 			who: 'whos',
@@ -508,6 +671,7 @@ const SLANG = dict(
 			rightnow: 'rn',
 			before: 'b4',
 			going: 'gonna',
+			left: 'remaining',
 			there: 'theres',
 			start: 'starts starting',
 			started: 'begun began',
@@ -533,7 +697,7 @@ const SLANG = dict(
 			november: 'nov',
 			december: 'dec decemeber',
 			lunch: 'lnch luch',
-			break: 'brunch nutrition brake breaks',
+			break: 'brunch nutrition brake breaks brk',
 			class: 'clas calss clss',
 			period: 'perid peroid periode',
 			advisory: 'advisery adivsory',
@@ -544,6 +708,60 @@ const SLANG = dict(
 		}).flatMap(([to, from]) => from.split(' ').map((f) => [f, to]))
 	)
 );
+/*
+ * The phrase rewrites above spell the words they key on one way ("school", "until", "next class"), so a
+ * student's spelling of one ("skool", "til", "nxt class", "tues") has to be mended before they run, or the
+ * phrase is missed and its leftover words are read as some other question. Only words no class is named
+ * after, and none the rewrites spell more than one way themselves.
+ */
+const EARLY_TO = new Set(
+	'school tomorrow today tonight yesterday until class period advisory assembly schedule block next when monday tuesday wednesday thursday friday saturday sunday'.split(
+		' '
+	)
+);
+/** @type {Record<string, string>} */
+const EARLY = dict({
+	...Object.fromEntries(
+		Object.entries(SLANG).filter(([from, to]) => EARLY_TO.has(to) && from !== 'sat')
+	),
+	wat: 'what',
+	wut: 'what',
+	wht: 'what',
+	wot: 'what',
+	wuts: 'whats',
+	wats: 'whats',
+	whens: 'when is',
+	lng: 'long',
+	lngr: 'longer',
+	mny: 'many',
+	mch: 'much',
+	dys: 'days',
+	brk: 'break'
+});
+/** The words the phrase rewrites are written with. @type {Set<string>|null} */
+let PHRASE_KEYS = null;
+/**
+ * A typo of a word a phrase rewrite keys on ("statr", "aftr", "finalz", "weeek") is mended before the rewrites
+ * run, or the phrase is missed and its leftover words are read as another question. It is the repair
+ * fuzzyCue makes anyway, made early, and only when the word it lands on is one a rewrite reads.
+ * @param {string} w
+ */
+function phraseRepair(w) {
+	if (!PHRASE_KEYS)
+		PHRASE_KEYS = new Set(
+			PHRASES.flatMap(([re]) => re.source.replace(/\\[a-zA-Z]/g, ' ').match(/[a-z]{4,}/g) || [])
+		);
+	if (w.length < 4 || isKnownWord(w)) return null;
+	const f = fuzzyCue(w);
+	// "thursdays" and "todays" are the word with an s on it, which the rewrites read as it stands.
+	return f && PHRASE_KEYS.has(f) && w !== f + 's' && f !== w + 's' ? f : null;
+}
+/** @param {string} w */
+const spelled = (w) =>
+	EARLY[w] ||
+	(w.length > 4 && w.endsWith('s') && EARLY[w.slice(0, -1)]) ||
+	phraseRepair(w) ||
+	anchorFix(w);
 /** @type {Record<string, number>} day of the month, spelled as an ordinal word */
 const ORDDAY = dict(
 	Object.fromEntries(
@@ -632,7 +850,7 @@ function dlWithin(a, b, max) {
 
 /* Real words that sit one edit from a cue ("string" is not "spring", "launch" is not "lunch"). */
 const NOT_TYPO = new Set(
-	`string strings launch launched launcher finale band bands sprint sporting sprang sprung winner winners clock clocks glass classy bread bunch punch hunch lunge lurch freak creak bleak assemble assembled assembler periodic scheduled schooled simmer summed summit sundae sundry springs springy inter hinter flock lock locks one two three four five six seven eight nine ten eleven twelve irregular unregular nonregular abnormal while`.split(
+	`string strings launch launched launcher finale band bands sprint sporting sprang sprung winner winners clock clocks glass classy bread bunch punch hunch lunge lurch freak creak bleak assemble assembled assembler periodic scheduled schooled simmer summed summit sundae sundry springs springy inter hinter flock lock locks one two three four five six seven eight nine ten eleven twelve irregular unregular nonregular abnormal while these nearly busy location area water match mouth snow cover party yesterdays weekdays normally typically generally ordinarily`.split(
 		' '
 	)
 );
@@ -658,7 +876,8 @@ function fuzzyCue(t) {
 				tie = false;
 			} else if (d === bestD && best !== c) tie = true;
 		}
-	return best && !tie ? best : null;
+	// Nobody mistypes the first letter ("nearly" is not "early", "water" is not "later", "snow" is not "now").
+	return best && !tie && best[0] === t[0] ? best : null;
 }
 
 /*
@@ -723,12 +942,18 @@ function claimTitles(lower, now) {
 	const flatQ = ' ' + lower.replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
 	/** @type {string[]|null} */ let best = null;
 	for (const u of upcomingEvents(now.today, 2000)) {
-		const t = normTitle(u.ev.t);
-		const w = t.split(' ');
-		if (w.length < 2 || (best && t.length <= best.join(' ').length)) continue;
-		if (w.every((x) => DAY_NOUNS.has(x)) || DAY_LABEL.test(u.ev.t) || CALENDAR_CONCEPT.test(u.ev.t))
-			continue;
-		if (flatQ.includes(' ' + t + ' ') || flatQ.includes(' ' + t + 's ')) best = w;
+		if (DAY_LABEL.test(u.ev.t) || CALENDAR_CONCEPT.test(u.ev.t)) continue;
+		const full = normTitle(u.ev.t);
+		// "7-12 Homework Free Night" is asked for as "homework free night": the grade band need not be typed.
+		for (const t of [full, full.replace(/^\d+ \d+ (?=\S+ \S)/, '')]) {
+			const w = t.split(' ');
+			if (w.length < 2 || (best && t.length <= best.join(' ').length)) continue;
+			if (w.every((x) => DAY_NOUNS.has(x))) continue;
+			if (flatQ.includes(' ' + t + ' ') || flatQ.includes(' ' + t + 's ')) {
+				best = w;
+				break;
+			}
+		}
 	}
 	if (!best) return { text: lower, title: null };
 	const re = new RegExp(
@@ -764,6 +989,36 @@ function claimClassNames(toks, rawToks) {
 	}
 }
 
+/** The phrase rewrites, then the spelled-out periods and dates they leave behind. @param {string} s */
+function rewrite(s) {
+	for (const [re, to] of PHRASES) s = s.replace(re, /** @type {any} */ (to));
+	return (
+		s
+			.replace(
+				/\bperiod\s+(one|two|three|four|five|six|seven)\b/g,
+				(_, w) => 'period ' + NUMWORD[w]
+			)
+			.replace(/\b([0-7])\s+(st|nd|rd|th)\b/g, '$1$2')
+			// "december first" and "the first of december" are dates, and "first" must not also mean first bell.
+			.replace(
+				new RegExp(`\\b(${MONTHWORDS})\\s+(?:the\\s+)?(${ORDDAYS})\\b`, 'g'),
+				(_, mo, w) => mo + ' ' + ORDDAY[w]
+			)
+			.replace(
+				new RegExp(`\\b(${ORDDAYS})\\s+of\\s+(${MONTHWORDS})\\b`, 'g'),
+				(_, w, mo) => mo + ' ' + ORDDAY[w]
+			)
+	);
+}
+
+/** The word before "lunch" that says which lunch, mended when it is a typo of one ("erly", "frist", "latte"). @param {string} w */
+function lunchQualifier(w) {
+	if (isKnownWord(w) || NOT_TYPO.has(w)) return w;
+	for (const q of ['early', 'late', 'first', 'second'])
+		if (Math.abs(w.length - q.length) <= 1 && dlWithin(w, q, 1) <= 1) return q;
+	return w;
+}
+
 /**
  * Lowercase, strip accents and punctuation, rewrite phrases, repair tokens.
  * @param {string} raw @param {Now} now @returns {Ctx}
@@ -796,24 +1051,33 @@ function normalise(raw, now) {
 			.replace(/(\d)\s*(am|pm)\b/g, '$1 $2')
 			.replace(/[^a-z0-9:/]+/g, ' ') +
 		' ';
-	s = s.replace(/[a-z]+/g, anchorFix);
-	for (const [re, to] of PHRASES) s = s.replace(re, /** @type {any} */ (to));
 	s = s
-		.replace(/\bperiod\s+(one|two|three|four|five|six|seven)\b/g, (_, w) => 'period ' + NUMWORD[w])
-		.replace(/\b([0-7])\s+(st|nd|rd|th)\b/g, '$1$2')
-		// "december first" and "the first of december" are dates, and "first" must not also mean first bell.
+		.replace(INTERJECTION, ' ')
+		// "hw lng til lunch" is how long, not homework.
 		.replace(
-			new RegExp(`\\b(${MONTHWORDS})\\s+(${ORDDAYS})\\b`, 'g'),
-			(_, mo, w) => mo + ' ' + ORDDAY[w]
+			/\bhw(?=\s+(?:lng|lngr|long|longer|mny|many|mch|much|far|soon|often|early|late|do|does|did|is|are|can|come)\b)/g,
+			'how'
 		)
-		.replace(
-			new RegExp(`\\b(${ORDDAYS})\\s+of\\s+(${MONTHWORDS})\\b`, 'g'),
-			(_, w, mo) => mo + ' ' + ORDDAY[w]
-		);
+		.replace(/[a-z]+/g, spelled)
+		// "erly lunch", "frist lunch", "latte lunch": the qualifier is the question.
+		.replace(/\b([a-z]{4,7})(?=\s+(?:(?:my|the|our)\s+)?lunch\b)/g, lunchQualifier);
+	s = rewrite(s);
 	let toks = s.split(/\s+/).filter(Boolean).map(squeeze);
 	const rawToks = toks.slice(); // before slang, for class matching
-	// "the SAT" is the test, not Saturday.
-	toks = toks.map((t, i) => (t === 'sat' && toks[i - 1] === 'the' ? t : SLANG[t] || t));
+	// "the SAT" and "when is sat" are the test; "is there school sat" is Saturday.
+	toks = toks.map((t, i) =>
+		t === 'sat' &&
+		(/^(the|when|whens|is|are|was|what|whats|about|for|take|taking|my|our|a)$/.test(
+			toks[i - 1] || ''
+		) ||
+			// "when is the next sat" is the next test; "is there school next sat" is the next Saturday.
+			(toks[i - 1] === 'next' &&
+				/^(the|when|whens|is|what|whats|are|about)$/.test(toks[i - 2] || '')) ||
+			// "is there sat tomorrow": a Saturday and another day in one question is a test on a day.
+			toks.some((x) => /^(tomorrow|today|yesterday|tonight)$/.test(x)))
+			? t
+			: SLANG[t] || t
+	);
 	toks = toks.map((t, i) =>
 		DIGITWORD[t] && DIGITWORD_NEXT.test(toks[i + 1] || '') ? DIGITWORD[t] : t
 	);
@@ -832,7 +1096,8 @@ function normalise(raw, now) {
 		now,
 		flags: new Set(),
 		typeConflict: false,
-		claimed: claim.title
+		claimed: claim.title,
+		lead: null
 	});
 	syncText(ctx);
 	return ctx;
@@ -886,7 +1151,7 @@ function mkDay(p, how, today, every = null) {
 
 /* "was told", "did they say", "had heard": an auxiliary that reports speech, not a question about the past. */
 const REPORTING =
-	/ (?:was|were|did|had) (?:told|they|he|she|you|someone|anyone|people|everyone|heard|hear|say|said|saying|think|thinking|thought|wonder|wondering|being|having|going|supposed|asked|informed|hoping|expecting) /g;
+	/ (?:was|were|did|had) (?:(?:we|i|you|they|it|he|she|someone|anyone|people|everyone|[a-z]+) )?(?:told|they|he|she|you|someone|anyone|people|everyone|heard|hear|say|said|saying|think|thinking|thought|wonder|wondering|being|having|going|supposed|asked|informed|notified|announced|promised|rumored|rumoured|hoping|expecting) /g;
 
 /**
  * Every date-ish thing in the question, resolved against `now`.
@@ -1124,9 +1389,11 @@ function resolveDates(ctx, E) {
 			if (
 				anchoredTo &&
 				!(
-					/^(school|class|classes|lunch|advisory|period|period_class|passing|passing_field|it|that|this|now|today|tomorrow)$/.test(
+					(/^(school|class|classes|lunch|advisory|period|period_class|passing|passing_field|it|that|this|now|today|tomorrow)$/.test(
 						after
-					) ||
+					) &&
+						// "the day after that" is a date made of something this does not know.
+						!(prev === 'day' && /^(it|that|this)$/.test(after))) ||
 					(after === 'next' && /^(class|period|period_class|lunch|nextclass)$/.test(nextOf))
 				)
 			)
@@ -1134,6 +1401,16 @@ function resolveDates(ctx, E) {
 		}
 	}
 	if (E.days.some((x) => x.every !== null) && !E.span) E.hand = E.hand || 'every-weekday';
+	/* "Wednesday of next week", "friday this week": the weekday inside that week, not the next one to come. Inside a
+	   month it is a question of which one. */
+	const inSpan = E.days.filter((x) => x.how === 'wd' && x.every === null);
+	if (E.span && inSpan.length) {
+		if (E.span.kind === 'week' && E.days.length === inSpan.length) {
+			const a = E.span.a;
+			E.days = E.days.map((x) => mk(addDays(a, (x.wd + 6) % 7), 'wd'));
+			E.span = null;
+		} else E.hand = E.hand || 'weekday-in-span';
+	}
 
 	/* "thursday jan 7" is one day if they agree, and a question if they don't. */
 	const dated = E.days.find((x) => x.how === 'md' || x.how === 'dom');
@@ -1202,7 +1479,7 @@ const ALIAS = dict({
 /* Words that are never part of a class name. Together with every cue, slang
    and date word they decide what counts as an unknown word worth matching. */
 const FILLER = new Set(
-	`the a an my in on at is do i have has had when what where who how does did for to of and or am are class classes period periods we you your it its this that there be was were will can could should would go get got with about from me us our they them he she her his mr mrs ms miss teacher room next after before than then so if just again any some much many long time day days week weeks month year yes no not right now still yet also too all every each like same start end going meet meets during which please thanks hey ok okay um out up first last lol by into else other one ones only tell show know say said see let lets make need want wanna gotta kinda really very more most less tonight morning afternoon noon thing things stuff happen happens soon later early late whole full regular normal usual usually today tomorrow yesterday pm am school bell bells from come comes coming came went gone give take put open close closed same different think thought maybe might must sure okay cool nice fun hard easy help guys why birthday bday already session cancelled pluraltype because cause anyone someone everyone people number lost forgot forget remember heard friend friends mom dad told true false real actually pls plz thx ty`.split(
+	`the a an my in on at is do i have has had when what where who how does did for to of and or am are class classes period periods we you your it its this that there be was were will can could should would go get got with about from me us our they them he she her his mr mrs ms miss teacher room next after before than then so if just again any some much many long time day days week weeks month year yes no not right now still yet also too all every each like same start end going meet meets during which please thanks hey ok okay um out up first last lol by into else other one ones only tell show know say said see let lets make need want wanna gotta kinda really very more most less tonight morning afternoon noon thing things stuff happen happens soon later early late whole full regular normal usual usually today tomorrow yesterday pm am school bell bells from come comes coming came went gone give take put open close closed same different think thought maybe might must sure okay cool nice fun hard easy help guys why birthday bday already session cancelled pluraltype because cause anyone someone everyone people number lost forgot forget remember heard friend friends mom dad told true false real actually pls plz thx ty bro bruh dude omg ugh idk yo fr ngl lmao lmfao haha hahaha honestly btw sorry hi hello sup fam wtf man lmk asap quick quickly literally basically tho though lowkey oh wait anyway`.split(
 		' '
 	)
 );
@@ -1217,13 +1494,17 @@ function isKnownWord(t) {
 	return (
 		FILLER.has(t) ||
 		cueSet().has(t) ||
-		!!SLANG[t] ||
+		// "sat" left as it was typed is the test, which nothing here knows.
+		(t !== 'sat' && !!SLANG[t]) ||
 		Object.values(SLANG).includes(t) ||
 		WD[t] !== undefined ||
 		MO[t] !== undefined ||
 		NEG.test(t) ||
 		ORDWORD[t] !== undefined ||
-		/[\d:/_]/.test(t)
+		// A number, a time, a date or one of this engine's own tokens; "c3" is a name of something.
+		/^\d|[:/_]/.test(t) ||
+		t === 'period0' ||
+		t === 'claimedevent0'
 	);
 }
 
@@ -1266,6 +1547,9 @@ function resolveClass(ctx) {
 	 */
 	const scoreProbe = (e, t0) => {
 		const n = flat(e.name);
+		// "cal" starts "Calculus" and "calendar": a short stem of a word the engine uses is not a class.
+		const stem = (/** @type {string} */ x) =>
+			x.length < 6 && [...cueSet()].some((c) => c.length > x.length && c.startsWith(x));
 		const words = e.name
 			.toLowerCase()
 			.split(/[^a-z0-9]+/)
@@ -1282,6 +1566,7 @@ function resolveClass(ctx) {
 		if (QUALIFIER.has(t0)) return 0; // "AP" alone names no class
 		if (words.some((w) => w === q || w === qa)) return 95;
 		if (generic || q.length < 3) return 0;
+		if (stem(q) && !words.includes(q)) return 0;
 		if (n.startsWith(q) || n.startsWith(qa)) return 90;
 		if (words.some((w) => w.startsWith(q) || w.startsWith(qa))) return 85;
 		if (q.length >= 4 && (n.includes(q) || n.includes(qa))) return 80;
@@ -1490,6 +1775,12 @@ function extract(ctx) {
 	return E;
 }
 
+/** "Am I in", "are we still in", "am I currently at": the present tense of being somewhere. */
+const IN_NOW =
+	/ (am i|are we|r we|are you) (?:(?:currently|still|already|now|just|really|actually) )*(?:in|at|on) /;
+/** Words that make a question about an event a question about this minute. */
+const RIGHT_NOW = / (rightnow|now|currently|still|happening|going|running|session|current) /;
+
 /**
  * Retag the overloaded words in place, so a veto can see the difference: this
  * is what makes "period of no school" unreachable from any class-period intent
@@ -1506,7 +1797,7 @@ function retagSenses(ctx) {
 	if (ctx.has('break')) {
 		if (
 			E.brk ||
-			/ (how many|schooldays|days|week|weeks|dayoff|noschool|vacation|off|back|return|resume) /.test(
+			/ (how many|schooldays|days|week|weeks|dayoff|noschool|vacation|off|back|return|resume) | (last|first) day /.test(
 				s
 			)
 		) {
@@ -1539,7 +1830,11 @@ function retagSenses(ctx) {
 	if (ctx.has('free'))
 		sub(
 			'free',
-			/ (lunch|cost|much|pay|price|money|charge|cafeteria) /.test(s) ? 'free_cost' : 'free_slot'
+			/ (lunch|cost|much|pay|price|money|charge|cafeteria) /.test(s) &&
+				// "Am I free during lunch" is about the hour, not the price.
+				!/ (am i|are we|r we|will i be|can i be) free | free (during|after|before) /.test(s)
+				? 'free_cost'
+				: 'free_slot'
 		);
 	if (ctx.has('grade'))
 		sub(
@@ -1583,15 +1878,28 @@ function retagSenses(ctx) {
 	const text = ' ' + T.join(' ') + ' ';
 	const open =
 		!E.days.some((d) => d.how !== 'today') && !E.span && E.clock === null && !E.type && !E.brk;
-	// "Am I in period 4", "is lunch on right now": a yes or no about this minute, not whether it meets today.
+	// "Am I in period 4", "is lunch on right now", "is it still period 3": a yes or no about this minute, not
+	// whether it meets today. Nothing else is meant by "is it period 3".
 	if (
 		key &&
 		open &&
-		(/ (am i|are we|r we|are you) (in|at|on) /.test(text) ||
-			(/^(is|are|am|r)$/.test(T[0]) &&
-				/ (rightnow|now|happening|going|running|session) /.test(text)))
+		(IN_NOW.test(text) ||
+			(/^(is|are|am|r)$/.test(opener(T)) &&
+				(/ (rightnow|now|currently|still|current|happening|going|running|session|on) /.test(text) ||
+					/ (is|are) (it|this|that) /.test(text))) ||
+			(/^(do|does)$/.test(opener(T)) && / (rightnow|now|currently) /.test(text)))
 	)
 		T.push('is_now');
+	// "Is chem my first class": which class is first, not whether chem meets.
+	if (key && / first class /.test(text)) T.push('first_named');
+	// "Did period 3 start", "has lunch ended": the same yes or no about this minute, asked about the past.
+	if (
+		key &&
+		open &&
+		/^(did|has|have)$/.test(opener(T)) &&
+		/ (start|started|begin|begun|end|ended|finish|finished|over|done) /.test(text)
+	)
+		T.push('state_q');
 	// "When is my next chemistry class": the next time it starts, which is not today's if today's has begun.
 	if (
 		key &&
@@ -1609,6 +1917,12 @@ function retagSenses(ctx) {
 	syncText(ctx);
 }
 
+/** Words that open a message without opening the question: "so is lunch over", "hey whats next". */
+const LEAD =
+	/^(?:hey|hi|hello|yo|so|ok|okay|well|like|please|pls|plz|lol|bro|bruh|dude|sorry|oh|wait|and|but|actually|just|quick|quickly|sup|omg|ugh|idk|man|fam|btw|anyway)$/;
+/** The word the question really opens with. @param {string[]} toks */
+const opener = (toks) => toks.find((t) => !LEAD.test(t)) || '';
+
 /** The pseudo-cues an intent can score on or be vetoed by. @param {Ctx} ctx */
 function setFlags(ctx) {
 	const E = ctx.ents,
@@ -1624,7 +1938,7 @@ function setFlags(ctx) {
 	if (E.holiday) f.add('@holiday');
 	if (E.title) f.add('@title');
 	if (ctx.claimed) f.add('@claim');
-	if (/^(do|does|is|are|am|did|can|will|was|were)$/.test(ctx.toks[0] || '')) f.add('@yesno');
+	if (/^(do|does|is|are|am|did|can|will|was|were)$/.test(opener(ctx.toks))) f.add('@yesno');
 	if (ctx.negCount) f.add('@neg');
 }
 
@@ -1774,11 +2088,33 @@ function noSchoolLine(S, now) {
 	);
 }
 
-/** During the January switch weeks odd and even swap; say so whenever a block answer falls inside them. @param {Ymd} p */
-function blockNote(p) {
+/**
+ * During the January switch weeks odd and even swap; say so whenever a block answer falls inside them. Only a
+ * block day has an odd and an even to swap, and "we're in" is true only when today is in them.
+ * @param {Ymd} p @param {Now} now @param {boolean} [block] is the day one of the two block days
+ */
+function blockNote(p, now, block = true) {
 	const r = /** @type {[string,string]} */ (SCHEDULE.dateRanges.customWeeks.BLOCK_SWITCH);
-	if (!r || !inRange(p.y, p.m, p.d, r)) return '';
-	return ` Note we're in the switch weeks through ${mdOnly(keyToYMD(r[1]))}, so odd and even are flipped from the usual.`;
+	if (!r || !block || !inRange(p.y, p.m, p.d, r)) return '';
+	const end = mdOnly(keyToYMD(r[1]));
+	return inRange(now.today.y, now.today.m, now.today.d, r)
+		? ` Note we're in the switch weeks through ${end}, so odd and even are flipped from the usual.`
+		: ` Note this falls in the switch weeks through ${end}, so odd and even are flipped from the usual.`;
+}
+
+/**
+ * On a Finals Week day no regular period meets, but the school's own listing says which periods sit which
+ * final ("Final Exam (Periods 3&4)"): "chemistry doesn't meet" must not read as "nothing for chemistry".
+ * @param {Stage} S @param {Now} now
+ */
+function finalsNote(S, now) {
+	if (S.type !== 'FINALS' || !hasFeed()) return '';
+	const titles = eventsFor(dateKey(S.p.y, S.p.m, S.p.d))
+		.map((e) => e.t)
+		.filter((t) => /final/i.test(t) && !DAY_LABEL.test(t) && forMe(t));
+	return titles.length
+		? ` The school calendar lists ${listify(titles)} ${onDay(S.p, now)}, so check which final is yours.`
+		: '';
 }
 
 /*
@@ -2178,6 +2514,40 @@ function passingFact(ctx) {
 }
 
 /**
+ * Does the question name something on the school's calendar by its words ("club day", "homework free night")?
+ * A topic word in it ("club", "homework") is then part of a title, not a request for what this has no data on.
+ * @param {Ctx} ctx
+ */
+function namesFeedEvent(ctx) {
+	if (!hasFeed()) return false;
+	// The words as typed as well as as read: "free" became a token of its own meaning.
+	const q = new Set(
+		[...ctx.toks, ...ctx.rawToks].filter(
+			(t) => t.length >= 3 && /^[a-z]+$/.test(t) && !QUESTION_WORDS.has(t)
+		)
+	);
+	// Two of its words in one title, past or to come, or the one word a short title ends on ("Athletic Tryouts"):
+	// that is the title being asked for, not a topic word in it ("Homework Free Night" is not "homework").
+	const titles = new Set();
+	for (const k of Object.keys(live.events || {}))
+		for (const e of eventsFor(k)) titles.add(normTitle(e.t));
+	const named = (/** @type {string} */ x) => q.has(x) || q.has(x.replace(/s$/, ''));
+	for (const t of titles) {
+		const w = t.split(' ');
+		const last = w[w.length - 1];
+		if (w.filter(named).length >= 2 || (w.length <= 3 && last.length >= 3 && named(last)))
+			return true;
+	}
+	return false;
+}
+/** Words that open a question or point at a time: not the name of anything. */
+const QUESTION_WORDS = new Set(
+	'when whens what whats where who how which the are was were does did has have had can will this that with from about for you your our their and any some there here not now today tomorrow tonight yesterday next time date rightnow'.split(
+		' '
+	)
+);
+
+/**
  * Out of scope, in order: cheapest and most dangerous first. Each row is
  * [pattern, refusal, adjacent fact, unless]: `unless` lets a question that is
  * really about the schedule ("my friend said tomorrow is a minimum day") through.
@@ -2270,7 +2640,9 @@ const OUT_OF_SCOPE = [
 	[
 		/ (homework|assignment|assignments|due|essay|project|quiz) /,
 		() => noX('homework or assignments'),
-		factClass
+		factClass,
+		// "When is homework free night" names an event on the school's calendar, not an assignment.
+		namesFeedEvent
 	],
 	[/ (bus|buses|pickup|picked|dropoff|carpool) /, () => noX('bus routes or times'), factDismissal],
 	[/ (parking|park|permit) /, () => noX('parking rules'), null],
@@ -2280,7 +2652,13 @@ const OUT_OF_SCOPE = [
 		() => noX('scores'),
 		factEvents
 	],
-	[/ (practice|club|clubs|robotics|asb|tryouts) /, () => noX('club or practice info'), factEvents],
+	[
+		/ (practice|club|clubs|robotics|asb|tryouts) /,
+		() => noX('club or practice info'),
+		null,
+		// "When is club day" is on the calendar when the calendar lists a club day.
+		namesFeedEvent
+	],
 	[
 		/ (menu|serving|pizza|cookie|cafeteria|free_cost|food|eat) | what (is )?for lunch /,
 		(s) =>
@@ -2325,7 +2703,7 @@ function firstBellLine(now) {
  * any other count has no date this engine will vouch for, and answering for today would be wrong.
  */
 const OFFSET =
-	/ (?:(?:\d+|few|couple|several|another) (?:days?|weeks?|months?|years?)|(?:a|an) (?:weeks?|months?|years?)) | from (?:now|today|tonight|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday) /;
+	/ (?:(?:\d+|few|couple|several|another) (?:days?|weeks?|months?|years?)|(?:a|an) (?:weeks?|months?|years?)) | from (?:now|today|tonight|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday) | in (?!the |my |our |school |next |last |this |these |those |schooldays )[a-z_]+ (?:days?|weeks?|months?|years?) /;
 /** @param {string} text */
 const offsetFromDate = (text) => OFFSET.test(text);
 
@@ -2350,6 +2728,9 @@ function mustHandOff(ctx) {
 	const E = ctx.ents,
 		s = ctx.text;
 	if (E.hand || E.clocks >= 2) return true;
+	// "My birthday" and "soon" name a day this engine cannot place: only a date beside them makes it one.
+	if (/ (birthday|bday) /.test(s) && !E.days.length && !E.span) return true;
+	if (/ soon /.test(s) && !E.periodKey && !E.cls?.key) return true;
 	// Weekends, semesters and quarters, and "the first day of school": not in the bell tables.
 	if (/ (weekends?|semesters?|quarters?|trimesters?|sem|first_day) /.test(s)) return true;
 	if (ctx.has('last_class') && / (was|were|did|had) /.test(s)) return true;
@@ -2382,9 +2763,17 @@ const HAND_OFF = [
 	// A room number, or "before this" (the engine does not look back from the current period).
 	/ (?:roomnum|before_this) /,
 	// Late for what? "Am I late" is about the period; "late for lunch" is not.
-	/ late (?:for|to) | too late | what happens /,
+	/ late (?:for|to) (?!(?:class|period|my class)\b)| too late | what happens /,
 	// Someone else's schedule is theirs.
 	/ (?:for|does|do|did|has|have|about) (?:my |the |a |our )?(?:friends?|teachers?|sister|brother|mom|dad|classmates?|girlfriend|boyfriend|bf|gf|crush|cousin)s? /,
+	// A habit is not today: lunch is at a different time on a block day, so "usually" has no one time to give.
+	/ (?:usually|normally|typically|generally|ordinarily|most days|most of the time|weekdays|on average|in general) /,
+	// "On a holiday", "during a day off": no particular day, so no particular answer.
+	/ (?:on|during|over) (?:an? |any |the )?dayoff $/,
+	// Whose lunch? "Her schedule" is hers.
+	/ (?:her|his|their|hers|theirs) (?:lunch|schedule|class|classes|period|periods|day|teacher|room|first|last|next|bell|bells) /,
+	// "Is period 4 an even period" is about the number, not the block day.
+	/ period(?:_class)? \d (?:an? )?(?:odd|even)(?: period(?:_class)?)? /,
 	// The meaning of a word, or an idiom: "the end of the world", "what is the kindness week about".
 	/ about $| (?:mean|means|meaning) | (?:end|start|beginning) of (?!(?:the )?(?:school|year|day|class|period|lunch|break|semester|quarter|week|month|summer|term|finals|fall|spring|winter|next|this|last|today|tomorrow|first)\b)/
 ];
@@ -2433,6 +2822,21 @@ function gateEarly(ctx) {
 
 	// Questions this engine cannot answer without guessing go to the model, never to a wrong answer.
 	if (mustHandOff(ctx)) return false;
+
+	// "Is it friday", "is tomorrow monday": which weekday a day is, not what kind of day Friday is.
+	const wdq =
+		/^ (?:is|are) (it|today|tomorrow|yesterday) (monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?: today)? $/.exec(
+			s.replace(/ (?:pls|plz|please|thx|thanks|lol|rn|rightnow|hey|yo|bro) /g, ' ')
+		);
+	if (wdq) {
+		const off = wdq[1] === 'tomorrow' ? 1 : wdq[1] === 'yesterday' ? -1 : 0;
+		const d = addDays(now.today, off);
+		const word = off === 1 ? 'tomorrow' : off === -1 ? 'yesterday' : 'today';
+		const is = DAYNAME[weekdayOf(d.y, d.m, d.d)];
+		return ANS(
+			`${is.toLowerCase() === wdq[2] ? 'Yes' : 'No'} — ${word} ${off === -1 ? 'was' : 'is'} ${is}, ${mdOnly(d)}.`
+		);
+	}
 
 	// The walking-between-buildings sense of "passing".
 	if (ctx.has('passing_walk')) {
@@ -2536,7 +2940,6 @@ function gateEarly(ctx) {
 	// Fixed forks: one tap from an answer either way.
 	if (ctx.has('break_ambig'))
 		return CLAR("Do you mean the Break period today, or the next time school's off?");
-	if (ctx.has('itend')) return CLAR("The period you're in now, or the school day?");
 	if (
 		/ how many (days|schooldays) (are )?left $/.test(s) ||
 		/ how many (days|schooldays) left (are there )?$/.test(s)
@@ -2685,7 +3088,7 @@ function rDayType(ctx, sl) {
 		return null;
 	// "What is a block" and "what is the schedule on a minimum day" ask for a definition or a schedule; the
 	// yes or no about today is not an answer to either.
-	if (asked === 'type' && /^(what|which|how|why)$/.test(ctx.toks[0]) && !ctx.ents.days.length)
+	if (asked === 'type' && /^(what|which|how|why)$/.test(opener(ctx.toks)) && !ctx.ents.days.length)
 		return null;
 	// "When is minimum day" asks for a date: the next one, not whether today is one.
 	if (asked === 'type' && / when /.test(s) && !ctx.ents.days.length && !ctx.ents.span) {
@@ -2706,7 +3109,8 @@ function rDayType(ctx, sl) {
 	const biased = ctx.toks.some((t) =>
 		/^(isnt|arent|wasnt|werent|dont|doesnt|didnt|wont|cant|aint|false|untrue)$/.test(t)
 	);
-	const plain = (neg && !ctx.tag && biased) || / or /.test(s);
+	// A question that asks "which" or "what" is answered with the fact, not a yes or no.
+	const plain = (neg && !ctx.tag && biased) || / or /.test(s) || WH.test(opener(ctx.toks));
 	/** @param {boolean} match */
 	const lead = (match) =>
 		plain
@@ -2748,29 +3152,48 @@ function rDayType(ctx, sl) {
 	let base = dayLine(S, now);
 	if ((S.isBlock || / (classes|class) /.test(s)) && !/ why /.test(s)) {
 		const cl = classList(S);
-		if (cl.length) base += ' You have ' + listify(cl) + '.' + blockNote(S.p);
+		if (cl.length) base += ' You have ' + listify(cl) + '.' + blockNote(S.p, now, S.isBlock);
 	}
-	if (asked === 'off')
-		return (
-			(plain
-				? ''
-				: neg && ctx.tag
+	if (asked === 'off') {
+		// "Is monday not a holiday" cannot be answered with a bare yes or no: it reads either way.
+		const lead = plain
+			? ''
+			: neg
+				? ctx.tag
 					? "Right, there's school — "
-					: ctx.tag
-						? "Actually, there's school — "
-						: 'No, ') +
-			(plain ? base : soft(base)) +
+					: ''
+				: ctx.tag
+					? "Actually, there's school — "
+					: 'No, ';
+		return (
+			lead +
+			(lead ? soft(base) : base) +
 			(ctx.has('cancelled')
 				? " I only have the bell schedule, so I can't see last-minute closures."
 				: '')
 		);
+	}
 	if (asked === 'type') {
 		const want = /** @type {string} */ (ctx.ents.type);
 		const match = typeMatches(S.type, want);
+		let extra = '';
+		if (!match) {
+			// A "no" the built-in tables give before the school's calendar has synced may be the calendar's "yes".
+			if (unsynced(want)) extra += UNSYNCED_NOTE;
+			// "Is it a half day" on a finals day: not a Minimum Day, but it lets out at the same time.
+			if (want === 'MINIMUM' && S.last) {
+				const m = scanType('MINIMUM', addDays(now.today, -1));
+				const end = m ? stage(m, now).last?.end : undefined;
+				if (end !== undefined && end === S.last.end)
+					extra = ` It still ends at ${fmtTime(end)}, the same as a Minimum Day.` + extra;
+			}
+		}
 		// Without a yes or no the answer still has to say which way it went.
-		return plain
-			? base + (match ? '' : ` That's not ${article(typePhrase(want))}.`)
-			: lead(match) + soft(base);
+		return (
+			(plain
+				? base + (match ? '' : ` That's not ${article(typePhrase(want))}.`)
+				: lead(match) + soft(base)) + extra
+		);
 	}
 	if (asked === 'school')
 		return neg || plain
@@ -2805,7 +3228,7 @@ function rHasPeriod(ctx, sl) {
 					fmtTime(p.end) +
 					' ' +
 					onRef(sl, now));
-		return (neg ? 'You do have it — ' : 'Yes, ') + body + '.' + blockNote(S.p);
+		return (neg ? 'You do have it — ' : 'Yes, ') + body + '.' + blockNote(S.p, now, S.isBlock);
 	}
 	const split = splitPeriod(S, key, now);
 	if (split) return split;
@@ -2814,7 +3237,7 @@ function rHasPeriod(ctx, sl) {
 	const lead = neg ? 'Right — ' : 'No, ';
 	const verb = isPast(S, now) ? 'was' : 'is';
 	const until = nm ? ` until ${soft(dayName(nm.day, now))} at ${fmtTime(nm.p.start)}` : '';
-	return `${lead}${soft(dayName(S.p, now))} ${verb} ${article(dayPhrase(S.label))}, so ${keyName(key)} doesn't meet${until}.${blockNote(S.p)}`;
+	return `${lead}${soft(dayName(S.p, now))} ${verb} ${article(dayPhrase(S.label))}, so ${keyName(key)} doesn't meet${until}.${blockNote(S.p, now, S.isBlock)}${finalsNote(S, now)}`;
 }
 
 /** "Every Thursday in January" — say "every" only when every one agrees. @param {Ctx} ctx @param {string} key @param {number} wd @param {Span} span */
@@ -2826,7 +3249,9 @@ function rEvery(ctx, key, wd, span) {
 	const meets = days.filter((q) => stage(q, ctx.now).find(key));
 	const nm = keyName(key),
 		wn = DAYNAME[wd];
-	const note = blockNote(days[0]) || blockNote(days[days.length - 1]);
+	const note =
+		blockNote(days[0], ctx.now, stage(days[0], ctx.now).isBlock) ||
+		blockNote(days[days.length - 1], ctx.now, stage(days[days.length - 1], ctx.now).isBlock);
 	if (meets.length === days.length)
 		return (
 			'Yes, ' + nm + ' meets on all ' + days.length + ' ' + wn + 's in ' + span.label + '.' + note
@@ -2924,6 +3349,19 @@ function rCount(ctx, mode) {
 		return name + fullDate(o) + ', is in ' + plural(o.days, 'day') + '.' + tail;
 	}
 	if (tg.kind === 'type') {
+		// "The spring assembly" is one of them by name; only the feed says which, and the next one is not it.
+		if (tg.type === 'ASSEMBLY' && SEASON.test(ctx.text)) {
+			const a = seasonAssembly(ctx);
+			if (!a) return null;
+			const what = 'the ' + a.ev.t;
+			const dd = dayDiff(today, a);
+			if (dd < 0) return null;
+			const before = lastSchoolDayBefore(a);
+			if (mode === 'school')
+				return `${plural(before && numOf(before) > numOf(today) ? sd(before) : 0, 'school day')} before ${what} on ${fullDate(a)}.`;
+			if (mode === 'weeks') return `${weeksAway(dd)} until ${what} on ${fullDate(a)}.`;
+			return plural(dd, 'day') + ' until ' + what + ' on ' + fullDate(a) + '.';
+		}
 		// Already in it: finals that began yesterday have not "yet to start".
 		if (tg.type === 'FINALS' && !/ next /.test(ctx.text) && !afterYear(today)) {
 			const here = runOfType('FINALS', today, true);
@@ -2983,13 +3421,14 @@ function rCount(ctx, mode) {
  * bells: the answer needs that day's bell schedule. period: the asked period
  * must meet that day. nowOnly: only means something for the present moment.
  * multi: renders two dates itself. usesRef: "my next class" may fill the
- * period. boost: cues lifted 1.6x when SHOUTED.
+ * period. boost: cues lifted 1.6x when SHOUTED. polar: the renderer reads a negation ("isn't there school"),
+ * so a question with one may be answered by it; any other intent would answer "am I not late" like "am I late".
  * @typedef {{id:string, cues:string, veto?:string, need?:string, needAll?:string[], req?:string,
  *   boost?:string, bells?:boolean, period?:boolean, nowOnly?:boolean, multi?:boolean,
- *   usesRef?:boolean, render:(ctx:Ctx, sl:Slots)=>string|Reply|null}} IntentSpec
+ *   usesRef?:boolean, polar?:boolean, render:(ctx:Ctx, sl:Slots)=>string|Reply|null}} IntentSpec
  * @typedef {{id:string, cues:Record<string,number>, veto:string[], need:string[]|null,
  *   needAll:string[][], req:string[], boost:string[], bells?:boolean, period?:boolean,
- *   nowOnly?:boolean, multi?:boolean, usesRef?:boolean,
+ *   nowOnly?:boolean, multi?:boolean, usesRef?:boolean, polar?:boolean,
  *   render:(ctx:Ctx, sl:Slots)=>string|Reply|null}} Intent
  */
 
@@ -3084,8 +3523,8 @@ const SPECS = [
 	},
 	{
 		id: 'now.current',
-		cues: 'period_class:3 rightnow:3 current:3 this:2 now:2 what:1 have:1 class:1',
-		veto: 'next nextclass @date @period left longer late passing_field where room who teacher until end start week month schedule',
+		cues: 'period_class:3 rightnow:5 current:4 this:2 now:2 what:1 have:1 class:1',
+		veto: 'next nextclass @date @period @type left longer late passing_field where room who teacher until end start week month schedule',
 		bells: true,
 		nowOnly: true,
 		render(ctx, { S }) {
@@ -3112,7 +3551,8 @@ const SPECS = [
 	{
 		id: 'now.late',
 		cues: 'late:4 am:1',
-		veto: 'lunch earlylunch latelunch until start @date minimumday early',
+		// "Am I late" asks; "i'm late, when is first period" has a question of its own.
+		veto: 'lunch earlylunch latelunch until start @date minimumday early when what where who how which can could next',
 		bells: true,
 		nowOnly: true,
 		render(ctx, { S }) {
@@ -3215,12 +3655,44 @@ const SPECS = [
 		bells: true,
 		nowOnly: true,
 		render(ctx, { S }) {
+			// "Is school out on a minimum day" asks about that kind of day, not about this minute.
+			if (ctx.ents.type) return null;
 			const m = /** @type {number} */ (S.m),
 				f = /** @type {Period} */ (S.first),
 				l = /** @type {Period} */ (S.last);
 			if (m >= l.end) return 'Yes — school ended at ' + fmtTime(l.end) + '.';
 			if (m < f.start) return "No — school hasn't started yet. It ends at " + fmtTime(l.end) + '.';
 			return 'No — school ends at ' + fmtTime(l.end) + soon(l.end - m) + '.';
+		}
+	},
+	{
+		id: 'day.started',
+		cues: 'school_started:5',
+		veto: '@date @span',
+		bells: true,
+		nowOnly: true,
+		render(ctx, { S }) {
+			const m = /** @type {number} */ (S.m),
+				f = /** @type {Period} */ (S.first);
+			if (m < f.start)
+				return 'Not yet — first bell is ' + fmtTime(f.start) + ', in ' + dur(f.start - m) + '.';
+			return 'Yes — school started at ' + fmtTime(f.start) + '.';
+		}
+	},
+	{
+		id: 'period.first_named',
+		cues: 'first_named:8',
+		veto: 'room teacher where who',
+		req: 'period dateOrToday',
+		bells: true,
+		render(ctx, sl) {
+			const S = sl.S;
+			const first = S.real.find((x) => isClassKey(x.key));
+			if (!first) return null;
+			const when = onDay(S.p, ctx.now);
+			return first.key === sl.key
+				? `Yes — ${nameOf(first)} is your first class ${when}, at ${fmtTime(first.start)}.`
+				: `No — your first class ${when} is ${nameOf(first)}, at ${fmtTime(first.start)}.`;
 		}
 	},
 	{
@@ -3294,6 +3766,7 @@ const SPECS = [
 		cues: 'schedule:4 block:3 minimumday:4 regular:2 noschool:3 dayoff:3 school:2 classes:2 is:1 there:1 what:1 have:1 day:1 @date:2 @type:1',
 		veto: '@period grade_mark free_cost lastday blockswitch next look shape how start begin end dismissal until first weekday @holiday odd even parity school_done school_length last_class is_now passing_when assembly_event happening anything events event calendar',
 		req: 'dateOrToday',
+		polar: true,
 		render: rDayType
 	},
 	{
@@ -3311,7 +3784,7 @@ const SPECS = [
 	},
 	{
 		id: 'day.parity',
-		cues: 'odd:3 even:3 parity:3',
+		cues: 'odd:3 even:3 parity:3 day:1',
 		req: 'dateOrToday',
 		render(ctx, { S }) {
 			const now = ctx.now;
@@ -3322,7 +3795,7 @@ const SPECS = [
 				: '';
 			if (!S.parity)
 				return `${dayName(S.p, now)} ${isPast(S, now) ? "wasn't" : "isn't"} a block day — it's ${article(dayPhrase(S.label))}.${why}`;
-			return `${cap(S.parity)} block ${onDay(S.p, now)} — it's ${article(dayPhrase(S.label))}.${blockNote(S.p)}${why}`;
+			return `${cap(S.parity)} block ${onDay(S.p, now)} — it's ${article(dayPhrase(S.label))}.${blockNote(S.p, now, S.isBlock)}${why}`;
 		}
 	},
 	{
@@ -3356,6 +3829,7 @@ const SPECS = [
 	},
 	{
 		id: 'day.first_bell_variance',
+		polar: true,
 		cues: 'not:3 start:2 bell:2 @clock:2 school:1 later:2 different:2',
 		need: 'not later different',
 		// "when does school NOT END" is not about when it starts.
@@ -3434,6 +3908,7 @@ const SPECS = [
 		cues: 'do:2 does:1 have:3 period_class:2 class:3 is:1 there:1 @period:1',
 		veto: 'what which when time how long over done started ended yet period_span grade_mark homework who teacher teaching room where earlylunch latelunch @clock free_slot homecoming graduation prom game assembly_event is_now school_done last_class passing_when',
 		req: 'period dateOrType',
+		polar: true,
 		render: rHasPeriod
 	},
 	{
@@ -3499,7 +3974,7 @@ const SPECS = [
 	},
 	{
 		id: 'period.state',
-		cues: 'started:3 ended:3 yet:3 over:2 done:2 did:2 has:2 is:1 end:1 start:1',
+		cues: 'started:3 ended:3 yet:3 over:2 done:2 did:2 has:2 is:1 end:1 start:1 state_q:3',
 		need: 'started ended yet over done did has',
 		veto: '@date until when is_now school_done',
 		usesRef: true,
@@ -3563,10 +4038,12 @@ const SPECS = [
 	},
 	{
 		id: 'period.at_clock',
+		polar: true,
 		cues: '@clock:4 at:1 have:2 what:1',
 		// Asking for a clock time needs "at" or a clock; "what classes do I have today" does not.
 		need: 'at @clock',
-		veto: 'miss dentist appointment leave leaving not pretend bus dismissal school assembly_event minutes',
+		// A range or a limit ("before noon", "until 11:30", "is it 12:42 yet") is not the instant it names.
+		veto: 'miss dentist appointment leave leaving not pretend bus dismissal school assembly_event minutes before after until since yet already past',
 		req: 'clock dateOrToday',
 		bells: true,
 		render(ctx, sl) {
@@ -3578,13 +4055,21 @@ const SPECS = [
 			// "Is period 2 over at 10:29" and "does it start at 9:32" confirm the end or the start, not the clock.
 			const asksEnd = ASKS_END.test(ctx.text),
 				asksStart = ASKS_START.test(ctx.text);
+			// Only a question that asks "which" or "when" is not a yes or no about the time it names.
+			const yn = !ctx.toks.some((t) => WH.test(t));
+			// "By noon" is a limit, which only a question about an end or a start can answer.
+			if (/ by /.test(ctx.text) && !(asksEnd || asksStart)) return null;
 			if (asksEnd || asksStart) {
 				const only = sl.key ? S.find(sl.key) : null;
 				if (!only || (asksEnd && asksStart)) return null;
 				const at = asksEnd ? only.end : only.start;
 				const gone = S.isToday && S.m !== null && S.m >= at;
 				const verb = asksEnd ? (gone ? 'ended' : 'ends') : gone ? 'started' : 'starts';
-				return `${c === at ? 'Yes' : 'No'} — ${nameOf(only)} ${verb} at ${fmtTime(at)}${tail}.`;
+				// "Is it over at 11:00" and "does it end by 12" ask whether it is over by then; "does it end at 11:30"
+				// asks whether that is when.
+				const byThen = / (by|over|done|finish|finished) /.test(ctx.text);
+				const yes = byThen ? at <= c : at === c;
+				return `${yn ? (yes ? 'Yes' : 'No') + ' — ' : ''}${yn ? nameOf(only) : cap(nameOf(only))} ${verb} at ${fmtTime(at)}${tail}.`;
 			}
 			// "Isn't lunch at 1?" — check the claim against the period it names, instead of echoing it.
 			const named = sl.key ? S.find(sl.key) : null;
@@ -3593,11 +4078,12 @@ const SPECS = [
 				const range = `${fmtTime(named.start)} to ${fmtTime(named.end)}`;
 				// "Lunch isn't at 12:42, right?" is agreed or corrected; a yes or no would read either way.
 				const neg = ctx.negCount === 1;
+				// A question that is not a yes or no ("when is lunch at 1:01") gets the facts, not a yes or no.
 				if (c === named.start)
-					return `${neg ? 'Actually,' : 'Yes —'} ${nameOf(named)} starts at ${fmtTime(c)}${tail}.`;
+					return `${yn ? (neg ? 'Actually, ' : 'Yes — ') : ''}${yn ? nameOf(named) : cap(nameOf(named))} starts at ${fmtTime(c)}${tail}.`;
 				return c > named.start && c < named.end
 					? `${nameOf(named)} is ${range}${tail}, so ${fmtTime(c)} falls during it.`
-					: `${neg ? 'Right —' : 'No —'} ${nameOf(named)} is ${range}${tail}.`;
+					: `${yn ? (neg ? 'Right — ' : 'No — ') : ''}${nameOf(named)} is ${range}${tail}.`;
 			}
 			if (c < f.start)
 				return `School hasn't started by ${fmtTime(c)}${tail} — first bell is ${fmtTime(f.start)}.`;
@@ -3630,12 +4116,27 @@ const SPECS = [
 	},
 	{
 		id: 'period.free',
+		polar: true,
 		cues: 'free_slot:4 not:3 class:2 free:1',
 		need: 'free_slot not',
 		veto: 'free_cost school',
 		boost: 'not',
 		req: 'dateOrToday',
-		render: rFree
+		render(ctx, sl) {
+			// "Are we not in class" is a yes or no about now; a list of the free stretches does not say.
+			if (ctx.has('@yesno') && ctx.negCount) return null;
+			// "Am I free during lunch", "am I free 4th period": about that one period.
+			if (sl.key && !ctx.negCount) {
+				const S = sl.S,
+					p = S.none || !S.known || dispute(S) ? null : S.find(sl.key);
+				if (!p) return null;
+				const when = onRef(sl, ctx.now);
+				return /^(BREAK|LUNCH)$/.test(p.key)
+					? `Yes — ${nameOf(p)} is ${fmtTime(p.start)} to ${fmtTime(p.end)} ${when}, so you're free then.`
+					: `No — you have ${nameOf(p)} then, ${fmtTime(p.start)} to ${fmtTime(p.end)} ${when}.`;
+			}
+			return rFree(ctx, sl);
+		}
 	},
 	{
 		id: 'period.passing_len',
@@ -3653,6 +4154,10 @@ const SPECS = [
 		need: 'earlylunch latelunch early late slot which',
 		render(ctx) {
 			const now = ctx.now;
+			// "When does late lunch end", "what time is early lunch": this knows the hours of the lunch it is
+			// asked about only as the student's own, and "which lunch" is not those.
+			if (!ctx.has('which') && / (start|starts|begin|end|ends|over|time|when|long) /.test(ctx.text))
+				return null;
 			let S = stage(now.today, now);
 			if (!S.find('LUNCH')) {
 				let q = now.today;
@@ -3669,6 +4174,9 @@ const SPECS = [
 			const early = / (earlylunch|early) /.test(ctx.text),
 				late = / (latelunch|late) /.test(ctx.text);
 			if (early === late || ctx.has('which')) return 'You have ' + slot + ' lunch this year.';
+			// Early and late lunch exist on regular and assembly days only: any other day has one lunch for everyone.
+			if (L && !Object.hasOwn(LUNCH_PATTERNS, S.type))
+				return `${cap(onDay(S.p, now))} is ${article(dayPhrase(S.label))}, and everyone has the same lunch then, ${fmtTime(L.start)}. On a regular day you have ${slot} lunch.`;
 			const yes = (early && slot === 'early') || (late && slot === 'late');
 			return (yes ? "Yes — you're " : "No, you're ") + slot + ' lunch' + at + '.';
 		}
@@ -3738,7 +4246,23 @@ const SPECS = [
 				if (d) return REF(d);
 			}
 			const note = unsynced(t) ? UNSYNCED_NOTE : '';
-			if (!hits.length) return 'No ' + typePhrase(t) + 's left ' + where + '.' + note;
+			if (!hits.length) {
+				// "Is there a half day this week" on a finals week: no Minimum Day, but days that let out as one does.
+				let alike = '';
+				if (t === 'MINIMUM') {
+					const m = scanType('MINIMUM', addDays(ctx.now.today, -1));
+					const end = m ? stage(m, ctx.now).last?.end : undefined;
+					const same = [];
+					for (let q = sp.a; end !== undefined && numOf(q) <= numOf(sp.b); q = addDays(q, 1)) {
+						if (numOf(q) < numOf(ctx.now.today)) continue;
+						const S = stage(q, ctx.now);
+						if (!S.none && S.known && S.last && S.last.end === end) same.push(q);
+					}
+					if (same.length)
+						alike = ` ${listify(same.map(fullDate))} ${same.length === 1 ? 'ends' : 'end'} at ${fmtTime(/** @type {number} */ (end))} too, as a Minimum Day does.`;
+				}
+				return 'No ' + typePhrase(t) + 's left ' + where + '.' + alike + note;
+			}
 			return (
 				listify(hits.map(fullDate)) +
 				(hits.length === 1 ? ' is ' + article(typePhrase(t)) : ' are ' + typePhrase(t) + 's') +
@@ -3825,21 +4349,21 @@ const SPECS = [
 		id: 'cal.count_school',
 		cues: 'schooldays:4 how:1 many:2 until:2 left:1',
 		need: 'schooldays',
-		veto: 'since @span',
+		veto: 'since @span @neg',
 		render: (ctx) => rCount(ctx, 'school')
 	},
 	{
 		id: 'cal.count_cal',
 		cues: 'days:2 how:1 many:2 until:2 long:2',
 		need: 'many until',
-		veto: 'schooldays since left year lastday @span weeks blockswitch @period minutes minute hours end dismissal start school',
+		veto: 'schooldays since left year lastday @span weeks blockswitch @period minutes minute hours end dismissal start school @neg',
 		render: (ctx) => rCount(ctx, 'cal')
 	},
 	{
 		id: 'cal.count_weeks',
 		need: 'weeks',
 		cues: 'weeks:4 how:1 many:2',
-		veto: 'since @span',
+		veto: 'since @span @neg',
 		render: (ctx) => rCount(ctx, 'weeks')
 	},
 	{
@@ -3957,6 +4481,8 @@ const SPECS = [
 					lf = q;
 					break;
 				}
+			// A summer already begun was not "starts": say so, as "when does summer break start" does.
+			if (numOf(s.a) < numOf(ctx.now.today)) return `Summer Break started ${fullDate(s.a)}.`;
 			return `Summer break starts ${fullDate(s.a)}${lf ? ', and your last final is ' + fullDate(lf) + '.' : '.'}`;
 		}
 	},
@@ -4046,7 +4572,8 @@ const SPECS = [
 	{
 		id: 'event.yet',
 		cues: 'assembly_event:4 yet:2 did:1 is:1 there:1',
-		veto: 'next upcoming homecoming @span',
+		// A count or a negation ("how many days until we have no assembly") is not a question this renders.
+		veto: 'next upcoming homecoming @span many @neg',
 		req: 'dateOrToday',
 		render(ctx, sl) {
 			const S = sl.S,
@@ -4070,7 +4597,7 @@ const SPECS = [
 					? `The bell schedule has no assembly block ${S.isToday ? 'today' : onDay(S.p, now)}, but the school calendar lists ${evs
 							.map((e) => e.t + (e.time ? ' at ' + e.time : ''))
 							.join('; ')}.`
-					: `There's no assembly ${S.isToday ? "on today's schedule" : onDay(S.p, now)}.`;
+					: `There's no assembly ${S.isToday ? "on today's schedule" : onDay(S.p, now)}.${unsynced('ASSEMBLY') ? UNSYNCED_NOTE : ''}`;
 			// 9-12 has one assembly block. The 7/8 day has two "Period 2 / Assembly" blocks; never name one as THE block.
 			const blocks = S.real.filter((x) => x.key === 'ASSEMBLY');
 			const split = S.real.filter((x) => /_OR_ASSEMBLY/.test(x.key));
@@ -4097,19 +4624,42 @@ const SPECS = [
 				return `${c === at ? 'Yes' : 'No'} — the assembly block ${asksEnd ? 'ends' : 'starts'} at ${fmtTime(at)}${c === at ? '' : ', not ' + fmtTime(c)}.${listed}${clash}`;
 			}
 			// "Did the assembly start", "has it finished": a question about this minute, asked in the past tense.
+			// "Is it on now", "am I in the assembly", "is it assembly time" ask about the same minute in the present.
 			const asked = / (did|has|have|had) /.test(s);
 			const over = / (over|ended|done|finished|happened) /.test(s) || (asked && ASKS_END.test(s));
-			if (over || / (started|begun|already|rightnow) /.test(s) || (asked && ASKS_START.test(s))) {
+			const happening =
+				RIGHT_NOW.test(s) ||
+				IN_NOW.test(s) ||
+				/ (is|are) (it|this|that) (the )?assembly_event /.test(s);
+			if (
+				over ||
+				happening ||
+				/ (started|begun|already) /.test(s) ||
+				(asked && ASKS_START.test(s))
+			) {
 				// Before, during or after: only a 9-12 day today has a block to measure against.
 				if (!S.isToday || !p) return null;
 				const m = /** @type {number} */ (S.m);
 				const when = `the assembly block is ${fmtTime(p.start)} to ${fmtTime(p.end)}`;
+				if (happening && !over && !asked) {
+					if (m >= p.start && m < p.end) return `Yes — it's on now; ${when}.${listed}${clash}`;
+					if (m >= p.end)
+						return `No — the assembly block ended at ${fmtTime(p.end)}.${listed}${clash}`;
+				}
 				if (m < p.start) return `No — the assembly hasn't started; ${when}.${listed}${clash}`;
 				if (m < p.end)
 					return over
 						? `No — it's still on; ${when}.${listed}${clash}`
 						: `Yes — it's on now; ${when}.${listed}${clash}`;
 				return `Yes — the assembly block ended at ${fmtTime(p.end)}.${listed}${clash}`;
+			}
+			// "What's after the assembly" is the next thing on the clock, not whether today has one.
+			if (p && / (after|before) /.test(s)) {
+				const nx = / after /.test(s)
+					? S.real.find((x) => x.start >= p.end)
+					: S.real.filter((x) => x.end <= p.start).pop();
+				if (nx)
+					return `${nameOf(nx)} at ${fmtTime(nx.start)}${S.isToday ? '' : ' ' + onDay(S.p, now)}.`;
 			}
 			const lead = ctx.has('@yesno') ? 'Yes — ' + soft(dayName(S.p, now)) : cap(dayName(S.p, now));
 			// A day that has gone by was an assembly day; the block was, not is.
@@ -4135,9 +4685,7 @@ const SPECS = [
 			if (!hasFeed()) return REF("I don't have " + label + ' on my calendar.');
 			const { hit, others, partial } = claimed
 				? {
-						hit:
-							upcomingEvents(ctx.now.today, 2000).find((x) => normTitle(x.ev.t) === claimed) ||
-							null,
+						hit: claimedEvent(ctx, claimed),
 						others: [],
 						partial: false
 					}
@@ -4211,7 +4759,13 @@ function findEvent(ctx, words) {
 	const reFor = (/** @type {string} */ w) =>
 		new RegExp('\\b' + w.replace(/[^a-z0-9]/g, '') + 's?\\b', 'i');
 	const all = upcomingEvents(ctx.now.today, 2000);
-	const named = all.filter((x) => words.every((w) => reFor(w).test(x.ev.t)));
+	// "When does the sports season start" is not answered with the day it ends, nor the reverse.
+	const startQ = ctx.toks.some((t) => /^(start|begin)$/.test(t)),
+		endQ = ctx.toks.includes('end');
+	const opposite = (/** @type {string} */ t) =>
+		(startQ && !endQ && /\bend(s|ing)?\b/i.test(t) && !/\b(start|begin)/i.test(t)) ||
+		(endQ && !startQ && /\b(start|starts|begin|first day)\b/i.test(t) && !/\bend/i.test(t));
+	const named = all.filter((x) => words.every((w) => reFor(w).test(x.ev.t)) && !opposite(x.ev.t));
 	// An event the other grade band's calendar owns ("7/8 Turkey Bowl" on a 9-12 app) is not this student's
 	// answer, and is not an absence either: with nothing else to go on it is the model's question.
 	const hits = named.filter((x) => forMe(x.ev.t));
@@ -4224,23 +4778,41 @@ function findEvent(ctx, words) {
 	const past = pastEvents(ctx.now.today).filter((x) => words.every((w) => reFor(w).test(x.ev.t)));
 	const size = (/** @type {{ev:any}} */ x) => normTitle(x.ev.t).split(' ').length;
 	// A past event that names it as closely as the upcoming one does is the one that was meant.
-	if (past.some((x) => size(x) <= Math.min(...hits.map(size), Infinity)))
+	// ...unless the title comes round again: "Homework Free Night" was on the 16th and is on the 20th.
+	if (
+		past.some(
+			(x) =>
+				size(x) <= Math.min(...hits.map(size), Infinity) &&
+				!hits.some((h) => normTitle(h.ev.t) === normTitle(x.ev.t))
+		)
+	)
 		return { hit: null, others: [], partial: true };
 	const firsts = hits.filter(
 		(x, i) => hits.findIndex((y) => normTitle(y.ev.t) === normTitle(x.ev.t)) === i
 	);
 	if (firsts.length === 1) {
-		const mine = new Set(
-			normTitle(firsts[0].ev.t)
-				.split(' ')
-				.filter((w) => w.length >= 3 && !FILLER.has(w) && !EVENT_SKIP.has(w) && !/\d/.test(w))
-		);
-		const covered = [...mine].filter(
-			(w) => words.includes(w) || words.includes(w.replace(/s$/, ''))
-		);
-		if (!mine.size || covered.length / mine.size >= 0.6)
-			return { hit: firsts[0], others: [], partial: false };
-		return { hit: null, others: firsts, partial: false };
+		const titleWords = normTitle(firsts[0].ev.t)
+			.split(' ')
+			.filter((w) => w.length >= 3 && !FILLER.has(w) && !EVENT_SKIP.has(w) && !/\d/.test(w));
+		const mine = new Set(titleWords);
+		const isNamed = (/** @type {string} */ w) =>
+			words.includes(w) || words.includes(w.replace(/s$/, ''));
+		const covered = [...mine].filter(isNamed);
+		// What kind of event a title is comes last ("Concert Choir Retreat" is a retreat): naming the rest of
+		// it without that is naming another event.
+		const head = titleWords.length ? isNamed(titleWords[titleWords.length - 1]) : true;
+		// A "concert" asked for is not a "retreat": a title that ends on a different kind of event is another event.
+		const tail = titleWords[titleWords.length - 1] || '';
+		if (!head && KIND_OF_EVENT.test(tail) && words.some((w) => KIND_OF_EVENT.test(w)))
+			return { hit: null, others: [], partial: true };
+		const share = mine.size ? covered.length / mine.size : 1;
+		// Every word of the title named: it is that event. Part of it: it is listed, as what the calendar has, unless
+		// the question names too little of a long title for the listing to mean anything.
+		if (share >= 1 || (share >= 0.6 && head)) return { hit: firsts[0], others: [], partial: false };
+		// ...and only a title short enough, or named enough, for the listing to be of that event.
+		if (share >= 0.3 && (titleWords.length <= 4 || covered.length >= 3))
+			return { hit: null, others: firsts, partial: false };
+		return { hit: null, others: [], partial: true };
 	}
 	if (firsts.length) return { hit: null, others: firsts, partial: false };
 	const partial =
@@ -4248,6 +4820,10 @@ function findEvent(ctx, words) {
 		words.some((w) => !EVENT_GENERIC.has(w) && all.some((x) => reFor(w).test(x.ev.t)));
 	return { hit: null, others: [], partial };
 }
+
+/** Words that say what kind of event a title is. */
+const KIND_OF_EVENT =
+	/^(concert|game|dance|assembly|show|play|musical|meeting|night|festival|rally|party|retreat|camp|trip|dinner|tournament|exam|test|conference|workshop|presentation|ceremony|parade|fair|drive|performance|competition|contest|banquet|picnic|clinic|tryouts|auditions|practice|rehearsal|prom|formal|graduation|orientation|tour)$/;
 
 /** Feed events on days that have gone by. @param {Ymd} today */
 function pastEvents(today) {
@@ -4276,6 +4852,23 @@ function eventRun(hit) {
 	const a = walk(hit, -1),
 		b = walk(hit, 1);
 	return { a: { ...a, num: numOf(a) }, b: { ...b, num: numOf(b) } };
+}
+
+/**
+ * The first event on the calendar that goes by a title the question typed out whole: the title itself, else
+ * the title without a grade band in front ("7/8 Turkey Bowl" for "turkey bowl"), and the student's own band first.
+ * @param {Ctx} ctx @param {string} claimed
+ */
+function claimedEvent(ctx, claimed) {
+	const all = upcomingEvents(ctx.now.today, 2000);
+	const bare = (/** @type {string} */ t) => normTitle(t).replace(/^\d+ \d+ (?=\S+ \S)/, '');
+	return (
+		all.find((x) => normTitle(x.ev.t) === claimed && forMe(x.ev.t)) ||
+		all.find((x) => normTitle(x.ev.t) === claimed) ||
+		all.find((x) => bare(x.ev.t) === claimed && forMe(x.ev.t)) ||
+		all.find((x) => bare(x.ev.t) === claimed) ||
+		null
+	);
 }
 
 /** Does a question that names a feed event also ask about the school day or a bell? @param {Ctx} ctx */
@@ -4379,20 +4972,26 @@ function assemblyNotes(S) {
 	return { listed, clash };
 }
 
+const SEASON = /\b(winter|spring|fall|summer)\b/;
+/** The feed's assembly named for the season the question names ("Spring Assembly"), or null. @param {Ctx} ctx */
+function seasonAssembly(ctx) {
+	const season = SEASON.exec(ctx.text)?.[1];
+	// Another season's assembly is not this one; only the feed can say which is which.
+	return season && hasFeed()
+		? upcomingEvents(ctx.now.today, 2000).find(
+				(x) =>
+					new RegExp(season, 'i').test(x.ev.t) &&
+					/assembl/i.test(x.ev.t) &&
+					!/schedule/i.test(x.ev.t)
+			) || null
+		: null;
+}
+
 /** "When is the assembly": the next assembly day, or a named one from the feed. @param {Ctx} ctx @returns {string|null} */
 function nextAssembly(ctx) {
 	const now = ctx.now;
-	const season = /\b(winter|spring|fall|summer)\b/.exec(ctx.text)?.[1];
-	if (season) {
-		// Another season's assembly is not this one; only the feed can say which is which.
-		const ev = hasFeed()
-			? upcomingEvents(now.today, 2000).find(
-					(x) =>
-						new RegExp(season, 'i').test(x.ev.t) &&
-						/assembl/i.test(x.ev.t) &&
-						!/schedule/i.test(x.ev.t)
-				)
-			: null;
+	if (SEASON.test(ctx.text)) {
+		const ev = seasonAssembly(ctx);
 		return ev ? `${ev.ev.t} is ${fullDate(ev)}${ev.ev.time ? ' at ' + ev.ev.time : ''}.` : null;
 	}
 	const note = unsynced('ASSEMBLY') ? UNSYNCED_NOTE : '';
@@ -4427,8 +5026,8 @@ function periodRefKey(ctx, it) {
 	if (!ref) return null;
 	const asked = ctx.ents.days[0];
 	const S = stage(asked || now.today, now);
-	const classes = (/** @type {{real:Period[]}} */ T) =>
-		T.real.filter((x) => isClassKey(x.key) && x.key !== 'PERIOD_0');
+	// Period 0 is a class when it is shown: it is then the first one, as it is everywhere else.
+	const classes = (/** @type {{real:Period[]}} */ T) => T.real.filter((x) => isClassKey(x.key));
 	if (ref === 'first' || ref === 'last') {
 		// The room and teacher of a class do not depend on the day it is asked about the way its time does.
 		if (!/^period\.(room|teacher)$/.test(it.id)) return null;
@@ -4439,10 +5038,10 @@ function periodRefKey(ctx, it) {
 	if (asked && !S.isToday) return null; // "now" means now
 	if (ref === 'current') return S.cur && !S.cur.passing ? S.cur.key : null;
 	const m = /** @type {number} */ (S.m);
-	// The next thing that is a class; one that is not named like a class (an assembly block) is not skipped.
-	const nx = S.real.find((x) => x.start > m && !/^(BREAK|LUNCH|ADVISORY)$/.test(x.key));
+	// The next thing that is a class, as "what's my next class" counts it: advisory is one, break and lunch are not.
+	const nx = S.real.find((x) => x.start > m && !/^(BREAK|LUNCH)$/.test(x.key));
 	// Nothing left today: tomorrow's first class is not "my next class", and would read as one later today.
-	return nx && isClassKey(nx.key) ? nx.key : null;
+	return nx && (isClassKey(nx.key) || nx.key === 'ADVISORY') ? nx.key : null;
 }
 
 /** Fill an intent's slots. `evidence` counts the ones the question filled itself. @param {Intent} it @param {Ctx} ctx */
@@ -4540,7 +5139,7 @@ function gateLate(it, ctx, sl, depth) {
 			? ` The next one is ${soft(dayName(nm.day, now))} at ${fmtTime(nm.p.start)}.`
 			: '';
 		return REF(
-			`There's no ${inlineName(key)} ${onDay(S.p, now)} — it's ${kind}.${next}${blockNote(S.p)}`
+			`There's no ${inlineName(key)} ${onDay(S.p, now)} — it's ${kind}.${next}${blockNote(S.p, now, S.isBlock)}${finalsNote(S, now)}`
 		);
 	}
 	return null;
@@ -4589,6 +5188,12 @@ function clarifyFor(pend, ctx) {
 				)
 			)
 				return null;
+			// "Do we have school sun": a day it did not catch, not a class.
+			if (
+				/ school /.test(ctx.text) &&
+				!/ (class|classes|room|teacher|teaches|teaching|period_class) /.test(ctx.text)
+			)
+				return null;
 			if (c.generic)
 				return CLAR("I don't see a class called that in your saved names. What did you name it?");
 			return REF(
@@ -4597,6 +5202,8 @@ function clarifyFor(pend, ctx) {
 					: "I don't have any class names saved yet — you can add them in Settings."
 			);
 		}
+		// "Is it 12:42 yet" names a time, not a period: asking which period would be a non sequitur.
+		if (E.clock !== null) return null;
 		return CLAR('Which period do you mean?');
 	}
 	if (need === 'clock') return CLAR("What time? Give me a time like 1:30 and I'll check.");
@@ -4654,6 +5261,14 @@ function cannotAnswer(it, ctx, sl) {
 		s = ctx.text;
 	if (E.hand || E.clocks >= 2) return true; // a date or time that could not be read
 	if (it.id === 'event.named') return false; // the rest are about the bell tables
+	// "Before noon", "until 11:30", "after 3": a range or a limit, which no instant is an answer to.
+	if (
+		it.id !== 'period.at_clock' &&
+		/ (before|after|until|since|by|past) \d{1,2}(?::\d\d)? /.test(s)
+	)
+		return true;
+	// "What do I have this afternoon" is a range, not this minute.
+	if (it.nowOnly && / (this|the) (morning|afternoon) /.test(s)) return true;
 	// A claimed feed event beside a question for some other intent is two questions.
 	if (ctx.claimed) return true;
 
@@ -4673,8 +5288,12 @@ function cannotAnswer(it, ctx, sl) {
 	return false;
 }
 
-/** Score every intent, then route. Scoring only picks between legal intents. @param {Ctx} ctx @returns {Reply|null} */
-function resolveOne(ctx) {
+/**
+ * Score every intent, then route. Scoring only picks between legal intents. `info.it` is told which intent
+ * the question came to: the winner, or the one that wanted a slot the question left empty.
+ * @param {Ctx} ctx @param {{it:Intent|null}} [info] @returns {Reply|null}
+ */
+function resolveOne(ctx, info) {
 	/** @type {{it:Intent,s:number,sl:Slots}|null} */ let best = null;
 	/** @type {{it:Intent,s:number}|null} */ let second = null;
 	/** @type {{it:Intent,s:number,sl:Slots,missing:string[]}|null} */ let pending = null;
@@ -4692,6 +5311,7 @@ function resolveOne(ctx) {
 			best = { it, s, sl };
 		} else if (!second || s > second.s) second = { it, s };
 	}
+	if (info) info.it = best && best.s >= tuning.floor ? best.it : pending ? pending.it : null;
 	if (!best || best.s < tuning.floor) return pending ? clarifyFor(pending, ctx) : fallthrough(ctx);
 	if (second && best.s - second.s < tuning.margin) {
 		const pair =
@@ -4700,7 +5320,17 @@ function resolveOne(ctx) {
 		return pair ? CLAR(pair) : null;
 	}
 	if (cannotAnswer(best.it, ctx, best.sl)) return null;
-	return respond(best.it, ctx, best.sl, 0);
+	const reply = respond(best.it, ctx, best.sl, 0);
+	// "Am I not late" answered "Yes — Period 3 started 6 minutes ago" says yes to the wrong thing: an intent that does
+	// not read a negation must not open its answer with a yes or a no to a question that has one.
+	if (
+		reply &&
+		ctx.negCount &&
+		!best.it.polar &&
+		/^(?:Yes|No|Not yet|Right|Actually|Correct)\b/.test(reply.text)
+	)
+		return null;
+	return reply;
 }
 
 /** For the tests: which intent would answer, and with what score. @param {string} q @param {Parts} p */
@@ -4725,12 +5355,16 @@ export function explain(q, p) {
 
 /* ---------- B8. clauses ---------- */
 
-const SPLIT_RE = /\s*(?:,\s*(?:and|then|but)\b|\band\b|\bthen\b|;|\?|[.!]\s+|[.!]$|\n)\s*/i;
+/* "Also" and "plus" join questions the way "and" does; "or" does only when a new question starts after it
+   ("is it odd or even" is one question, "when is lunch or when do we get out" is two). */
+const SPLIT_RE =
+	/\s*(?:,\s*(?:and|then|but)\b|\band\b|\bthen\b|\balso\b|\bplus\b|\bor\s+(?=(?:what|whats|when|whens|wen|where|who|whos|how|hows|which)\b)|;|\?|[.!]\s+|[.!]$|\n)\s*/i;
 const QWORD = /^(what|when|where|who|how|is|are|do|does|did|am|can|will|which)$/;
 /** @param {string} part @param {Now} now */
 function carriesIntent(part, now) {
 	const c = normalise(part, now);
-	if (c.toks.length < 2) return false;
+	// "when does it end" is one token once it is read, and still a question of its own.
+	if (c.toks.length < 2) return c.toks.includes('itend');
 	return c.toks.some((t) => QWORD.test(t) || INTENTS.some((it) => (it.cues[t] || 0) >= 3));
 }
 /**
@@ -4775,9 +5409,10 @@ function prepare(q, now) {
 }
 
 /**
- * Split on "and", "then", ";" and "?", keeping a part that carries no intent of
- * its own with the one before it ("break and lunch" stays one clause). Later
- * clauses inherit the first one's day, period and class.
+ * Split on "and", "then", "also", ";" and "?", keeping a part that carries no intent of its own with the
+ * one before it ("break and lunch" stays one clause). A later clause is prepared on its own and keeps the
+ * first one as its `lead`: what it may borrow from it is decided once it is known what it asks (see
+ * answerClause), never before.
  * @param {string} q @param {Ctx} root @returns {Ctx[]|null|false} null: too many questions; false: one it can't take apart
  */
 function splitClauses(q, root) {
@@ -4800,25 +5435,112 @@ function splitClauses(q, root) {
 	const out = [];
 	for (const text of merged) {
 		const c = prepare(text, now);
-		const first = out[0];
-		if (first) {
-			if (!c.ents.days.length) c.ents.days = first.ents.days;
-			// Only a clause that points back ("whats after") borrows the first one's period.
-			if (
-				!c.ents.periodKey &&
-				!c.ents.cls?.key &&
-				/ (after|before|then) | (it|that) (end|start|begin|finish|over|ended|started) /.test(c.text)
-			)
-				c.ents.anchor = first.ents.periodKey || first.ents.cls?.key || null;
-			if (!c.ents.cls) c.ents.cls = first.ents.cls;
-		}
-		c.negCount = root.negCount;
+		c.lead = out[0] || null;
 		c.shout = root.shout;
 		c.tag = root.tag;
 		setFlags(c);
 		out.push(c);
 	}
 	return out;
+}
+
+/**
+ * The answers to several questions, in order, without saying twice what two of them say ("There's no school
+ * today" is the answer to both "when is lunch" and "what's after").
+ * @param {string[]} outs
+ */
+function joinOnce(outs) {
+	/** @type {string[]} */
+	const said = [];
+	for (const o of outs)
+		for (const sentence of o.split(/(?<=[.!?])\s+/))
+			if (!said.includes(sentence)) said.push(sentence);
+	return said.join(' ');
+}
+
+/** A clause that points back at the one before it: "whats after", "when does it end", "and then". */
+const POINTS_BACK =
+	/ (after|before|then) | (it|that) (end|start|begin|finish|over|ended|started|in) /;
+const WH = /^(what|when|where|who|how|which)$/;
+/** A word after which a question word is a relative, not a new question: "the day when", "know what". */
+const RELATIVE =
+	/^(day|days|time|times|period|periods|week|weeks|know|sure|idea|tell|see|check|find|wonder)$/;
+/**
+ * Two questions run together with nothing between them ("when is lunch when do we get out"): answering
+ * one would read as the answer to both.
+ * @param {string[]} toks
+ */
+function runOn(toks) {
+	let n = 0;
+	for (let i = 0; i < toks.length; i++)
+		if (WH.test(toks[i]) && !RELATIVE.test(toks[i - 1] || '')) n++;
+	return n >= 2;
+}
+
+/** The period the clause before one names, or "my next class" resolved to its period. @param {Ctx} lead @returns {string|null} */
+const leadKey = (lead) =>
+	lead.ents.periodKey ||
+	lead.ents.cls?.key ||
+	(lead.ents.periodRef ? periodRefKey(lead, /** @type {any} */ ({ id: 'period.time' })) : null);
+
+/**
+ * Answer one clause. The first stands alone. A later one borrows from the one before it only what it asks
+ * for and does not name: a day when it asks about a day ("is there school monday, and what time do we get
+ * out"), a class when it asks about a class ("when is chemistry, and where is it"). One that asks about the
+ * clock, the next bell or the calendar keeps its own subject: "what's tomorrow's schedule, and how many days
+ * until the next day off" is two questions about different days.
+ * @param {Ctx} c @param {boolean} several is it one of several questions @returns {Reply|null}
+ */
+function answerClause(c, several) {
+	const lead = c.lead;
+	// The gates ran on the whole message; each of its questions meets them again on its own.
+	if (several) {
+		const gate = gateEarly(c);
+		if (gate === false) return null;
+		if (gate) return gate;
+	}
+	const E = c.ents;
+	if (c.has('itend')) {
+		// "...and when does it end": the thing the clause before it named, or a question.
+		const k = lead && leadKey(lead);
+		if (!k) return CLAR("The period you're in now, or the school day?");
+		c.toks = c.toks.map((t) => (t === 'itend' ? 'end' : t));
+		E.unknown = E.unknown.filter((w) => w !== 'itend');
+		E.periodKey = E.periodKey || k;
+		if (!E.periodKeys.includes(k)) E.periodKeys.push(k);
+		syncText(c);
+		setFlags(c);
+	}
+	/** @type {{it:Intent|null}} */
+	const info = { it: null };
+	const alone = resolveOne(c, info);
+	if (!lead) return alone;
+	const L = lead.ents;
+	const need = info.it ? info.it.req : null;
+	const takesDay =
+		!need || need.some((n) => n === 'dateOrToday' || n === 'dateOrType' || n === 'date');
+	const takesClass = !need || need.includes('period');
+	let borrowed = false;
+	if (takesDay && !E.days.length && !E.span && L.days.length) {
+		E.days = L.days;
+		borrowed = true;
+	}
+	if (!E.periodKey && !E.cls?.key) {
+		// "...and whats after", "...and when does it end": the clause says it means the one before, whatever it asks.
+		const k = leadKey(lead);
+		if (k && POINTS_BACK.test(c.text)) {
+			E.anchor = k;
+			borrowed = true;
+		}
+		// Otherwise a class is lent only to a question about a class.
+		if (takesClass && !E.cls && L.cls) {
+			E.cls = L.cls;
+			borrowed = true;
+		}
+	}
+	if (!borrowed) return alone;
+	setFlags(c);
+	return resolveOne(c);
 }
 
 /* ---------- B1. entry point ---------- */
@@ -4832,7 +5554,7 @@ const nowOf = (p) => ({ p, today: { y: p.y, m: p.m, d: p.d }, min: Math.floor(mi
  * @returns {Reply|null}
  */
 export function askEngine(qRaw, p) {
-	const q = String(qRaw || '');
+	const q = tidy(String(qRaw || ''));
 	// Truncating would answer a different question ("... on a block day" cut off); the model can read it all.
 	if (q.length > 300) return null;
 	// A word in another script is dropped by normalise(), and what is left would be answered as the whole
@@ -4852,12 +5574,17 @@ export function askEngine(qRaw, p) {
 	const clauses = ctx.claimed ? [ctx] : splitClauses(q, ctx);
 	if (clauses === false) return null;
 	if (!clauses) return CLAR("That's three questions — pick one and I'll answer it.");
+	if (clauses.some((c) => runOn(c.toks))) return null;
+	const several = clauses.length > 1;
 	const outs = [];
+	let kind = /** @type {Kind} */ ('answer');
 	for (const c of clauses) {
-		const r = resolveOne(c);
+		const r = answerClause(c, several);
 		if (!r) return null; // any unresolved clause sends the whole question to the network
-		if (r.kind !== 'answer') return r;
+		// One question of several, answered with a question of its own, would hide the other answers.
+		if (r.kind === 'clarify') return several ? null : r;
+		if (r.kind === 'refuse') kind = 'refuse';
 		outs.push(r.text);
 	}
-	return ANS(outs.join(' '));
+	return { text: joinOnce(outs), kind };
 }
