@@ -1,5 +1,6 @@
 <script>
 	import Icon from './Icon.svelte';
+	import { ICON_SM, ICON_TOOLBAR } from '#lib/icons.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { CHANGELOG } from '#lib/changelog.js';
 	const close = () => (ui.logOpen = false);
@@ -27,8 +28,11 @@
 >
 	{#if ui.logOpen}
 		<div class="modal-body log-body">
-			<button class="btn btn--icon modal-close" aria-label="Close" onclick={close}
-				><Icon name="close" /></button
+			<button
+				class="btn btn--icon modal-close"
+				data-glass-interact
+				aria-label="Close"
+				onclick={close}><Icon name="close" size={ICON_TOOLBAR} /></button
 			>
 			<div class="modal-date">Update log</div>
 			<h2 class="modal-title" id="log-title">What&rsquo;s new</h2>
@@ -40,7 +44,7 @@
 							<span class="log-ver" class:old={i > 0}>v{e.v}</span>
 							<span class="log-title">{e.title}</span>
 							<span class="log-date">{e.date}</span>
-							<span class="log-chev"><Icon name="down" size={16} /></span>
+							<span class="log-chev"><Icon name="down" size={ICON_SM} /></span>
 						</summary>
 						<ul class="log-items">
 							<!-- eslint-disable-next-line svelte/no-at-html-tags -- authored in changelog.js, not user input -->
@@ -100,7 +104,7 @@
 	   ink, since accent text on the scrimmed dialog glass is only about 3.4:1. */
 	.log-ver {
 		flex: 0 0 auto;
-		font-size: var(--font-size-xs);
+		font-size: var(--font-size-sm);
 		font-weight: var(--fw-tap);
 		color: var(--text-primary);
 		background: var(--accent-soft);

@@ -7,6 +7,8 @@
 	import { live, syncCalendar } from '#lib/state/live.svelte.js';
 	import { settings } from '#lib/state/settings.svelte.js';
 	import { ui, openEvent } from '#lib/state/ui.svelte.js';
+	import { ICON_TOOLBAR } from '#lib/icons.js';
+	import { showToast } from '#lib/toast.svelte.js';
 
 	const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -56,14 +58,14 @@
 		);
 	}
 
-	let updateLabel = $state('Update');
-	/** @type {ReturnType<typeof setTimeout> | undefined} */ let revert;
+	// The button shows progress while it runs (that is state); the result is a toast.
+	let updating = $state(false);
 	async function refresh() {
-		clearTimeout(revert);
-		updateLabel = 'Updating…';
+		updating = true;
 		const ok = await syncCalendar(settings.grade);
-		updateLabel = ok ? 'Updated' : "Couldn't reach the school calendar";
-		revert = setTimeout(() => (updateLabel = 'Update'), 2800);
+		updating = false;
+		if (ok) showToast('Calendar updated', { icon: 'check' });
+		else showToast("Couldn't reach the school calendar. Try again.", { icon: 'warn', alert: true });
 	}
 </script>
 
@@ -72,30 +74,38 @@
 <div class="cal-wrap">
 	<div class="surface card cal-main">
 		<div class="cal-head">
-			<button class="btn btn--icon" aria-label="Previous month" onclick={() => shift(-1)}
-				><Icon name="left" /></button
+			<button
+				class="btn btn--icon"
+				data-glass-interact
+				aria-label="Previous month"
+				onclick={() => shift(-1)}><Icon name="left" size={ICON_TOOLBAR} /></button
 			>
 			<h1 class="m">{grid.title}</h1>
-			<button class="btn btn--compact cal-today-btn" onclick={goToday}><span>Today</span></button>
-			<button class="btn btn--icon" aria-label="Next month" onclick={() => shift(1)}
-				><Icon name="right" /></button
+			<button class="btn btn--compact cal-today-btn" data-glass-interact onclick={goToday}
+				><span>Today</span></button
+			>
+			<button
+				class="btn btn--icon"
+				data-glass-interact
+				aria-label="Next month"
+				onclick={() => shift(1)}><Icon name="right" size={ICON_TOOLBAR} /></button
 			>
 		</div>
 
 		<div class="cal-stats">
-			<span class="cal-stat"
+			<span class="chip cal-stat"
 				><b>{grid.stats.school}</b> {grid.stats.school === 1 ? 'school day' : 'school days'}</span
 			>
-			{#if grid.stats.irregular}<span class="cal-stat"
+			{#if grid.stats.irregular}<span class="chip cal-stat"
 					><i style:background="var(--blk-6)"></i><b>{grid.stats.irregular}</b> off the usual schedule</span
 				>{/if}
-			{#if grid.stats.early}<span class="cal-stat"
+			{#if grid.stats.early}<span class="chip cal-stat"
 					><i style:background="var(--blk-4)"></i><b>{grid.stats.early}</b> out early</span
 				>{/if}
-			{#if grid.stats.off}<span class="cal-stat"
+			{#if grid.stats.off}<span class="chip cal-stat"
 					><i style:background="var(--blk-none)"></i><b>{grid.stats.off}</b> no school</span
 				>{/if}
-			{#if grid.stats.events}<span class="cal-stat"
+			{#if grid.stats.events}<span class="chip cal-stat"
 					><i style:background="var(--warning)"></i><b>{grid.stats.events}</b>
 					{grid.stats.events === 1 ? 'event' : 'events'}</span
 				>{/if}
@@ -138,11 +148,11 @@
 		{/if}
 
 		<div class="cal-foot">
-			{#if live.ok}<span class="cal-status"
+			{#if live.ok}<span class="chip cal-status"
 					><span class="led"></span>Live — synced from the school calendar</span
 				>{/if}
-			<button class="btn btn--compact" disabled={live.syncing} onclick={refresh}
-				><span>{updateLabel}</span></button
+			<button class="btn btn--compact" data-glass-interact disabled={live.syncing} onclick={refresh}
+				><span>{updating ? 'Updating…' : 'Update'}</span></button
 			>
 		</div>
 	</div>
@@ -155,7 +165,7 @@
 				<div class="dd-head">
 					<span class="dd-dow">{detail.dow}</span><span class="dd-day">{detail.day}</span>
 				</div>
-				<span class="sched-pill"
+				<span class="chip sched-pill"
 					><span class="swatch" style:background={detail.color}></span>{detail.pill}</span
 				>
 				{#if detail.real.length}
@@ -211,8 +221,10 @@
 					</button>
 				{/each}
 				{#if events.length > shownEvents.length}
-					<button class="btn btn--compact ev-more" onclick={() => (showAll = true)}
-						><span>Show all {events.length} events</span></button
+					<button
+						class="btn btn--compact ev-more"
+						data-glass-interact
+						onclick={() => (showAll = true)}><span>Show all {events.length} events</span></button
 					>
 				{/if}
 			{/if}
@@ -268,45 +280,26 @@
 		margin-right: var(--space-2);
 	}
 	/* Month-at-a-glance counters, all computed locally — no network, always right.
-	   Labels inside a card take the page ground and a hairline. */
+	   They do nothing on press, so they are flat chips (the global .chip: a flat tint, ink
+	   text and its 4px gap). A colour dot sits 8px from its word: its own 4px margin plus the gap. */
 	.cal-stats {
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--space-2);
 		margin: 0 0 var(--space-5);
 	}
-	.cal-stat,
-	.legend .chip,
-	.cal-status,
-	.sched-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-2);
-		border-radius: var(--radius-pill);
-		background: var(--bg);
-		border: 0.5px solid var(--edge);
-	}
-	.cal-stat,
-	.legend .chip,
-	.cal-status {
-		padding: var(--space-1) var(--space-3);
-		font-size: var(--font-size-sm);
-		line-height: var(--leading-normal);
-		color: var(--text-secondary);
-	}
-	.cal-stat {
-		font-weight: var(--fw-small);
-	}
 	.cal-stat b {
-		color: var(--text-primary);
 		font-variant-numeric: tabular-nums;
 	}
 	.cal-stat i,
-	.legend .chip i {
+	.legend .chip i,
+	.led,
+	.sched-pill .swatch {
 		width: var(--space-2);
 		height: var(--space-2);
 		border-radius: var(--radius-pill);
 		flex: 0 0 auto;
+		margin-right: var(--space-1);
 	}
 	.dow,
 	.grid {
@@ -453,7 +446,10 @@
 	   the spine colour and the legend carry the type. */
 	@media (max-width: 520px) {
 		.cal-main {
-			padding: var(--space-3) var(--space-2);
+			--p: var(
+				--space-2
+			); /* the nested-radius rule: the day tiles sit one padding in from the card */
+			padding: var(--space-3) var(--p);
 		}
 		.cal-head,
 		.cal-stats,
@@ -481,7 +477,7 @@
 			aspect-ratio: 1/1;
 			min-height: 44px;
 			padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
-			border-radius: var(--radius-xs);
+			border-radius: max(0px, calc(var(--radius-lg) - var(--p))); /* 20 - 8 = 12 */
 		}
 		.spine {
 			top: var(--space-1);
@@ -520,9 +516,6 @@
 		padding-top: var(--space-5);
 		border-top: 0.5px solid var(--border);
 	}
-	.legend .chip {
-		font-weight: var(--fw-tap);
-	}
 	.cal-foot {
 		display: flex;
 		align-items: center;
@@ -530,13 +523,7 @@
 		margin-top: var(--space-4);
 		flex-wrap: wrap;
 	}
-	.cal-status {
-		font-weight: var(--fw-tap);
-	}
 	.led {
-		width: var(--space-2);
-		height: var(--space-2);
-		border-radius: var(--radius-pill);
 		background: var(--success);
 	}
 	/* Clear of the Ask pill when a day tap scrolls it into view. */
@@ -565,11 +552,6 @@
 		letter-spacing: var(--tracking-tighter);
 		line-height: var(--leading-tight);
 	}
-	.sched-pill {
-		font-size: var(--font-size-sm);
-		font-weight: var(--fw-tap);
-		padding: var(--space-2) var(--space-3);
-	}
 	.dd-rail {
 		position: relative;
 		display: flex;
@@ -588,7 +570,7 @@
 	.dd-ends {
 		display: flex;
 		justify-content: space-between;
-		font-size: var(--font-size-sm);
+		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
 		color: var(--text-secondary);
 		font-variant-numeric: tabular-nums;
@@ -603,7 +585,8 @@
 		display: flex;
 		gap: var(--space-2);
 		align-items: flex-start;
-		font-size: var(--font-size-md);
+		font-size: var(--type-body);
+		line-height: var(--leading-normal);
 		padding: var(--space-2) 0;
 		border-top: 0.5px solid var(--border);
 	}
@@ -616,14 +599,17 @@
 		background: var(--warning);
 		margin-top: var(--space-2);
 	}
+	/* A text button that opens a dialog: link text, underlined, so it reads as pressable. */
 	.linklike {
 		all: unset;
 		cursor: pointer;
 		border-radius: var(--radius-xs);
-		transition: color var(--t-fast);
+		color: var(--link);
+		text-decoration: underline;
+		text-underline-offset: 2px;
 	}
 	.linklike:hover {
-		color: var(--accent-text);
+		text-decoration-thickness: 2px;
 	}
 	.linklike:focus-visible {
 		box-shadow: var(--focus-ring);
@@ -642,7 +628,7 @@
 		grid-template-columns: 3px 1fr auto;
 		gap: var(--space-3);
 		align-items: center;
-		font-size: var(--font-size-sm);
+		font-size: var(--type-secondary);
 		padding: var(--space-2) 0;
 		color: var(--text-secondary);
 		border-top: 0.5px solid var(--border);
@@ -691,14 +677,14 @@
 		color: var(--text-primary);
 	}
 	.ev-date {
-		font-size: var(--font-size-sm);
+		font-size: var(--type-fine);
 		font-weight: var(--fw-tap);
 		color: var(--text-secondary);
 		white-space: nowrap;
 		font-variant-numeric: tabular-nums;
 	}
 	.ev-name {
-		font-size: var(--font-size-md);
+		font-size: var(--type-body);
 		font-weight: var(--fw-tap);
 		line-height: var(--leading-normal);
 	}

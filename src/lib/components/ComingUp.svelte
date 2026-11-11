@@ -12,7 +12,7 @@
 		<div class="list-head"><div class="eyebrow">Coming up</div></div>
 		<div class="chip-rail">
 			{#each list as e, i (i)}
-				<button class="ev-chip" onclick={() => openEvent({ ...e.ev, y: e.y, m: e.m, d: e.d })}>
+				<button class="ev-item" onclick={() => openEvent({ ...e.ev, y: e.y, m: e.m, d: e.d })}>
 					<span class="d">{evDateLabel(today, e.y, e.m, e.d)}</span><span class="t">{e.ev.t}</span>
 				</button>
 			{/each}
@@ -27,7 +27,7 @@
 		flex-direction: column;
 		gap: var(--space-2);
 	}
-	.ev-chip {
+	.ev-item {
 		display: flex;
 		flex-direction: row;
 		align-items: baseline;
@@ -44,7 +44,7 @@
 		color: inherit;
 		transition: border-color var(--t-fast);
 	}
-	.ev-chip:hover {
+	.ev-item:hover {
 		border-color: var(--edge-strong);
 	}
 	/* A fixed label column, wide enough for "TOMORROW", so every title starts on
@@ -62,7 +62,7 @@
 	.t {
 		flex: 1 1 auto;
 		min-width: 0;
-		font-size: var(--font-size-md);
+		font-size: var(--type-body);
 		font-weight: var(--fw-tap);
 		line-height: var(--leading-normal);
 		display: -webkit-box;
@@ -72,7 +72,7 @@
 		overflow: hidden;
 	}
 	@media (pointer: coarse) {
-		.ev-chip {
+		.ev-item {
 			min-height: 44px;
 		}
 	}

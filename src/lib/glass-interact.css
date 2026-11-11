@@ -1,0 +1,111 @@
+/* PRESS GLASS: the look of press-stretch, touch glow and the pressed highlight.
+   Pairs with glass-interact.js in this folder.
+
+   Source: the maker's design system v19, components.md "Press glass" (the same rules as the hand-off
+   ~/design-handoff/handoff/interactive-glass/glass-interact.css, spelled with the system's token names
+   instead of the hand-off's own :root block). The tokens it reads live in src/app.css under "v19 ADDITIONS":
+   --gi-grow, --gi-glow-rgb, --gi-blend, --gi-ink-rgb, --gi-glow-peak, --gi-glow-flat, --glass-press-reduced-scale,
+   --glass-glow-*-reduced, --glass-border-clear, --glass-specular.
+
+   Changes from the pasted block, all deliberate:
+   - The host rule is wrapped in :where(). components.md writes [data-glass-interact] { position: relative } at
+     specificity (0,1,0), which ties with .ask-fab { position: fixed } and can win by source order. At zero specificity
+     the app's own classes always win. The hand-off CSS file does the same.
+   - [data-glass-interact] > .gi-fx { position: absolute } (0,2,0) keeps the injected layer out of reach of .btn > * and
+     .glass > *, which both set position: relative.
+   - The :active reset also covers .ask-fab, the one non-.btn host that scales on :active.
+
+   The material is NOT here: the host keeps whatever the design system gives it. This file adds one injected layer
+   (.gi-fx) and the scale and translate properties the script sets. IMPORT IT AFTER src/app.css (the .btn and .glass
+   rules above must come first). No backdrop-filter lives in this file. */
+
+:where([data-glass-interact]) {
+	position: relative;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+	-webkit-touch-callout: none;
+	-webkit-user-select: none;
+	user-select: none;
+}
+:where([data-glass-interact] > :not(.gi-fx)) {
+	/* labels and icons above the glow */
+	position: relative;
+	z-index: 2;
+}
+[data-glass-interact] > .gi-fx {
+	position: absolute;
+}
+.gi-fx {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	pointer-events: none;
+}
+.gi-fx::before,
+.gi-fx::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	border-radius: inherit;
+	pointer-events: none;
+	opacity: var(--gi-p, 0);
+}
+.gi-fx::before {
+	/* glow: a flat film plus a radial that follows the finger, smoothstep falloff */
+	mix-blend-mode: var(
+		--gi-blend
+	); /* normal, not plus-lighter: a blend mode stops the button film blurring while pressed */
+	background:
+		linear-gradient(
+			rgb(var(--gi-glow-rgb) / var(--gi-glow-flat)),
+			rgb(var(--gi-glow-rgb) / var(--gi-glow-flat))
+		),
+		radial-gradient(
+			circle var(--gi-r, 72px) at var(--gi-x, 50%) var(--gi-y, 50%),
+			rgb(var(--gi-glow-rgb) / calc(var(--gi-glow-peak) * 1)) 50%,
+			rgb(var(--gi-glow-rgb) / calc(var(--gi-glow-peak) * 0.957)) 56.25%,
+			rgb(var(--gi-glow-rgb) / calc(var(--gi-glow-peak) * 0.8438)) 62.5%,
+			rgb(var(--gi-glow-rgb) / calc(var(--gi-glow-peak) * 0.6836)) 68.75%,
+			rgb(var(--gi-glow-rgb) / calc(var(--gi-glow-peak) * 0.5)) 75%,
+			rgb(var(--gi-glow-rgb) / calc(var(--gi-glow-peak) * 0.3164)) 81.25%,
+			rgb(var(--gi-glow-rgb) / calc(var(--gi-glow-peak) * 0.1563)) 87.5%,
+			rgb(var(--gi-glow-rgb) / calc(var(--gi-glow-peak) * 0.043)) 93.75%,
+			rgb(var(--gi-glow-rgb) / 0) 100%
+		);
+}
+.gi-fx::after {
+	/* the pressed highlight: the edge and specular pair, only while pressed */
+	box-shadow:
+		inset 0 0 0 0.5px var(--glass-border-clear),
+		var(--glass-specular);
+}
+/* The script drives the press; the :active scale would stack with the grow. */
+.btn[data-gi-down]:active,
+.ask-fab[data-gi-down]:active {
+	transform: none;
+}
+/* Reduced motion: the script runs no springs (it sets data-gi-rm); one fixed step. */
+[data-glass-interact][data-gi-rm][data-gi-down] {
+	scale: var(--glass-press-reduced-scale);
+}
+[data-glass-interact='glow'][data-gi-rm][data-gi-down] {
+	/* glow-only controls take no step */
+	scale: none;
+}
+[data-gi-rm] > .gi-fx {
+	--gi-p: 1;
+	--gi-glow-peak: 0;
+}
+/* Reduced transparency and more contrast: surfaces turn solid, so a white glow would
+   vanish. The glow becomes a wash of the ink colour and the specular is dropped. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+	:root {
+		--gi-glow-rgb: var(--gi-ink-rgb);
+		--gi-glow-peak: var(--glass-glow-peak-reduced);
+		--gi-glow-flat: var(--glass-glow-flat-reduced);
+	}
+	.gi-fx::after {
+		display: none;
+	}
+}

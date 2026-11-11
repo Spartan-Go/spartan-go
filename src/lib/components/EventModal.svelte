@@ -1,5 +1,6 @@
 <script>
 	import Icon from './Icon.svelte';
+	import { ICON_SM, ICON_TOOLBAR } from '#lib/icons.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { fmtDate } from '#lib/schedule/time.js';
 
@@ -30,8 +31,11 @@
 >
 	{#if ev}
 		<div class="modal-body">
-			<button class="btn btn--icon modal-close" aria-label="Close" onclick={close}
-				><Icon name="close" /></button
+			<button
+				class="btn btn--icon modal-close"
+				data-glass-interact
+				aria-label="Close"
+				onclick={close}><Icon name="close" size={ICON_TOOLBAR} /></button
 			>
 			<div class="modal-date">
 				{fmtDate(ev.y, ev.m, ev.d, { weekday: 'long', month: 'long', day: 'numeric' })}{ev.time
@@ -44,14 +48,14 @@
 					{#if isUrl(ev.loc)}
 						<!-- External links: resolve() is for this app's own routes. -->
 						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-						<a href={ev.loc} target="_blank" rel="noopener">Online link</a>
-					{:else}<Icon name="pin" size={17} /> {ev.loc}{/if}
+						<a class="link" href={ev.loc} target="_blank" rel="noopener">Online link</a>
+					{:else}<Icon name="pin" size={ICON_SM} /> {ev.loc}{/if}
 				</div>
 			{/if}
 			{#if ev.url && isUrl(ev.url)}
 				<div class="modal-row">
 					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-					<a href={ev.url} target="_blank" rel="noopener">View on school calendar</a>
+					<a class="link" href={ev.url} target="_blank" rel="noopener">View on school calendar</a>
 				</div>
 			{/if}
 		</div>

@@ -76,7 +76,7 @@
 	}
 	/* A long value (a holiday name) wraps to two lines instead of an ellipsis. */
 	.v {
-		font-size: var(--font-size-base);
+		font-size: var(--type-body);
 		font-weight: var(--fw-tap);
 		color: var(--text-primary);
 		line-height: var(--leading-normal);
@@ -87,7 +87,7 @@
 		overflow: hidden;
 	}
 	.w {
-		font-size: var(--font-size-sm);
+		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
 		color: var(--text-secondary);
 		margin-top: var(--space-1);

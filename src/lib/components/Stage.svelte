@@ -144,7 +144,7 @@
 		animation: briefIn 0.35s var(--ease-spring);
 	}
 	.stage-meta {
-		font-size: var(--font-size-md);
+		font-size: var(--type-secondary);
 		line-height: var(--leading-relaxed);
 		color: var(--text-secondary);
 	}
@@ -166,7 +166,7 @@
 		animation: stageBreathe 1s var(--ease) infinite;
 	}
 	.stage-clock-label {
-		font-size: var(--font-size-sm);
+		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
 		color: var(--text-secondary);
 		margin-top: var(--space-2);
@@ -209,7 +209,7 @@
 		display: flex;
 		justify-content: space-between;
 		margin-top: var(--space-2);
-		font-size: var(--font-size-sm);
+		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
 		color: var(--text-secondary);
 		font-variant-numeric: tabular-nums;

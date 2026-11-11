@@ -1,6 +1,7 @@
 <script>
 	import { tick } from 'svelte';
 	import Icon from './Icon.svelte';
+	import { ICON_SM, ICON_TOOLBAR } from '#lib/icons.js';
 	import { brief, loadBrief } from '#lib/state/brief.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { nowParts } from '#lib/state/clock.svelte.js';
@@ -123,12 +124,14 @@
 
 <div class="surface card brief aipanel" class:thinking={brief.thinking} bind:this={card}>
 	<div class="brief-head">
-		<span class="brief-badge"><Icon name="spark" size={15} /> Today's briefing</span>
+		<span class="brief-badge"><Icon name="spark" size={ICON_SM} /> Today's briefing</span>
 		<button
 			class="btn btn--icon brief-refresh"
 			class:spin={brief.thinking}
+			data-glass-interact
 			aria-label="Rewrite briefing"
-			onclick={() => loadBrief(today, { force: true })}><Icon name="refresh" size={15} /></button
+			onclick={() => loadBrief(today, { force: true })}
+			><Icon name="refresh" size={ICON_SM} /></button
 		>
 	</div>
 	{#if brief.text}
@@ -139,11 +142,13 @@
 	{/if}
 
 	<div class="aipanel-split"><span>Ask a follow-up</span></div>
-	<!-- The composer is glass, so it sits on a solid well (the ground colour), not
-	     on the white card: glass needs a step to register against. -->
+	<!-- The composer is glass (Standard preset, Clear material, and it stays Clear
+	     while typing), so it sits on a solid well (the ground colour), not on the
+	     white card: glass needs a step to register against. No press glass on it:
+	     it holds a text field. -->
 	<div class="ask-card">
-		<div class="ask-field glass" data-material="opaque" class:flash bind:this={field}>
-			<span class="ask-ic"><Icon name="ask" size={18} /></span>
+		<div class="ask-field glass" data-material="clear" class:flash bind:this={field}>
+			<span class="ask-ic"><Icon name="ask" size={ICON_TOOLBAR} /></span>
 			<input
 				bind:this={input}
 				bind:value={question}
@@ -155,12 +160,16 @@
 				aria-label="Ask about your schedule"
 			/>
 			<button class="btn-primary btn--icon" aria-label="Ask" onclick={() => submit(question)}
-				><Icon name="right" /></button
+				><Icon name="right" size={ICON_TOOLBAR} /></button
 			>
 		</div>
 		<div class="ask-chips">
 			{#each chips as c (c)}
-				<button class="btn btn--compact ask-chip" onclick={() => submit(c)}><span>{c}</span></button
+				<!-- A pressable pill is a button (the chip rule). Glow only: the row scrolls sideways. -->
+				<button
+					class="btn btn--compact ask-chip"
+					data-glass-interact="glow"
+					onclick={() => submit(c)}><span>{c}</span></button
 				>
 			{/each}
 		</div>
@@ -172,7 +181,7 @@
 					bind:this={answerEl}
 				>
 					<p class="ask-text">
-						{#if answer.thinking}<span class="ask-spin"><Icon name="refresh" size={15} /></span
+						{#if answer.thinking}<span class="ask-spin"><Icon name="refresh" size={ICON_SM} /></span
 							>{/if}{answer.text}
 					</p>
 					{#if answer.src}<div class="ask-src">{answer.src}</div>{/if}
@@ -208,12 +217,12 @@
 		color: var(--accent-text);
 	}
 	.brief-text {
-		font-size: var(--font-size-base);
-		line-height: var(--leading-relaxed);
+		font-size: var(--type-body);
+		line-height: var(--leading-loose);
 		letter-spacing: var(--tracking-snug);
 		color: var(--text-primary);
 		margin: 0;
-		max-width: 68ch;
+		max-width: var(--prose-max);
 		animation: briefIn 0.35s var(--ease-spring);
 	}
 	.brief-refresh.spin :global(svg) {
@@ -250,39 +259,34 @@
 	/* The well: solid ground colour inside the white card. The composer, chips
 	   and answer sit on it. */
 	.ask-card {
+		--r: var(--radius-md); /* the nested-radius rule: an inner shape takes r minus p */
+		--p: var(--space-3);
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-		padding: var(--space-3);
+		padding: var(--p);
 		border: 0.5px solid var(--border);
-		border-radius: var(--radius-md);
+		border-radius: var(--r);
 		background: var(--bg);
 	}
-	/* The composer: Standard preset, Opaque material (a chat composer is the
-	   spec's example), a pill. Its send button is the panel's one solid primary. */
+	/* The composer: Standard preset, Clear material, a capsule (radius 28 on a 56px
+	   bar). Its send button is the panel's one solid primary. */
 	.ask-field {
 		display: flex;
 		align-items: center;
 		gap: var(--space-3);
 		height: var(--space-14);
 		padding: 0 var(--space-2) 0 var(--space-4);
-		border-radius: var(--radius-pill);
-		transition:
-			box-shadow var(--t-fast),
-			border-color var(--t-fast);
+		border-radius: var(--radius-xl);
+		box-shadow: var(--glass-capsule-shadow);
+		transition: box-shadow var(--t-fast);
 	}
-	/* Follows the chosen accent (BUG-AI-08). The ring ADDS to the glass shadow,
-	   so the composer keeps its depth while it is being used. */
-	.ask-field:focus-within {
-		border-color: var(--accent);
-		box-shadow:
-			var(--glass-shadow-standard),
-			0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
-	}
+	/* The ring follows the chosen accent (BUG-AI-08) and ADDS to the capsule shadow.
+	   The material does not change while typing: it stays Clear. The same ring is
+	   the flash when the Ask pill sends focus here. */
+	.ask-field:focus-within,
 	.ask-field.flash {
-		box-shadow:
-			var(--glass-shadow-standard),
-			0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+		box-shadow: var(--focus-ring), var(--glass-capsule-shadow);
 	}
 	.ask-ic {
 		display: inline-flex;
@@ -305,7 +309,7 @@
 		box-shadow: none;
 	}
 	.ask-field input::placeholder {
-		color: var(--text-tertiary);
+		color: var(--text-secondary); /* on glass the placeholder is secondary, not tertiary */
 	}
 	/* Padding keeps the chips' focus rings inside the scroll box. */
 	.ask-chips {
@@ -327,12 +331,14 @@
 	.ask-answer {
 		background: var(--surface);
 		border: 0.5px solid var(--border);
-		border-radius: var(--radius-xs);
+		/* It sits one padding in from the well's bottom corners: 16 - 12 = 4. The composer is
+		   the one capsule and keeps its own radius. */
+		border-radius: max(0px, calc(var(--r) - var(--p)));
 		padding: var(--space-4) var(--space-5);
 		/* Clear of the bottom scroll-edge blur when the answer is scrolled in. */
 		scroll-margin-bottom: calc(var(--edge-h) + var(--space-4));
-		font-size: var(--font-size-base);
-		line-height: var(--leading-relaxed);
+		font-size: var(--type-chat);
+		line-height: var(--leading-loose);
 		animation: briefIn 0.35s var(--ease-spring);
 	}
 	.ask-answer.thinking {
@@ -347,7 +353,7 @@
 	/* Where the answer came from sits with the answer it describes. */
 	.ask-src {
 		margin-top: var(--space-3);
-		font-size: var(--font-size-sm);
+		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
 		color: var(--text-secondary);
 	}

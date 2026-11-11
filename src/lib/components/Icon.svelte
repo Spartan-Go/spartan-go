@@ -1,8 +1,8 @@
 <script>
-	import { GLYPHS } from '#lib/icons.js';
+	import { GLYPHS, ICON_SM } from '#lib/icons.js';
 
 	/** @type {{ name: string, size?: number }} */
-	let { name, size = 17 } = $props();
+	let { name, size = ICON_SM } = $props();
 </script>
 
 <!-- GLYPHS is this app's own constant icon markup, never user input. -->

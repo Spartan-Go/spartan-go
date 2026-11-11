@@ -1,5 +1,5 @@
 <script>
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { ACCENTS, PERIOD_LABELS } from '#lib/schedule/data.js';
 	import { lunchDescription } from '#lib/schedule/engine.js';
 	import {
@@ -16,6 +16,9 @@
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { APP_VERSION } from '#lib/changelog.js';
 	import Icon from '#lib/components/Icon.svelte';
+	import { ICON_SM } from '#lib/icons.js';
+	import { glassSwitch } from '#lib/glass-switch.js';
+	import { showToast } from '#lib/toast.svelte.js';
 
 	/** @typedef {import('#lib/state/settings.svelte.js').Settings} Settings */
 	/** @type {{key: keyof Settings, label: string, desc: string, opts: [string,string][]}[]} */
@@ -44,19 +47,16 @@
 	/** @type {Record<string,string>} */ const SWATCHES = ACCENTS;
 
 	let shareLink = $state('');
-	let shareLabel = $state('Copy share link');
-	/** @type {ReturnType<typeof setTimeout> | undefined} */ let shareRevert;
+	// The result is a toast, not a label that flips back after a few seconds. The link
+	// stays in the field below the button either way, so a failed copy can be done by hand.
 	async function copyShare() {
 		shareLink = buildShareLink(location.origin, location.pathname.replace(/settings\/?$/, ''));
-		clearTimeout(shareRevert);
 		try {
 			await navigator.clipboard.writeText(shareLink);
-			shareLabel = 'Copied';
+			showToast('Share link copied', { icon: 'copy' });
 		} catch {
-			shareLabel = 'Select the link above ↑';
+			showToast("Couldn't copy. Select the link below and copy it.", { icon: 'warn', alert: true });
 		}
-		// It used to stay on "Select the link above" forever after a failure (BUG-SET-13).
-		shareRevert = setTimeout(() => (shareLabel = 'Copy share link'), 2600);
 	}
 
 	// On-device AI only shows where Chrome can actually run it.
@@ -70,6 +70,28 @@
 		if (ondevice.availability !== 'downloading') return;
 		const id = setInterval(checkOnDevice, 5000);
 		return () => clearInterval(id);
+	});
+	// The download keeps its permanent home in the row (the button label and the Ready tag);
+	// the toasts only mark when it starts and when it ends. downloadOnDevice runs first, in
+	// the click itself: Chrome only lets the download start from a fresh user gesture.
+	function startDownload() {
+		downloadOnDevice();
+		showToast('Downloading the on-device AI. Keep this tab open.');
+	}
+	/** @type {string | undefined} */
+	let prevAvailability;
+	$effect(() => {
+		const now = ondevice.availability;
+		const was = prevAvailability;
+		prevAvailability = now;
+		// The first run only records the state, so the page-load check never raises a toast.
+		if (was !== 'downloading') return;
+		untrack(() => {
+			if (now === 'available')
+				showToast('On-device AI is ready. Ask now works offline.', { icon: 'check' });
+			else if (now === 'downloadable' || now === 'unavailable')
+				showToast("The download didn't finish. Try again.", { icon: 'warn', alert: true });
+		});
 	});
 	const onDeviceShown = $derived(
 		['downloadable', 'downloading', 'available'].includes(ondevice.availability)
@@ -91,7 +113,7 @@
 	<div class="seg" role="group" aria-label={label}>
 		{#each opts as [v, label] (v)}
 			<button
-				class:on={String(settings[key]) === v}
+				class:is-active={String(settings[key]) === v}
 				aria-pressed={String(settings[key]) === v}
 				onclick={() => setSetting(key, /** @type {any} */ (v))}>{label}</button
 			>
@@ -99,19 +121,27 @@
 	</div>
 {/snippet}
 
+<!-- A GlassSwitch: a real checkbox (role=switch) under a drawn track and thumb. -->
 {#snippet toggle(
 	/** @type {boolean} */ checked,
-	/** @type {(v:boolean)=>void} */ onchange,
+	/** @type {(v:boolean)=>void | Promise<void>} */ onchange,
 	/** @type {string} */ label
 )}
-	<label class="switch">
+	<label class="gswitch" use:glassSwitch>
 		<input
 			type="checkbox"
+			role="switch"
 			{checked}
 			aria-label={label}
-			onchange={(e) => onchange(e.currentTarget.checked)}
+			onchange={async (e) => {
+				const el = e.currentTarget;
+				await onchange(el.checked);
+				// A change that was refused (notifications blocked) assigns the setting its own
+				// value, so nothing re-renders; put the switch back to what the setting says.
+				el.checked = checked;
+			}}
 		/>
-		<span class="track"></span><span class="knob"></span>
+		<span class="gswitch-thumb"></span>
 	</label>
 {/snippet}
 
@@ -265,11 +295,11 @@
 						</div>
 					</div>
 					{#if ondevice.availability === 'available'}
-						<span class="od-ready"><Icon name="check" size={15} />Ready</span>
+						<span class="od-ready"><Icon name="check" size={ICON_SM} />Ready</span>
 					{:else if ondevice.availability === 'downloading'}
 						<button class="btn btn--compact od-btn" disabled><span>{downloadLabel}</span></button>
 					{:else}
-						<button class="btn btn--compact od-btn" onclick={downloadOnDevice}
+						<button class="btn btn--compact od-btn" data-glass-interact onclick={startDownload}
 							><span>Download</span></button
 						>
 					{/if}
@@ -286,33 +316,47 @@
 			</div>
 			<div class="names-grid">
 				{#each periodKeys as k (k)}
+					<!-- Each field has a visible label. Its accessible name also carries the period,
+					     so a list of fields still reads "Period 1 class name", "Period 2 class name". -->
 					<div class="class-row">
-						<div class="cl-label">{LABELS[k]}</div>
-						<input
-							class="input"
-							type="text"
-							placeholder="Class name"
-							aria-label="{LABELS[k]} class name"
-							value={customNames[k] ?? ''}
-							oninput={(e) => setClassName(k, e.currentTarget.value)}
-						/>
+						<div class="cl-label" id="cl-{k}">{LABELS[k]}</div>
+						<div class="field">
+							<label for="cn-{k}" id="cn-l-{k}">Class name</label>
+							<input
+								class="input"
+								type="text"
+								id="cn-{k}"
+								placeholder="Class name"
+								aria-labelledby="cl-{k} cn-l-{k}"
+								value={customNames[k] ?? ''}
+								oninput={(e) => setClassName(k, e.currentTarget.value)}
+							/>
+						</div>
 						<div class="cl-two">
-							<input
-								class="input"
-								type="text"
-								placeholder="Room"
-								aria-label="{LABELS[k]} room"
-								value={customMeta[k]?.room ?? ''}
-								oninput={(e) => setClassMeta(k, 'room', e.currentTarget.value)}
-							/>
-							<input
-								class="input"
-								type="text"
-								placeholder="Teacher"
-								aria-label="{LABELS[k]} teacher"
-								value={customMeta[k]?.teacher ?? ''}
-								oninput={(e) => setClassMeta(k, 'teacher', e.currentTarget.value)}
-							/>
+							<div class="field">
+								<label for="cr-{k}" id="cr-l-{k}">Room</label>
+								<input
+									class="input"
+									type="text"
+									id="cr-{k}"
+									placeholder="Room"
+									aria-labelledby="cl-{k} cr-l-{k}"
+									value={customMeta[k]?.room ?? ''}
+									oninput={(e) => setClassMeta(k, 'room', e.currentTarget.value)}
+								/>
+							</div>
+							<div class="field">
+								<label for="ct-{k}" id="ct-l-{k}">Teacher</label>
+								<input
+									class="input"
+									type="text"
+									id="ct-{k}"
+									placeholder="Teacher"
+									aria-labelledby="cl-{k} ct-l-{k}"
+									value={customMeta[k]?.teacher ?? ''}
+									oninput={(e) => setClassMeta(k, 'teacher', e.currentTarget.value)}
+								/>
+							</div>
 						</div>
 					</div>
 				{/each}
@@ -328,16 +372,19 @@
 			</div>
 			<!-- The one solid primary in this group. -->
 			<div class="share-row">
-				<button class="btn-primary btn--compact" onclick={copyShare}>{shareLabel}</button>
+				<button class="btn-primary btn--compact" onclick={copyShare}>Copy share link</button>
 			</div>
 			{#if shareLink}
-				<input
-					class="input share-link"
-					readonly
-					value={shareLink}
-					aria-label="Share link"
-					onfocus={(e) => e.currentTarget.select()}
-				/>
+				<div class="field share-link">
+					<label for="share-link">Share link</label>
+					<input
+						class="input"
+						id="share-link"
+						readonly
+						value={shareLink}
+						onfocus={(e) => e.currentTarget.select()}
+					/>
+				</div>
 			{/if}
 		</div>
 	</section>
@@ -365,7 +412,8 @@
 				<div class="lbl">Update log</div>
 				<div class="desc">Version {APP_VERSION} · everything that has changed, newest first.</div>
 			</div>
-			<button class="btn btn--compact" onclick={() => (ui.logOpen = true)}><span>View</span></button
+			<button class="btn btn--compact" data-glass-interact onclick={() => (ui.logOpen = true)}
+				><span>View</span></button
 			>
 		</div>
 	</div>
@@ -420,11 +468,11 @@
 	}
 	.lbl {
 		font-weight: var(--fw-tap);
-		font-size: var(--font-size-base);
+		font-size: var(--type-body);
 		line-height: var(--leading-normal);
 	}
 	.desc {
-		font-size: var(--font-size-sm);
+		font-size: var(--type-secondary);
 		font-weight: var(--fw-small);
 		line-height: var(--leading-relaxed);
 		color: var(--text-secondary);
@@ -443,7 +491,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
-		font-size: var(--font-size-sm);
+		font-size: var(--type-fine);
 		font-weight: var(--fw-tap);
 		color: var(--text-secondary);
 	}
@@ -542,12 +590,12 @@
 		margin-top: var(--space-3);
 	}
 	.about-p {
-		font-size: var(--font-size-md);
+		font-size: var(--type-secondary);
 		font-weight: var(--fw-small);
 		line-height: var(--leading-relaxed);
 		color: var(--text-secondary);
 		margin: 0 0 var(--space-3);
-		max-width: 68ch;
+		max-width: var(--prose-max);
 	}
 	.about-p:last-child {
 		margin-bottom: 0;
@@ -557,7 +605,7 @@
 	}
 	.footer {
 		text-align: center;
-		font-size: var(--font-size-sm);
+		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
 		color: var(--text-secondary);
 		line-height: var(--leading-loose);

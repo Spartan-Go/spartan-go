@@ -71,6 +71,84 @@
 	--glass-shadow-standard: 0 10px 40px rgba(0, 0, 0, 0.1);
 	--glass-shadow-popover: 0 2px 4px rgba(0, 0, 0, 0.15), 0 8px 15px 6px rgba(0, 0, 0, 0.18);
 
+	/* ===== v19 ADDITIONS (2026-11-06): ink, selection, controls, press glass, toast, icons, springs ===== */
+	--link: #0055b3; /* link text on every surface, underlined in running text: 6.5:1 on #f5f5f7, 7.1:1 on white */
+	--caret: var(--text-primary); /* the text caret is the ink, never --accent-fill */
+	--selected-fill: rgba(
+		0,
+		0,
+		0,
+		0.08
+	); /* neutral selected row; hover (--nav-hover) is one step lighter */
+	--switch-knob: #ffffff; /* the knob is white in every theme */
+	--control-outline: rgba(
+		0,
+		0,
+		0,
+		0.45
+	); /* 1px boundary of the GlassSwitch, 3:1 against the ground */
+	--glass-thumb-blur: 0.5px; /* a pressed thumb: near-zero blur */
+	--glass-thumb-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.15), 0 1px 5px rgba(0, 0, 0, 0.09);
+	--glass-switch-track-width: 64px;
+	--glass-switch-track-height: 28px;
+	--glass-thumb-width: 40px;
+	--glass-thumb-height: 24px;
+	--glass-thumb-press-scale: 1.5;
+	--glass-press-grow: 4px;
+	--glass-press-reduced-scale: 1.02;
+	--glass-glow-peak: 0.15;
+	--glass-glow-flat: 0.08;
+	--glass-glow-peak-reduced: 0.1;
+	--glass-glow-flat-reduced: 0.06;
+	/* The press script's own names (src/lib/glass-interact.css reads these). */
+	--gi-grow: var(
+		--glass-press-grow
+	); /* read per element with parseFloat: "4px" and "3" both work */
+	--gi-glow-rgb: 255 255 255;
+	--gi-blend: normal; /* NOT plus-lighter: a blend mode stops the button film blurring while pressed */
+	--gi-ink-rgb: 0 0 0;
+	--gi-glow-peak: var(--glass-glow-peak);
+	--gi-glow-flat: var(--glass-glow-flat);
+	--toast-min-height: 44px;
+	--toast-max-width: 420px;
+	--toast-duration: 3s;
+	--toast-resume: 2.5s;
+	--icon-size-sm: 16px; /* buttons, menu items, rows, chips */
+	--icon-size-toolbar: 21px; /* toolbar and composer glyphs */
+	--icon-size-tile: 28px; /* tiles and tab bars (unused here) */
+	/* Spring constants. CSS cannot run a spring; these are the numbers the press script
+	   and the switch use, kept as tokens so the system's values live in one place. */
+	--spring-mass: 1;
+	--spring-press-damping: 0.5;
+	--spring-press-stiffness: 300;
+	--spring-value-damping: 1;
+	--spring-value-stiffness: 1000;
+	--spring-scale-x-damping: 0.6;
+	--spring-scale-x-stiffness: 250;
+	--spring-scale-y-damping: 0.7;
+	--spring-scale-y-stiffness: 250;
+	--container-max: 1200px;
+	--prose-max: 68ch;
+	/* App tokens added by the v19 migration */
+	--fab-h: 50px; /* the Ask pill's height; the toast sits above it */
+	--toast-offset: calc(
+		var(--space-6) + var(--fab-h) + var(--space-3)
+	); /* 24 + 50 + 12: clear of the Ask pill */
+	--font-size-chat: 16px; /* Chat reply on the phone ladder: the one size the role table lists off the rungs */
+	/* Type roles (typography.md). Default = the phone, tablet and site column; the
+	   desktop column is set under the fine-pointer media query below. */
+	--type-body: var(--font-size-base); /* Body and Emphasised body: 17 */
+	--type-chat: var(--font-size-chat); /* Chat reply: 16 */
+	--type-secondary: var(--font-size-md); /* Secondary text: 15 */
+	--type-fine: var(--font-size-sm); /* Fine print: 13 */
+	--gutter: clamp(
+		var(--space-4),
+		5vw,
+		var(--space-5)
+	); /* page margin: 16 at 320, about 20 on a phone, 20 beyond. It stops at 20 (not the spec's
+	      40) so the content edge stays within 4px of the capsule edge, and equals it once the
+	      capsule reaches its max width */
+
 	/* ===== DIALOGS AND SHEETS ===== */
 	--modal-bg: rgba(255, 255, 255, 0.97); /* reduced-transparency surface */
 	--scrim: rgba(0, 0, 0, 0.45);
@@ -192,7 +270,7 @@
 :root[data-theme='light'] {
 	color-scheme: light;
 }
-:root[data-theme='dark'] {
+:root[data-theme$='dark'] {
 	color-scheme: dark;
 	--bg: #1c1c1e;
 	--surface: #2c2c2e;
@@ -210,11 +288,15 @@
 	--glass-specular:
 		inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.3), inset -1px -1px 0 rgba(255, 255, 255, 0.12);
 	--glass-capsule-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
-	--glass-shadow-standard: 0 10px 40px rgba(0, 0, 0, 0.4);
 	--glass-border-clear: rgba(255, 255, 255, 0.18);
 	--modal-bg: rgba(34, 34, 38, 0.97);
 	--scrim: rgba(0, 0, 0, 0.5);
-	--sheet-solid: #2c2c2e;
+	--sheet-solid: #1c1c1e;
+	--link: #3d9bff;
+	--selected-fill: rgba(255, 255, 255, 0.1);
+	--control-outline: rgba(255, 255, 255, 0.45);
+	--glass-thumb-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.15), 0 1px 5px rgba(0, 0, 0, 0.2);
+	--gi-ink-rgb: 255 255 255;
 	--edge: var(--glass-border-dark);
 	--edge-strong: var(--glass-border-dark-strong);
 	--film: rgba(255, 255, 255, 0.05);
@@ -246,11 +328,15 @@
 		--glass-specular:
 			inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.3), inset -1px -1px 0 rgba(255, 255, 255, 0.12);
 		--glass-capsule-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
-		--glass-shadow-standard: 0 10px 40px rgba(0, 0, 0, 0.4);
 		--glass-border-clear: rgba(255, 255, 255, 0.18);
 		--modal-bg: rgba(34, 34, 38, 0.97);
 		--scrim: rgba(0, 0, 0, 0.5);
-		--sheet-solid: #2c2c2e;
+		--sheet-solid: #1c1c1e;
+		--link: #3d9bff;
+		--selected-fill: rgba(255, 255, 255, 0.1);
+		--control-outline: rgba(255, 255, 255, 0.45);
+		--glass-thumb-shadow: inset 0 4px 8px rgba(0, 0, 0, 0.15), 0 1px 5px rgba(0, 0, 0, 0.2);
+		--gi-ink-rgb: 255 255 255;
 		--edge: var(--glass-border-dark);
 		--edge-strong: var(--glass-border-dark-strong);
 		--film: rgba(255, 255, 255, 0.05);
@@ -264,8 +350,8 @@
 /* Blue is the system accent. Small blue text on the #f5f5f7 ground falls to
    4.3:1 in #0071e3, so light-theme blue text takes --accent-on-tint (#0055b3,
    well over 4.5:1 on both grounds). Dark keeps #3d9bff, which is fine on #1c1c1e. */
-:root:not([data-theme='dark']):not([data-accent]),
-:root:not([data-theme='dark'])[data-accent='blue'] {
+:root:not([data-theme$='dark']):not([data-accent]),
+:root:not([data-theme$='dark'])[data-accent='blue'] {
 	--accent-text: var(--accent-on-tint);
 }
 /* A picked accent (Settings → Accent color) arrives inline as --accent. Text
@@ -277,7 +363,7 @@
 		--accent-fill: oklch(from var(--accent) min(l, 0.5) c h);
 		--accent-fill-hover: oklch(from var(--accent) min(l, 0.44) c h);
 	}
-	:root[data-theme='dark'][data-accent]:not([data-accent='blue']) {
+	:root[data-theme$='dark'][data-accent]:not([data-accent='blue']) {
 		--accent-text: oklch(from var(--accent) max(l, 0.74) c h);
 	}
 }
@@ -288,13 +374,25 @@
 	:root {
 		--accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
 	}
-	:root[data-theme='dark'] {
+	:root[data-theme$='dark'] {
 		--accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
 	}
 	@media (prefers-color-scheme: dark) {
 		:root:not([data-theme='light']) {
 			--accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
 		}
+	}
+}
+
+/* The desktop column of the type roles (typography.md): a fine pointer on a wide
+   window. Tablets and phones keep the phone column. 861px is also where the side
+   nav can appear. */
+@media (min-width: 861px) and (pointer: fine) {
+	:root {
+		--type-body: var(--font-size-md); /* 15 */
+		--type-chat: var(--font-size-md); /* 15 */
+		--type-secondary: var(--font-size-sm); /* 13 */
+		--type-fine: var(--font-size-xs); /* 12 */
 	}
 }
 
@@ -382,6 +480,18 @@ i {
 svg [opacity] {
 	opacity: 0.45;
 }
+/* Link text is --link on every surface, underlined in running text. Brand and
+   accent colours never colour a link. */
+.link,
+a.link {
+	color: var(--link);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+input,
+textarea {
+	caret-color: var(--caret);
+}
 
 /* ===== GLASS = the functional layer only: the header, the sidebar, the Ask
    pill, the composer and the dialogs. Content is solid. The material lives on
@@ -391,9 +501,10 @@ svg [opacity] {
 .glass {
 	--g-tint: var(--glass-medium-light);
 	--g-filter: var(--glass-medium-filter);
+	--g-edge: var(--glass-border-clear); /* the soft look: one edge for every material */
 	position: relative;
-	overflow: hidden;
-	border: 0.5px solid var(--glass-edge);
+	overflow: hidden; /* clips ::before to the rounded corners */
+	border: 0.5px solid var(--g-edge);
 	border-radius: var(--radius-lg);
 	box-shadow: var(--glass-shadow-standard);
 }
@@ -433,13 +544,13 @@ svg [opacity] {
 	--g-tint: var(--glass-clear-light);
 	--g-filter: var(--glass-clear-filter);
 }
-[data-theme='dark'] .glass {
+[data-theme$='dark'] .glass {
 	--g-tint: var(--glass-medium-dark);
 }
-[data-theme='dark'] .glass[data-material='opaque'] {
+[data-theme$='dark'] .glass[data-material='opaque'] {
 	--g-tint: var(--glass-standard-dark);
 }
-[data-theme='dark'] .glass[data-material='clear'] {
+[data-theme$='dark'] .glass[data-material='clear'] {
 	--g-tint: var(--glass-clear-dark);
 }
 @media (prefers-color-scheme: dark) {
@@ -451,6 +562,19 @@ svg [opacity] {
 	}
 	:root:not([data-theme='light']) .glass[data-material='clear'] {
 		--g-tint: var(--glass-clear-dark);
+	}
+}
+/* Dialogs and partial sheets: Regular glass with the 70% white tint in light, 14%
+   in dark. Declared after the material rules so it wins over them. */
+.glass.modal {
+	--g-tint: var(--glass-dialog-light);
+}
+[data-theme$='dark'] .glass.modal {
+	--g-tint: var(--glass-medium-dark);
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) .glass.modal {
+		--g-tint: var(--glass-medium-dark);
 	}
 }
 /* A browser without backdrop-filter gets a near-solid bar, not text on text. */
@@ -490,7 +614,7 @@ svg [opacity] {
 }
 /* Shared by the day rail, the week strip and the Ask source label. */
 .rail-sub {
-	font-size: var(--font-size-sm);
+	font-size: var(--type-fine);
 	font-weight: var(--fw-small);
 	color: var(--text-secondary);
 	font-variant-numeric: tabular-nums;
@@ -596,10 +720,12 @@ svg [opacity] {
 	transform: scale(0.97);
 }
 .btn--compact {
+	--gi-grow: 3px; /* press glass: 4px on a 36px control is an 11% grow */
 	padding: 6px 12px;
 	font-size: var(--font-size-sm);
 }
 .btn--icon {
+	--gi-grow: 3px;
 	flex: 0 0 auto;
 	width: 36px;
 	height: 36px;
@@ -620,12 +746,29 @@ svg [opacity] {
 	}
 }
 
-/* ===== SEGMENTED CONTROL ===== */
+/* ===== CHIPS — a flat tint for a label that does nothing on press. Anything
+   pressable is a button (.btn.btn--compact), even when it is pill-shaped. ===== */
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	padding: var(--space-1) 10px;
+	border: 0;
+	border-radius: var(--radius-pill);
+	background: var(--fill-subtle);
+	color: var(--text-primary);
+	font-size: var(--font-size-sm);
+	font-weight: var(--fw-tap);
+	line-height: var(--leading-normal);
+}
+
+/* ===== SEGMENTED CONTROL — a flat tint track with a pill thumb on the selected
+   option (class is-active, aria-pressed). No filter, so the labels stay sharp
+   and there is nothing to nest. On a white card it already is the solid version. ===== */
 .seg {
 	display: inline-flex;
 	flex: 0 0 auto;
-	flex-wrap: wrap;
-	justify-content: flex-end;
+	flex-wrap: nowrap; /* never wraps: two to five short options */
 	gap: 2px;
 	padding: 3px;
 	border-radius: var(--radius-pill);
@@ -654,12 +797,13 @@ svg [opacity] {
 .seg button:active {
 	transform: scale(0.96);
 }
-.seg button.on {
+.seg button.is-active {
 	background: var(--thumb);
 	color: var(--text-primary);
 	box-shadow: var(--thumb-shadow);
 }
-.seg button.on:focus-visible {
+/* The ring replaces the thumb shadow on keyboard focus. */
+.seg button.is-active:focus-visible {
 	box-shadow: var(--focus-ring);
 }
 @media (pointer: coarse) {
@@ -669,56 +813,127 @@ svg [opacity] {
 	}
 }
 
-/* ===== SWITCH — a real checkbox under a drawn track and knob ===== */
-.switch {
+/* ===== GLASSSWITCH — a real checkbox (role=switch) under a drawn track and thumb.
+   The thumb is flat white at rest and turns to glass, with near-zero blur, only
+   while it is pressed or dragged. Dragging is src/lib/glass-switch.js. ===== */
+.gswitch {
+	--v: 0;
 	position: relative;
-	width: 52px;
-	height: 32px;
-	flex: 0 0 auto;
+	display: inline-block;
+	-webkit-user-select: none;
+	user-select: none;
+	flex: none;
+	box-sizing: border-box;
+	width: var(--glass-switch-track-width);
+	height: var(--glass-switch-track-height);
+	border: 1px solid var(--control-outline);
+	border-radius: var(--radius-pill);
+	background: var(--switch-off);
+	cursor: pointer;
+	touch-action: pan-y;
+	transition: background 0.2s var(--ease);
+	/* a flat copy of the card colour keeps the pressed thumb readable over a thin track */
+	--thumb-glass:
+		linear-gradient(var(--glass-clear-light), var(--glass-clear-light)),
+		color-mix(in srgb, var(--surface) 60%, transparent);
 }
-.switch input {
-	display: block;
-	opacity: 0;
+[data-theme$='dark'] .gswitch {
+	--thumb-glass:
+		linear-gradient(var(--glass-clear-dark), var(--glass-clear-dark)),
+		color-mix(in srgb, var(--surface) 60%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) .gswitch {
+		--thumb-glass:
+			linear-gradient(var(--glass-clear-dark), var(--glass-clear-dark)),
+			color-mix(in srgb, var(--surface) 60%, transparent);
+	}
+}
+.gswitch:has(> input:checked) {
+	--v: 1;
+	background: var(--accent-fill);
+}
+.gswitch:has(> input:disabled) {
+	opacity: 0.4;
+	cursor: default;
+}
+/* The overlay that receives the press: transparent, over the whole track. */
+.gswitch > input {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
 	width: 100%;
 	height: 100%;
 	margin: 0;
-	cursor: pointer;
-}
-.switch .track {
-	position: absolute;
-	inset: 0;
-	background: var(--switch-off);
-	border-radius: var(--radius-pill);
-	transition: background 0.2s var(--ease);
-	pointer-events: none;
-}
-.switch .knob {
-	position: absolute;
-	top: 2px;
-	left: 2px;
-	width: 28px;
-	height: 28px;
-	background: var(--on-accent-fill);
-	border-radius: var(--radius-pill);
-	box-shadow: var(--knob-shadow);
-	transition: transform 0.22s var(--ease-spring);
-	pointer-events: none;
-}
-.switch input:checked + .track {
-	background: var(--accent-fill);
-}
-.switch input:checked + .track + .knob {
-	transform: translateX(20px);
+	opacity: 0;
+	cursor: inherit;
 }
 /* The checkbox is transparent, so its ring is drawn on the track. */
-.switch input:focus-visible + .track {
+.gswitch:has(> input:focus-visible) {
 	box-shadow: var(--focus-ring);
 }
+.gswitch-thumb {
+	position: absolute;
+	top: 1px;
+	left: 1px;
+	--tx: calc(
+		(var(--glass-switch-track-width) - var(--glass-thumb-width) - 4px) * var(--v)
+	); /* one thumb-width of travel is 20px */
+	box-sizing: border-box;
+	width: var(--glass-thumb-width);
+	height: var(--glass-thumb-height);
+	border: 1px solid var(--control-outline);
+	border-radius: var(--radius-pill);
+	background: var(--switch-knob);
+	box-shadow: var(--knob-shadow);
+	transform: translateX(var(--tx, 0px)) scale(var(--ts, 1));
+	pointer-events: none;
+	transition:
+		transform 0.35s var(--ease-spring),
+		background 0.15s var(--ease),
+		border-color 0.15s var(--ease),
+		box-shadow 0.15s var(--ease);
+}
+.gswitch.is-dragging .gswitch-thumb {
+	transition:
+		transform 0s,
+		background 0.15s var(--ease),
+		border-color 0.15s var(--ease),
+		box-shadow 0.15s var(--ease);
+}
+/* Pressed: glass with near-zero blur, no other material. */
+.gswitch:active .gswitch-thumb,
+.gswitch[data-pressed] .gswitch-thumb,
+.gswitch.is-dragging .gswitch-thumb {
+	--ts: var(--glass-thumb-press-scale);
+	background: var(--thumb-glass);
+	border-color: var(--glass-border-clear);
+	-webkit-backdrop-filter: blur(var(--glass-thumb-blur)) saturate(160%);
+	backdrop-filter: blur(var(--glass-thumb-blur)) saturate(160%);
+	box-shadow: var(--glass-specular), var(--glass-thumb-shadow);
+}
+/* A 44px hit area around the 28px track (the inset starts inside the 1px border, so 9px, not 8). */
 @media (pointer: coarse) {
-	.switch::after {
+	.gswitch::after {
 		content: '';
 		position: absolute;
-		inset: calc(-1 * var(--space-2)) calc(-1 * var(--space-1));
+		inset: calc(-1 * var(--space-2) - 1px) calc(-1 * var(--space-1) - 1px);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.gswitch .gswitch-thumb {
+		--ts: 1 !important;
+	}
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+	.gswitch:active .gswitch-thumb,
+	.gswitch[data-pressed] .gswitch-thumb,
+	.gswitch.is-dragging .gswitch-thumb {
+		background: var(--modal-bg);
+		border-color: var(--control-outline);
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+		box-shadow: var(--glass-thumb-shadow);
 	}
 }
 
@@ -742,19 +957,33 @@ svg [opacity] {
 	--input-bg: var(--bg);
 }
 .input::placeholder {
-	color: var(--text-tertiary);
+	color: var(--text-tertiary); /* the one text use of tertiary */
+}
+/* A field has a visible label; the placeholder is not the label. */
+.field {
+	display: grid;
+	gap: var(--space-2);
+}
+.field label {
+	font-size: var(--font-size-sm);
+	font-weight: var(--fw-tap);
+	line-height: var(--leading-normal);
 }
 .input:focus-visible {
 	border-color: var(--accent);
 }
 
-/* ===== HEADER (top nav): a Standard-preset capsule, Opaque material, because
-   long text and colour scroll under it. Brand left, links after it. ===== */
+/* ===== HEADER (top nav): Standard preset, Clear material, Mixed variant: the
+   capsule plus the progressive blur band behind it (.nav-band, a sibling placed
+   before the header). Brand left, links after it. The links stay in the capsule
+   at every width, phones included (owner decision: no bottom tab bar). ===== */
 .site-header {
 	position: fixed;
-	top: var(--space-4);
-	left: var(--space-4);
-	right: var(--space-4);
+	/* 16 from the edge, plus the device's safe area (a notch, a status bar) when the page
+	   draws under it. Outside such a case env() is 0 and nothing changes. */
+	top: calc(var(--space-4) + env(safe-area-inset-top, 0px));
+	left: max(var(--space-4), env(safe-area-inset-left, 0px));
+	right: max(var(--space-4), env(safe-area-inset-right, 0px));
 	max-width: var(--page-max);
 	margin-inline: auto;
 	height: var(--bar-h);
@@ -813,17 +1042,20 @@ svg [opacity] {
 		background var(--t-fast),
 		color var(--t-fast);
 }
+/* The capsule floats over moving cards, day bars and the big countdown, so the
+   links are full ink (navigation.md: .site-header--media), not secondary grey. */
+.site-header--media .navbtn {
+	color: var(--text-primary);
+}
 .navbtn:hover {
 	color: var(--text-primary);
 	background: var(--nav-hover);
 }
-.navbtn.on {
-	background: var(--thumb);
+/* The current page is the neutral selected fill, one step above hover, so a
+   hovered link never looks current and state does not rest on colour alone. */
+.navbtn[aria-current='page'] {
 	color: var(--text-primary);
-	box-shadow: var(--thumb-shadow);
-}
-.navbtn.on:focus-visible {
-	box-shadow: var(--focus-ring);
+	background: var(--selected-fill);
 }
 @media (pointer: coarse) {
 	.navbtn {
@@ -887,10 +1119,14 @@ svg [opacity] {
 	display: inline-flex;
 	flex: 0 0 auto;
 }
-.navlink:hover,
-.navlink.on {
+.navlink:hover {
 	color: var(--text-primary);
 	background: var(--nav-hover);
+}
+/* The current row is the neutral selected fill, one step above hover. */
+.navlink[aria-current='page'] {
+	color: var(--text-primary);
+	background: var(--selected-fill);
 }
 .sb-controls {
 	margin-top: auto;
@@ -911,13 +1147,13 @@ svg [opacity] {
    each with its own radius and mask. Top nav: the ambient band behind the capsule
    plus a bottom edge. Sidebar: the band turns into a LEFT band (masks to the
    right) and the top edge returns, because there is no toolbar to frost it. ===== */
-.nav-blur-band,
+.nav-band,
 .edge-blur {
 	position: fixed;
 	pointer-events: none;
 	--dir: bottom;
 }
-.nav-blur-band > i,
+.nav-band > i,
 .edge-blur > i {
 	position: absolute;
 	inset: 0;
@@ -932,11 +1168,11 @@ svg [opacity] {
 }
 /* Mixed uses the ambient strengths, half the scroll-edge values, so the band
    does not double-frost the capsule. */
-.nav-blur-band {
+.nav-band {
 	top: 0;
 	left: 0;
 	right: 0;
-	height: 96px;
+	height: calc(96px + env(safe-area-inset-top, 0px));
 	z-index: 120;
 	--b1: 1px;
 	--b2: 1.5px;
@@ -944,7 +1180,7 @@ svg [opacity] {
 	--b4: 4px;
 	--b5: 8px;
 }
-.nav-blur-band > i:nth-child(1) {
+.nav-band > i:nth-child(1) {
 	--b: var(--b1);
 	--m: linear-gradient(
 		to var(--dir),
@@ -955,7 +1191,7 @@ svg [opacity] {
 		transparent 100%
 	);
 }
-.nav-blur-band > i:nth-child(2) {
+.nav-band > i:nth-child(2) {
 	--b: var(--b2);
 	--m: linear-gradient(
 		to var(--dir),
@@ -967,7 +1203,7 @@ svg [opacity] {
 		transparent 100%
 	);
 }
-.nav-blur-band > i:nth-child(3) {
+.nav-band > i:nth-child(3) {
 	--b: var(--b3);
 	--m: linear-gradient(
 		to var(--dir),
@@ -978,7 +1214,7 @@ svg [opacity] {
 		transparent 100%
 	);
 }
-.nav-blur-band > i:nth-child(4) {
+.nav-band > i:nth-child(4) {
 	--b: var(--b4);
 	--m: linear-gradient(
 		to var(--dir),
@@ -988,7 +1224,7 @@ svg [opacity] {
 		transparent 100%
 	);
 }
-.nav-blur-band > i:nth-child(5) {
+.nav-band > i:nth-child(5) {
 	--b: var(--b5);
 	--m: linear-gradient(to var(--dir), var(--mask-opaque) 0%, transparent 20%, transparent 100%);
 }
@@ -1033,13 +1269,15 @@ svg [opacity] {
 }
 
 /* ===== LAYOUT — 16 offset + 56 bar + 28 gap = 100px under the capsule ===== */
-/* The content box is the capsule's box: 16 in from each edge, never wider than
-   --page-max, on every page (Settings narrows itself to a prose column). */
+/* The content box is the capsule's box: the fluid gutter in from each edge (about 20 on a
+   phone; the bar itself sits 16 from the edge), never wider than --page-max, on every page
+   (Settings narrows itself to a prose column). */
 main {
-	width: min(100%, calc(var(--page-max) + 2 * var(--space-4)));
+	width: min(100%, calc(var(--page-max) + 2 * var(--gutter)));
 	margin: 0 auto;
-	padding: calc(var(--space-20) + var(--space-5)) var(--space-4)
-		calc(var(--space-20) + var(--space-3));
+	padding: calc(var(--space-20) + var(--space-5) + env(safe-area-inset-top, 0px))
+		max(var(--gutter), env(safe-area-inset-right, 0px)) calc(var(--space-20) + var(--space-3))
+		max(var(--gutter), env(safe-area-inset-left, 0px));
 }
 /* Side nav, wide screens: the capsule gives way to the sidebar. Below 861px the
    header comes back and the page is the top-nav layout. */
@@ -1054,7 +1292,7 @@ main {
 		padding-left: calc(var(--side-w) + 2 * var(--space-4));
 		padding-top: var(--space-20);
 	}
-	[data-nav='side'] .nav-blur-band {
+	[data-nav='side'] .nav-band {
 		top: 0;
 		bottom: 0;
 		right: auto;
@@ -1065,7 +1303,8 @@ main {
 	[data-nav='side'] .edge-blur--top {
 		display: block;
 	}
-	[data-nav='side'] .ask-fab {
+	[data-nav='side'] .ask-fab,
+	[data-nav='side'] .toast {
 		left: calc(var(--side-w) + 2 * var(--space-4));
 	}
 }
@@ -1085,7 +1324,8 @@ main {
 	}
 }
 
-/* ===== ASK PILL: a floating Standard-preset control, Opaque material ===== */
+/* ===== ASK PILL: a floating Standard-preset control, Clear material, with press
+   glass (data-glass-interact). Hover does not lift it: press glass owns the press. ===== */
 .ask-fab {
 	position: fixed;
 	z-index: 150;
@@ -1097,7 +1337,7 @@ main {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-2);
-	height: 50px;
+	height: var(--fab-h);
 	padding: 0 var(--space-4);
 	border-radius: var(--radius-pill);
 	box-shadow: var(--glass-capsule-shadow);
@@ -1122,21 +1362,21 @@ main {
 }
 .ask-fab .ic {
 	display: inline-flex;
-	color: var(--accent-text);
+	color: var(--icon); /* a button glyph takes the ink, not the accent */
 }
+/* On Clear glass the '/' hint is full ink: --text-secondary measured 3.2:1 over page text. */
 .ask-fab kbd {
 	font-family: var(--font-mono);
 	font-size: var(--font-size-2xs);
 	font-weight: var(--fw-small);
 	line-height: var(--leading-relaxed);
-	color: var(--text-secondary);
+	color: var(--text-primary);
 	border: 0.5px solid var(--edge-strong);
 	border-radius: var(--radius-xs);
 	padding: 0 var(--space-1);
 }
-.ask-fab:hover {
-	transform: translateY(-2px);
-}
+/* No-script fallback for the press; the script takes over while it is driving
+   (src/lib/glass-interact.css sets transform: none under [data-gi-down]). */
 .ask-fab:active {
 	transform: scale(0.97);
 }
@@ -1150,7 +1390,7 @@ main {
 		display: none;
 	}
 	.ask-fab {
-		width: 50px;
+		width: var(--fab-h);
 		padding: 0;
 		justify-content: center;
 	}
@@ -1169,17 +1409,7 @@ dialog.modal {
 	border-radius: var(--radius-xl);
 	color: var(--text-primary);
 	background: transparent;
-}
-.glass.modal::before {
-	background: var(--glass-dialog-light);
-}
-[data-theme='dark'] .glass.modal::before {
-	background: var(--glass-medium-dark);
-}
-@media (prefers-color-scheme: dark) {
-	:root:not([data-theme='light']) .glass.modal::before {
-		background: var(--glass-medium-dark);
-	}
+	box-shadow: var(--glass-capsule-shadow); /* dialogs take the capsule shadow */
 }
 .modal::backdrop {
 	background: var(--scrim);
@@ -1208,19 +1438,9 @@ body:has(dialog[open]) {
 	right: var(--space-4);
 	z-index: 2;
 }
-/* The glyph is Solar's close-circle; the button is already round, so the ring
-   goes and the X stays. */
-.modal-close svg circle {
-	display: none;
-}
-/* Solar draws the X small inside its ring, so the glyph is scaled up and the
-   (hidden-ring) overflow is clipped by the round button. */
-.modal-close svg {
-	width: var(--space-10);
-	height: var(--space-10);
-}
+/* Copy in a dialog is --text-primary: --text-secondary measures 3.66:1 on the 70% tint. */
 .modal-date {
-	font-size: var(--font-size-xs);
+	font-size: var(--font-size-sm);
 	font-weight: var(--fw-caps);
 	line-height: var(--leading-normal);
 	letter-spacing: var(--tracking-wide);
@@ -1230,7 +1450,8 @@ body:has(dialog[open]) {
 	padding-right: var(--space-10);
 }
 .modal-title {
-	font-size: var(--font-size-xl);
+	font-family: var(--font-display);
+	font-size: var(--font-size-lg);
 	font-weight: var(--fw-title);
 	letter-spacing: var(--tracking-tight);
 	line-height: var(--leading-normal);
@@ -1240,31 +1461,84 @@ body:has(dialog[open]) {
 	display: flex;
 	align-items: flex-start;
 	gap: var(--space-2);
-	font-size: var(--font-size-base);
+	font-size: var(--font-size-md);
+	font-weight: var(--fw-small);
 	line-height: var(--leading-relaxed);
 	color: var(--text-primary);
 	margin-top: var(--space-4);
 }
 .modal-row svg {
 	flex: none;
-	margin-top: 2px;
+	/* centre the 16px glyph on the first line of text */
+	margin-top: calc((var(--font-size-md) * var(--leading-relaxed) - var(--icon-size-sm)) / 2);
 }
-/* Links on dialog glass: full-strength ink, accent underline (blue text fell
-   to about 3.4:1 on the scrimmed light dialog). */
-.modal-row a {
+/* ===== TOAST — a Regular glass capsule at the bottom: one short, passive message
+   (Copy share link, Calendar updated). One at a time; a second replaces the first.
+   It sits above the Ask pill, not on it: --toast-offset is 24 + 50 + 12. Placed after
+   the .glass rules so its position: fixed wins. ===== */
+.toast {
+	position: fixed;
+	left: var(--space-4);
+	right: var(--space-4);
+	bottom: calc(var(--toast-offset) + env(safe-area-inset-bottom, 0px));
+	z-index: 300;
+	width: fit-content;
+	max-width: min(100% - 2 * var(--space-4), var(--toast-max-width));
+	margin-inline: auto;
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: var(--toast-min-height);
+	padding: 0 var(--space-4);
+	border-radius: var(--radius-pill);
+	box-shadow: var(--glass-capsule-shadow);
 	color: var(--text-primary);
-	text-decoration: underline;
-	text-decoration-color: var(--accent);
-	text-underline-offset: 0.2em;
+	font-size: var(--font-size-sm);
+	font-weight: var(--fw-tap);
+	line-height: var(--leading-normal);
+	letter-spacing: var(--tracking-snug);
 }
-.modal-row a:hover {
-	text-decoration-color: currentColor;
+.toast[hidden] {
+	display: none;
 }
+.toast:not([hidden]) {
+	animation: toast-in 0.22s var(--ease-spring);
+}
+.toast[data-leaving] {
+	opacity: 0;
+	transform: translateY(8px);
+	transition:
+		opacity 0.15s var(--ease),
+		transform 0.15s var(--ease);
+}
+@keyframes toast-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px) scale(0.98);
+	}
+}
+.toast-text {
+	min-width: 0;
+	padding-block: var(--space-3);
+	overflow-wrap: anywhere;
+}
+.toast-ic {
+	display: inline-flex;
+	flex: none;
+}
+/* Reduced transparency or more contrast: every glass surface is the near-solid
+   97% surface, blur and highlight off, and the nav and edge bands stop blurring. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
 	.glass::before {
 		background: var(--modal-bg) !important;
+		-webkit-backdrop-filter: none !important;
+		backdrop-filter: none !important;
 	}
-	.glass.modal::before {
+	.glass::after {
+		display: none;
+	}
+	.nav-band > i,
+	.edge-blur > i {
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
 	}

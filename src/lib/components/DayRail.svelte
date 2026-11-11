@@ -87,7 +87,7 @@
 		align-items: stretch;
 	}
 	.rail-row .t {
-		font-size: var(--font-size-sm);
+		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
 		color: var(--text-secondary);
 		font-variant-numeric: tabular-nums;
@@ -98,12 +98,12 @@
 		border-radius: var(--radius-pill);
 	}
 	.rail-row .n {
-		font-size: var(--font-size-base);
+		font-size: var(--type-body);
 		font-weight: var(--fw-tap);
 		line-height: var(--leading-normal);
 	}
 	.rail-row .r {
-		font-size: var(--font-size-sm);
+		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
 		color: var(--text-secondary);
 	}
@@ -133,7 +133,7 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
-		font-size: var(--font-size-sm);
+		font-size: var(--type-fine);
 		font-weight: var(--fw-tap);
 		color: var(--text-secondary);
 		padding: 0 0 var(--space-3);

@@ -1,12 +1,18 @@
 <script>
 	import '../app.css';
+	// After app.css: the press-glass rules must follow the .btn and .glass rules.
+	import '#lib/glass-interact.css';
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
+	import { ICON_SM } from '#lib/icons.js';
+	import { attach } from '#lib/glass-interact.js';
 	import EventModal from '#lib/components/EventModal.svelte';
 	import LogModal from '#lib/components/LogModal.svelte';
+	import Toast from '#lib/components/Toast.svelte';
+	import { toast, dismissToast } from '#lib/toast.svelte.js';
 	import { ACCENTS, ACCENTS_DARK } from '#lib/schedule/data.js';
 	import { settings, importShared } from '#lib/state/settings.svelte.js';
 	import { startClock, nowParts, todayKey, ymdFromKey } from '#lib/state/clock.svelte.js';
@@ -128,7 +134,11 @@
 
 	/** @param {KeyboardEvent} e */
 	function onKey(e) {
-		if (e.key === 'Escape') return closeOverlays();
+		if (e.key === 'Escape') {
+			// Escape closes the topmost layer only: a dialog if one is open, else the toast.
+			if (toast.open && !ui.event && !ui.logOpen) return dismissToast();
+			return closeOverlays();
+		}
 		const t = /** @type {HTMLElement} */ (e.target);
 		const typing = t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable;
 		if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -139,6 +149,8 @@
 
 	onMount(() => {
 		startClock();
+		// Press glass: every [data-glass-interact], now and later (events are delegated).
+		const detachGlass = attach();
 		// From here on a theme switch fades the ground; the first paint never did.
 		const ready = requestAnimationFrame(() => (document.documentElement.dataset.ready = ''));
 		// Drop the query so a reload doesn't import again. Through the router,
@@ -155,28 +167,33 @@
 			if (document.readyState === 'complete') register();
 			else addEventListener('load', register, { once: true });
 		}
-		return () => cancelAnimationFrame(ready);
+		return () => {
+			cancelAnimationFrame(ready);
+			detachGlass();
+		};
 	});
 </script>
 
 <svelte:window onkeydown={onKey} />
 
-<div class="nav-blur-band" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+<div class="nav-band" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 <div class="edge-blur edge-blur--top" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 <div class="edge-blur edge-blur--bottom" aria-hidden="true">
 	<i></i><i></i><i></i><i></i><i></i>
 </div>
 
-<header class="site-header glass" data-material="opaque">
+<!-- Top bar: Standard preset, Clear material, Mixed variant (this capsule plus the
+     .nav-band above it). Press glass on the links is glow only: they sit in a bar. -->
+<header class="site-header site-header--media glass" data-material="clear">
 	<div class="hdr-inner">
 		<div class="brand"><b>Spartan <span>Go</span></b></div>
 		<nav class="tabs" aria-label="Primary">
 			{#each NAV as n (n.path)}
 				<a
 					class="navbtn"
-					class:on={page.url.pathname === n.path}
+					data-glass-interact="glow"
 					aria-current={page.url.pathname === n.path ? 'page' : undefined}
-					href={resolve(n.path)}>{n.label}</a
+					href={resolve(n.path)}><span>{n.label}</span></a
 				>
 			{/each}
 		</nav>
@@ -190,18 +207,17 @@
 			{#each NAV as n (n.path)}
 				<a
 					class="navlink"
-					class:on={page.url.pathname === n.path}
 					aria-current={page.url.pathname === n.path ? 'page' : undefined}
 					href={resolve(n.path)}
 				>
-					<span class="ic"><Icon name={n.icon} size={16} /></span>
+					<span class="ic"><Icon name={n.icon} size={ICON_SM} /></span>
 					{n.label}
 				</a>
 			{/each}
 		</nav>
 		<div class="sb-controls">
 			<button class="navlink" onclick={() => (ui.logOpen = true)}>
-				<span class="ic"><Icon name="spark" size={16} /></span>
+				<span class="ic"><Icon name="spark" size={ICON_SM} /></span>
 				What&rsquo;s new
 			</button>
 			<div class="sb-version">Version {APP_VERSION}</div>
@@ -216,14 +232,17 @@
 </main>
 
 <!-- Ask is the point of the app, so it follows you off the Home page. -->
+<!-- Standard preset, Clear material, press glass (grow). -->
 <button
 	class="ask-fab glass"
-	data-material="opaque"
+	data-material="clear"
+	data-glass-interact
 	aria-label="Ask your schedule"
 	onclick={focusAsk}
 >
-	<span class="ic"><Icon name="ask" /></span><span class="lbl">Ask</span><kbd>/</kbd>
+	<span class="ic"><Icon name="ask" size={ICON_SM} /></span><span class="lbl">Ask</span><kbd>/</kbd>
 </button>
 
 <EventModal />
 <LogModal />
+<Toast />

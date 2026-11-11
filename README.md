@@ -38,7 +38,9 @@ src/lib/state/      shared $state: settings, live calendar (saved for offline),
                     clock, briefing, the Chrome on-device AI
 src/lib/ai/         the Ask prompt, answer validator and cleaner, shared by the
                     server and the on-device model
-src/lib/components/ Stage, day rail, week strip, AI panel, modals
+src/lib/components/ Stage, day rail, week strip, AI panel, modals, Toast
+src/lib/            glass-interact.js (press glass, vendored), glass-switch.js
+                    (the Settings switch drag), toast.svelte.js (the toast state)
 src/lib/server/     server-only: iCal parsing, the free AI provider chain
 src/routes/         Home, /calendar, /settings, and /api/{calendar,summary,ask}
 static/             icons, manifest, and the service worker (offline support)
@@ -47,10 +49,16 @@ static/             icons, manifest, and the service worker (offline support)
 **Changing bell times:** edit `SCHEDULE` in `src/lib/schedule/data.js`, then run
 `npm test`.
 
-**Glass:** every glass layer is built in `src/app.css` from the design system's
-recipe, and the minifier must keep both `backdrop-filter` and
-`-webkit-backdrop-filter`. After a CSS change, check the built CSS
-(`build/_app/immutable/assets/0.*.css`) still has both, not just the dev server.
+**Glass:** glass is only the functional layer: the top bar, sidebar, Ask button, composer, dialogs and
+toasts. Cards, rows and fields are solid. Every glass surface is `.glass` in `src/app.css` (blur on
+`::before`, highlight on `::after`) and `data-material` picks Clear (blur 3: the top bar, the Ask button,
+the composer), the default Regular (blur 8: sidebar, dialogs, toasts) or Opaque (blur 22). Buttons are
+grey glass pills; pressing one runs `src/lib/glass-interact.js`, vendored from the design system's
+hand-off (do not edit its logic, re-copy it). The production minifier must keep both
+`-webkit-backdrop-filter` (written first) and `backdrop-filter` in every rule, so after a CSS change
+check the built CSS (`build/_app/immutable/assets/*.css`), not just the dev server: the counts of
+`-webkit-backdrop-filter` and `backdrop-filter` must match, with the prefixed form first in each rule.
+Under reduced transparency or more contrast every glass surface becomes the 97% `--modal-bg`.
 
 ## AI keys
 
