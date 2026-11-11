@@ -39,7 +39,7 @@ src/lib/state/      shared $state: settings, live calendar (saved for offline),
 src/lib/ai/         the Ask prompt, answer validator and cleaner, shared by the
                     server and the on-device model
 src/lib/components/ Stage, day rail, week strip, AI panel, modals, Toast
-src/lib/            glass-interact.js (press glass, vendored), glass-switch.js
+src/lib/            glass-interact.js (press glass, vendored)
                     (the Settings switch drag), toast.svelte.js (the toast state)
 src/lib/server/     server-only: iCal parsing, the free AI provider chain
 src/routes/         Home, /calendar, /settings, and /api/{calendar,summary,ask}

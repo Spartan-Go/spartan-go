@@ -17,7 +17,6 @@
 	import { APP_VERSION } from '#lib/changelog.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import { ICON_SM } from '#lib/icons.js';
-	import { glassSwitch } from '#lib/glass-switch.js';
 	import { showToast } from '#lib/toast.svelte.js';
 
 	/** @typedef {import('#lib/state/settings.svelte.js').Settings} Settings */
@@ -121,13 +120,13 @@
 	</div>
 {/snippet}
 
-<!-- A GlassSwitch: a real checkbox (role=switch) under a drawn track and thumb. -->
+<!-- The shipped switch (52 by 32): a real checkbox (role=switch) under a drawn track and knob. -->
 {#snippet toggle(
 	/** @type {boolean} */ checked,
 	/** @type {(v:boolean)=>void | Promise<void>} */ onchange,
 	/** @type {string} */ label
 )}
-	<label class="gswitch" use:glassSwitch>
+	<label class="switch">
 		<input
 			type="checkbox"
 			role="switch"
@@ -141,7 +140,6 @@
 				el.checked = checked;
 			}}
 		/>
-		<span class="gswitch-thumb"></span>
 	</label>
 {/snippet}
 

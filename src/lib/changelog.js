@@ -9,7 +9,7 @@ export const CHANGELOG = [
 			'<b>Updated to the design system’s version 19.</b> Same layout, same grey ground and white cards, with its newest rules for text sizes, corners, spacing and colour behind every screen.',
 			'<b>The top bar and the Ask button are clear glass.</b> They are see-through with a soft blur band behind the bar. The sidebar and pop-ups stay the frosted kind. On a phone, Home, Calendar and Settings stay in the top bar.',
 			'<b>Buttons answer a press.</b> They grow a little under your finger, light up where you touch and spring back. With reduced motion on they take one small step instead.',
-			'<b>New switches in Settings.</b> A wider track and a thumb that turns to glass while you hold or drag it. They still work with the keyboard and a screen reader.',
+			'<b>Switches follow the design system.</b> A 52 by 32 track with a white knob that springs across, no outline. They still work with the keyboard and a screen reader.',
 			'<b>Small notices are toasts.</b> “Copied”, “Updated” and the on-device AI download messages now show as a little glass pill above the Ask button instead of changing a button’s label.',
 			'<b>Text sized for the screen.</b> A step smaller on a laptop than on a phone, from the design system’s two size columns.',
 			'<b>Easier to read.</b> Settings fields have labels, links are underlined in the system blue, and turning on reduced transparency or high contrast makes all glass solid.',

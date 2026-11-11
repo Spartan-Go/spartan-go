@@ -256,18 +256,12 @@
 		padding-top: var(--space-4);
 		border-top: 0.5px solid var(--border);
 	}
-	/* The well: solid ground colour inside the white card. The composer, chips
-	   and answer sit on it. */
+	/* No box of its own: a grey well here read as a box inside a box inside a box.
+	   The composer, chips and answer sit straight on the white card. */
 	.ask-card {
-		--r: var(--radius-md); /* the nested-radius rule: an inner shape takes r minus p */
-		--p: var(--space-3);
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-		padding: var(--p);
-		border: 0.5px solid var(--border);
-		border-radius: var(--r);
-		background: var(--bg);
 	}
 	/* The composer: Standard preset, Clear material, a capsule (radius 28 on a 56px
 	   bar). Its send button is the panel's one solid primary. */
@@ -278,15 +272,17 @@
 		height: var(--space-14);
 		padding: 0 var(--space-2) 0 var(--space-4);
 		border-radius: var(--radius-xl);
-		box-shadow: var(--glass-capsule-shadow);
+		/* The Standard preset's soft shadow: the capsule's own (.18) is for a bar floating
+		   over content and smeared dark across a card. */
+		box-shadow: var(--glass-shadow-standard);
 		transition: box-shadow var(--t-fast);
 	}
-	/* The ring follows the chosen accent (BUG-AI-08) and ADDS to the capsule shadow.
+	/* The ring follows the chosen accent (BUG-AI-08) and ADDS to the shadow.
 	   The material does not change while typing: it stays Clear. The same ring is
 	   the flash when the Ask pill sends focus here. */
 	.ask-field:focus-within,
 	.ask-field.flash {
-		box-shadow: var(--focus-ring), var(--glass-capsule-shadow);
+		box-shadow: var(--focus-ring), var(--glass-shadow-standard);
 	}
 	.ask-ic {
 		display: inline-flex;
@@ -326,14 +322,13 @@
 	.ask-chip {
 		flex: 0 0 auto;
 	}
-	/* The answer is a message: solid, the card colour on the well, a hairline.
-	   {#key} remounts it per answer, so the animation plays every time (BUG-AI-21). */
+	/* The answer is a message: solid, the ground colour raised off the white card, a
+	   hairline. {#key} remounts it per answer, so the animation plays every time
+	   (BUG-AI-21). */
 	.ask-answer {
-		background: var(--surface);
+		background: var(--bg);
 		border: 0.5px solid var(--border);
-		/* It sits one padding in from the well's bottom corners: 16 - 12 = 4. The composer is
-		   the one capsule and keeps its own radius. */
-		border-radius: max(0px, calc(var(--r) - var(--p)));
+		border-radius: var(--radius-md);
 		padding: var(--space-4) var(--space-5);
 		/* Clear of the bottom scroll-edge blur when the answer is scrolled in. */
 		scroll-margin-bottom: calc(var(--edge-h) + var(--space-4));
