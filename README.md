@@ -59,6 +59,10 @@ hand-off (do not edit its logic, re-copy it). The production minifier must keep 
 check the built CSS (`build/_app/immutable/assets/*.css`), not just the dev server: the counts of
 `-webkit-backdrop-filter` and `backdrop-filter` must match, with the prefixed form first in each rule.
 Under reduced transparency or more contrast every glass surface becomes the 97% `--modal-bg`.
+The lens (`src/lib/glass-lens.js`, ported from the design system's Lens page) bends the page at the rim
+of the floating capsules only (the top bar, the Ask button, the composer; height 16, amount 34 from the
+`--glass-lens-*` tokens): Chromium only, off under reduced transparency or more contrast, and every other
+browser keeps the plain blur, because Safari and Firefox drop the whole `backdrop-filter` if it holds `url()`.
 
 ## AI keys
 

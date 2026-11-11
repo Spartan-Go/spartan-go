@@ -96,6 +96,10 @@
 	--glass-thumb-press-scale: 1.5;
 	--glass-press-grow: 4px;
 	--glass-press-reduced-scale: 1.02;
+	/* The lens (refraction at a floating capsule's rim, Chromium): how deep the bend
+	   reaches from the rim, and how far the ground shifts at it. Read by src/lib/glass-lens.js. */
+	--glass-lens-height: 16px;
+	--glass-lens-amount: 34px;
 	--glass-glow-peak: 0.15;
 	--glass-glow-flat: 0.08;
 	--glass-glow-peak-reduced: 0.1;
@@ -576,6 +580,16 @@ textarea {
 	:root:not([data-theme='light']) .glass.modal {
 		--g-tint: var(--glass-medium-dark);
 	}
+}
+/* THE LENS, floating capsules only (the header, the Ask pill, the composer): src/lib/glass-lens.js
+   sets data-lens="on" and --g-lens: url(#its-filter) once the element's displacement map is ready.
+   The material's own blur stays in front of it, so Clear keeps blur(3px) and any other material would
+   keep its own. Chromium only; every other browser, a solid surface (the reduced-transparency block
+   below wins with !important) and the moments before the map is ready keep the plain material above.
+   Same pair order as .glass::before: prefixed first, unprefixed last. */
+.glass[data-lens='on']::before {
+	-webkit-backdrop-filter: var(--g-filter) var(--g-lens);
+	backdrop-filter: var(--g-filter) var(--g-lens);
 }
 /* A browser without backdrop-filter gets a near-solid bar, not text on text. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

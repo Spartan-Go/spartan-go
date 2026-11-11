@@ -12,6 +12,7 @@ export const CHANGELOG = [
 			'<b>Switches follow the design system.</b> A 52 by 32 track with a white knob that springs across, no outline. They still work with the keyboard and a screen reader.',
 			'<b>Small notices are toasts.</b> “Copied”, “Updated” and the on-device AI download messages now show as a little glass pill above the Ask button instead of changing a button’s label.',
 			'<b>Text sized for the screen.</b> A step smaller on a laptop than on a phone, from the design system’s two size columns.',
+			'<b>The glass bends what is behind it.</b> In Chrome and Edge the top bar, the Ask button and the Ask box now refract the page at their rim, so the countdown and day bar curve a little at the edge as they slide underneath. Other browsers keep the plain blur, and reduced transparency turns it off.',
 			'<b>Easier to read.</b> Settings fields have labels, links are underlined in the system blue, and turning on reduced transparency or high contrast makes all glass solid.',
 			'<b>Fixed:</b> turning on Class reminders when notifications were blocked left the switch showing on.'
 		]

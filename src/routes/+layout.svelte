@@ -9,6 +9,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { ICON_SM } from '#lib/icons.js';
 	import { attach } from '#lib/glass-interact.js';
+	import { lens } from '#lib/glass-lens.js';
 	import EventModal from '#lib/components/EventModal.svelte';
 	import LogModal from '#lib/components/LogModal.svelte';
 	import Toast from '#lib/components/Toast.svelte';
@@ -183,8 +184,9 @@
 </div>
 
 <!-- Top bar: Standard preset, Clear material, Mixed variant (this capsule plus the
-     .nav-band above it). Press glass on the links is glow only: they sit in a bar. -->
-<header class="site-header site-header--media glass" data-material="clear">
+     .nav-band above it). Press glass on the links is glow only: they sit in a bar.
+     The lens bends the page at the capsule's rim (Chromium, floating capsules only). -->
+<header class="site-header site-header--media glass" data-material="clear" use:lens>
 	<div class="hdr-inner">
 		<div class="brand"><b>Spartan <span>Go</span></b></div>
 		<nav class="tabs" aria-label="Primary">
@@ -232,11 +234,12 @@
 </main>
 
 <!-- Ask is the point of the app, so it follows you off the Home page. -->
-<!-- Standard preset, Clear material, press glass (grow). -->
+<!-- Standard preset, Clear material, press glass (grow), the lens at the rim. -->
 <button
 	class="ask-fab glass"
 	data-material="clear"
 	data-glass-interact
+	use:lens
 	aria-label="Ask your schedule"
 	onclick={focusAsk}
 >

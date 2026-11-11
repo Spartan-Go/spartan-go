@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import Icon from './Icon.svelte';
 	import { ICON_SM, ICON_TOOLBAR } from '#lib/icons.js';
+	import { lens } from '#lib/glass-lens.js';
 	import { brief, loadBrief } from '#lib/state/brief.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { nowParts } from '#lib/state/clock.svelte.js';
@@ -147,7 +148,7 @@
 	     white card: glass needs a step to register against. No press glass on it:
 	     it holds a text field. -->
 	<div class="ask-card">
-		<div class="ask-field glass" data-material="clear" class:flash bind:this={field}>
+		<div class="ask-field glass" data-material="clear" class:flash bind:this={field} use:lens>
 			<span class="ask-ic"><Icon name="ask" size={ICON_TOOLBAR} /></span>
 			<input
 				bind:this={input}

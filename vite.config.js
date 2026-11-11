@@ -21,6 +21,9 @@ export default defineConfig({
 				test: {
 					name: 'server',
 					environment: 'node',
+					// The engine's invariant sweeps are CPU-heavy: on a busy machine the 5 s default
+					// failed them while no code was wrong.
+					testTimeout: 30_000,
 					include: ['src/**/*.{test,spec}.{js,ts}'],
 					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
 				}
