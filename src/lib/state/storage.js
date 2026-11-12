@@ -9,7 +9,11 @@ export const KEYS = {
 	briefPrefix: 'spartan.brief.',
 	// The last good calendar feed. Without it a cold start offline forgot every
 	// minimum day, assembly and event until the next successful sync.
-	live: 'spartan.live'
+	live: 'spartan.live',
+	// The wallpaper: ONE data URL string (not JSON), a JPEG at most 1600 px on the long side.
+	// Version 1.4 removed the feature but never deleted the key, so students who set a
+	// wallpaper before still have it here. Never rename or reshape it.
+	wallpaper: 'spartan.wallpaper'
 };
 
 /**

@@ -14,6 +14,7 @@ export const CHANGELOG = [
 			'<b>Text sized for the screen.</b> A step smaller on a laptop than on a phone, from the design system’s two size columns.',
 			'<b>The glass bends what is behind it.</b> In Chrome and Edge the top bar, the Ask button and the Ask box now refract the page at their rim, so the countdown and day bar curve a little at the edge as they slide underneath. Other browsers keep the plain blur, and reduced transparency turns it off.',
 			'<b>Easier to read.</b> Settings fields have labels, links are underlined in the system blue, and turning on reduced transparency or high contrast makes all glass solid.',
+			'<b>Wallpapers are back.</b> Settings → Appearance → Wallpaper puts a photo of yours behind the app, and if you set one before version 1.4 took them out, it is still saved on your device and shows again by itself. Your schedule stays readable on any photo: the countdown and titles sit on frosted glass, and the cards stay solid.',
 			'<b>Fixed:</b> turning on Class reminders when notifications were blocked left the switch showing on.'
 		]
 	},

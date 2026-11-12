@@ -5,6 +5,7 @@
 	import { stageMeta, greeting, railSegments } from '#lib/schedule/home.js';
 	import WeekStrip from './WeekStrip.svelte';
 	import Facts from './Facts.svelte';
+	import { wallpaper } from '#lib/state/wallpaper.svelte.js';
 
 	/** @type {{ M: import('#lib/schedule/home.js').StageModel, today: {y:number,m:number,d:number} }} */
 	let { M, today } = $props();
@@ -34,6 +35,11 @@
 		return { main: c.main, tail: ':' + c.sec, urgent: left <= 1 };
 	});
 
+	// The countdown as plain text for assistive tech: "12:34 until the bell" is what the digits say.
+	// One element carries it (role="timer"), so it can be restyled, glass digits included, without
+	// touching how it is read.
+	const clockText = $derived(clock ? `${clock.main}${clock.tail} ${M.label}`.trim() : '');
+
 	// The day bar shows today, or on a day off, the shape of the day you're waiting for.
 	const rail = $derived.by(() => {
 		const live = M.real.length > 0;
@@ -60,42 +66,47 @@
 </script>
 
 <div class="stage-main">
-	<!-- One caption line: the greeting, the date and the day type. -->
-	<div class="stage-eyebrow">
-		<span>{greeting(M.p.hour)} &middot; {eyebrowDate}</span>
-		<span class="swatch" style:background={typeColor(M.type)}></span>
-		<span>{typeLabel(M.type)}</span>
-	</div>
-	<div class="stage-head">
-		<div class="stage-state">{M.state}</div>
-		{#key M.title}<h1 class="stage-title" class:enter={titleChanged}>{M.title}</h1>{/key}
-		{#if meta}<div class="stage-meta">{meta}</div>{/if}
-		<!-- No countdown after the last bell: the label sits with the title,
+	<!-- With a wallpaper on, the hero (everything that would sit bare on the photo) is one big Regular glass
+	     card: the glass cards of the design system, copy in --text-primary. Without one it is not a card at
+	     all, just the same column on the flat ground. Facts is a solid card and stays outside it. -->
+	<div class="stage-plate plate" class:glass={wallpaper.src}>
+		<!-- One caption line: the greeting, the date and the day type. -->
+		<div class="stage-eyebrow">
+			<span>{greeting(M.p.hour)} &middot; {eyebrowDate}</span>
+			<span class="swatch" style:background={typeColor(M.type)}></span>
+			<span>{typeLabel(M.type)}</span>
+		</div>
+		<div class="stage-head">
+			<div class="stage-state">{M.state}</div>
+			{#key M.title}<h1 class="stage-title" class:enter={titleChanged}>{M.title}</h1>{/key}
+			{#if meta}<div class="stage-meta">{meta}</div>{/if}
+			<!-- No countdown after the last bell: the label sits with the title,
 		     not in an empty clock-sized gap. -->
-		{#if !clock && M.label}<div class="stage-meta">{M.label}</div>{/if}
+			{#if !clock && M.label}<div class="stage-meta">{M.label}</div>{/if}
+		</div>
+		{#if clock}
+			<div class="stage-time">
+				<div class="stage-clock" class:urgent={clock.urgent} role="timer" aria-label={clockText}>
+					{clock.main}<span class="sec">{clock.tail}</span>
+				</div>
+				<div class="stage-clock-label">{M.label}</div>
+			</div>
+		{/if}
+		{#if rail}
+			<div>
+				<div class="stage-rail">
+					{#each rail.segs as s, i (i)}
+						<i class={s.cls} style:flex-basis="{s.basis}%" style:background={segColor(s.p)}></i>
+					{/each}
+					{#if rail.mark !== null}<span class="nowmark" style:left="{rail.mark}%"></span>{/if}
+				</div>
+				<div class="stage-ends">
+					<span>{fmtTime(rail.start)}</span><span>{fmtTime(rail.end)}</span>
+				</div>
+			</div>
+		{/if}
+		<WeekStrip {today} />
 	</div>
-	{#if clock}
-		<div class="stage-time">
-			<div class="stage-clock" class:urgent={clock.urgent}>
-				{clock.main}<span class="sec">{clock.tail}</span>
-			</div>
-			<div class="stage-clock-label">{M.label}</div>
-		</div>
-	{/if}
-	{#if rail}
-		<div>
-			<div class="stage-rail">
-				{#each rail.segs as s, i (i)}
-					<i class={s.cls} style:flex-basis="{s.basis}%" style:background={segColor(s.p)}></i>
-				{/each}
-				{#if rail.mark !== null}<span class="nowmark" style:left="{rail.mark}%"></span>{/if}
-			</div>
-			<div class="stage-ends">
-				<span>{fmtTime(rail.start)}</span><span>{fmtTime(rail.end)}</span>
-			</div>
-		</div>
-	{/if}
-	<WeekStrip {today} />
 	<Facts {M} {today} />
 </div>
 
@@ -105,6 +116,22 @@
 		flex-direction: column;
 		gap: var(--space-6);
 		min-width: 0;
+	}
+	/* The hero column. Layout-identical to before without a wallpaper (the same flex column and gap that
+	   .stage-main used to be); with one it is a card, so it takes padding. */
+	.stage-plate {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-6);
+		min-width: 0;
+	}
+	.stage-plate:global(.glass) {
+		padding: var(--space-6);
+	}
+	@media (max-width: 520px) {
+		.stage-plate:global(.glass) {
+			padding: var(--space-5);
+		}
 	}
 	.stage-eyebrow {
 		font-size: var(--font-size-sm);

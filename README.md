@@ -35,10 +35,12 @@ src/lib/schedule/   pure logic, no UI: bell tables (data.js), the day-type
                     engine, Home/Calendar/briefing models, and the offline
                     answer engine (answers.js). Tested.
 src/lib/state/      shared $state: settings, live calendar (saved for offline),
-                    clock, briefing, the Chrome on-device AI
+                    clock, briefing, the Chrome on-device AI, the wallpaper
+                    (wallpaper.svelte.js)
 src/lib/ai/         the Ask prompt, answer validator and cleaner, shared by the
                     server and the on-device model
-src/lib/components/ Stage, day rail, week strip, AI panel, modals, Toast
+src/lib/components/ Stage, day rail, week strip, AI panel, modals, Toast, Wallpaper
+                    (the fixed photo layer behind the app)
 src/lib/            glass-interact.js (press glass, vendored)
                     (the Settings switch drag), toast.svelte.js (the toast state)
 src/lib/server/     server-only: iCal parsing, the free AI provider chain
@@ -59,6 +61,28 @@ hand-off (do not edit its logic, re-copy it). The production minifier must keep 
 check the built CSS (`build/_app/immutable/assets/*.css`), not just the dev server: the counts of
 `-webkit-backdrop-filter` and `backdrop-filter` must match, with the prefixed form first in each rule.
 Under reduced transparency or more contrast every glass surface becomes the 97% `--modal-bg`.
+
+**Wallpaper (opt-in):** Settings → Appearance → Wallpaper sets a photo as the ground, off by default, and
+with none set the app is exactly the flat `#f5f5f7` / `#1c1c1e` ground with solid cards. The photo is the
+`.wallpaper` layer (`src/lib/components/Wallpaper.svelte`, fixed, `z-index: -1`, cover and centred) under a
+wash from `--wallpaper-wash`: a small light wash in light, and the design system's rule in dark, the photo
+dimmed to 62% (38% black). `<html data-wallpaper>` is set while one is on. State, the 1600 px / JPEG .82
+resize and the storage are `src/lib/state/wallpaper.svelte.js`: the value is read once at load, written only
+when a photo is picked or removed, and only a raster `data:image/` string is ever shown (it goes into an
+`<img>`, never into CSS or markup). **How glass reads over a photo:** glass does not adapt to what is behind
+it, so a thin 12% tint cannot hold 4.5:1 on every photo. With a wallpaper on, (1) the bare copy that would sit
+on the photo, the Home hero and the Settings title, captions and footer, sits on a big Regular glass plate (the
+design system's glass cards over imagery; `.plate` in `app.css`, added only while a wallpaper is on); (2) the
+floating chrome (top bar, sidebar, Ask pill, toast) and the plates take `--glass-plate-light` / `-dark`, 50%,
+which is Adaptive glass's rule (the smallest tint that reaches 4.5:1 against the worst cell) solved once for
+the worst possible photo, so it never has to measure the image; (3) copy on glass is `--text-primary`
+(secondary and accent text are remapped to it inside these surfaces, as in dialogs), and (4) content cards
+stay solid and are never put on a plate. Dialogs keep their own 70% tint over the scrim, and the Ask composer
+sits on a solid card. The countdown is one element (`role="timer"`, its text in `aria-label`) so it can be
+restyled, glass digits included, without changing how it is read. Checked on near-white, near-black,
+checker/stripe, wide-band and busy test photos in both themes at 1280 and 390 px, on Home, Settings and
+Calendar, by sampling the real pixels behind every text box: no text sits bare on a photo, and all text on
+glass holds at least 5:1 (large text needs 3:1).
 The lens (`src/lib/glass-lens.js`, ported from the design system's Lens page) bends the page at the rim
 of the floating capsules only (the top bar, the Ask button, the composer; height 16, amount 34 from the
 `--glass-lens-*` tokens): Chromium only, off under reduced transparency or more contrast, and every other
@@ -108,7 +132,10 @@ npx --yes netlify-cli deploy --build --prod
 Students already have data saved and the app installed, so these stay fixed:
 
 - localStorage keys `spartan.settings`, `spartan.names`, `spartan.meta`,
-  `spartan.live`, and `spartan.brief.<MM/DD/YYYY>.<grade>.<early|late>`
+  `spartan.live`, `spartan.wallpaper` and `spartan.brief.<MM/DD/YYYY>.<grade>.<early|late>`
+- `spartan.wallpaper` is one data URL string (not JSON): a JPEG, at most 1600 px on the long side, quality
+  0.82. Version 1.4 took the feature out but never deleted the key, so students who set a wallpaper before
+  still have it, and it shows again by itself. Never rename or reshape it
 - the service worker URL `/serviceWorker.js`
 - the `?import=` share-link format (old links with `+` in them still import)
 

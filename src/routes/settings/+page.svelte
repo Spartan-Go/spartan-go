@@ -1,5 +1,5 @@
 <script>
-	import { onMount, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { ACCENTS, PERIOD_LABELS } from '#lib/schedule/data.js';
 	import { lunchDescription } from '#lib/schedule/engine.js';
 	import {
@@ -14,6 +14,7 @@
 	import { enableNotify } from '#lib/state/notify.js';
 	import { ondevice, checkOnDevice, downloadOnDevice } from '#lib/state/ondevice.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
+	import { wallpaper, setWallpaperFromFile, clearWallpaper } from '#lib/state/wallpaper.svelte.js';
 	import { APP_VERSION } from '#lib/changelog.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import { ICON_SM } from '#lib/icons.js';
@@ -100,6 +101,25 @@
 			? 'Downloading ' + Math.round(ondevice.progress * 100) + '%'
 			: 'Downloading…'
 	);
+
+	// ---- wallpaper. The file input is hidden; the "Choose photo" button opens it, so the control is a real
+	// button that the keyboard and a screen reader reach. The result is a toast (set, removed, or the error).
+	/** @type {HTMLInputElement | undefined} */ let wallInput = $state();
+	/** @type {HTMLButtonElement | undefined} */ let wallChoose = $state();
+	/** @param {Event & { currentTarget: HTMLInputElement }} e */
+	async function pickWallpaper(e) {
+		const input = e.currentTarget;
+		const file = input.files?.[0];
+		// Reset first, so choosing the same file again still fires a change.
+		input.value = '';
+		await setWallpaperFromFile(file);
+	}
+	async function removeWallpaper() {
+		clearWallpaper();
+		// The Remove button is gone now; keep keyboard focus in the row.
+		await tick();
+		wallChoose?.focus();
+	}
 </script>
 
 <svelte:head><title>Settings · Spartan Go</title></svelte:head>
@@ -118,6 +138,11 @@
 			>
 		{/each}
 	</div>
+{/snippet}
+
+<!-- A section caption. With a wallpaper on it is a Regular glass label chip, so it never sits bare on the photo. -->
+{#snippet caption(/** @type {string} */ text)}
+	<h2 class="eyebrow plate plate-chip" class:glass={wallpaper.src}><span>{text}</span></h2>
 {/snippet}
 
 <!-- The shipped switch (52 by 32): a real checkbox (role=switch) under a drawn track and knob. -->
@@ -144,12 +169,13 @@
 {/snippet}
 
 <div class="settings-wrap">
-	<h1 class="set-title">Settings</h1>
+	<!-- With a wallpaper on, the title sits on a Regular glass plate instead of bare on the photo. -->
+	<h1 class="set-title plate plate-title" class:glass={wallpaper.src}><span>Settings</span></h1>
 
 	<!-- Grouped idiom: a caption on the ground, and a solid white card of rows
 	     beneath it with a hairline between rows. -->
 	<section class="group">
-		<h2 class="eyebrow">Your school</h2>
+		{@render caption('Your school')}
 		<div class="surface rows">
 			{#each SCHOOL as row (row.key)}
 				<div class="setting stack">
@@ -194,7 +220,7 @@
 	</section>
 
 	<section class="group">
-		<h2 class="eyebrow">Display</h2>
+		{@render caption('Display')}
 		<div class="surface rows">
 			<div class="setting stack">
 				<div>
@@ -214,7 +240,7 @@
 	</section>
 
 	<section class="group">
-		<h2 class="eyebrow">Appearance</h2>
+		{@render caption('Appearance')}
 		<div class="surface rows">
 			<div class="setting stack">
 				<div>
@@ -249,11 +275,40 @@
 					{/each}
 				</div>
 			</div>
+			<div class="setting stack">
+				<div>
+					<div class="lbl" id="wall-lbl">Wallpaper</div>
+					<div class="desc">Use a photo as your background.</div>
+				</div>
+				<div class="wall-actions" role="group" aria-labelledby="wall-lbl">
+					{#if wallpaper.src}
+						<img class="wall-thumb" src={wallpaper.src} alt="Your current wallpaper" />
+					{/if}
+					<button
+						class="btn btn--compact"
+						data-glass-interact
+						bind:this={wallChoose}
+						onclick={() => wallInput?.click()}><span>Choose photo</span></button
+					>
+					{#if wallpaper.src}
+						<button class="btn btn--compact" data-glass-interact onclick={removeWallpaper}
+							><span>Remove</span></button
+						>
+					{/if}
+					<input
+						type="file"
+						accept="image/*"
+						hidden
+						bind:this={wallInput}
+						onchange={pickWallpaper}
+					/>
+				</div>
+			</div>
 		</div>
 	</section>
 
 	<section class="group">
-		<h2 class="eyebrow">Notifications</h2>
+		{@render caption('Notifications')}
 		<div class="surface rows">
 			<div class="setting">
 				<div>
@@ -282,7 +337,7 @@
 
 	{#if onDeviceShown}
 		<section class="group">
-			<h2 class="eyebrow">Offline</h2>
+			{@render caption('Offline')}
 			<div class="surface rows">
 				<div class="setting">
 					<div>
@@ -307,7 +362,7 @@
 	{/if}
 
 	<section class="group">
-		<h2 class="eyebrow">My classes</h2>
+		{@render caption('My classes')}
 		<div class="surface card">
 			<div class="desc lead">
 				Add your class name, room, and teacher for each period. Leave blank to reset.
@@ -363,7 +418,7 @@
 	</section>
 
 	<section class="group">
-		<h2 class="eyebrow">Share</h2>
+		{@render caption('Share')}
 		<div class="surface card">
 			<div class="desc lead">
 				Send your classes + settings to a friend — opening the link sets up their app instantly.
@@ -388,7 +443,7 @@
 	</section>
 
 	<section class="group">
-		<h2 class="eyebrow">About</h2>
+		{@render caption('About')}
 		<div class="surface card">
 			<p class="about-p">
 				<b>Spartan Go</b> is a student-built bell-schedule app for La Cañada, inspired by LCHS Go.
@@ -416,8 +471,10 @@
 		</div>
 	</div>
 
-	<div class="footer">
-		Made by a student · inspired by LCHS Go<br />Icons: Solar Icon Set, CC BY 4.0, modified
+	<div class="footer plate plate-note" class:glass={wallpaper.src}>
+		<span
+			>Made by a student · inspired by LCHS Go<br />Icons: Solar Icon Set, CC BY 4.0, modified</span
+		>
 	</div>
 </div>
 
@@ -479,6 +536,24 @@
 	.desc.lead {
 		margin-top: 0;
 		margin-bottom: var(--space-4);
+	}
+	/* The wallpaper row: a thumbnail of the saved photo, then the buttons. On a phone the row stacks
+	   (like the other control rows) and the group wraps, so nothing overflows at 320px. */
+	.wall-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		min-width: 0;
+	}
+	.wall-thumb {
+		display: block;
+		flex: 0 0 auto;
+		width: var(--space-14);
+		height: var(--space-10);
+		object-fit: cover;
+		border-radius: var(--radius-xs);
+		border: 0.5px solid var(--border-strong);
 	}
 	.od-btn {
 		flex: 0 0 auto;

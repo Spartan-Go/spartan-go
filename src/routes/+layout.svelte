@@ -13,6 +13,7 @@
 	import EventModal from '#lib/components/EventModal.svelte';
 	import LogModal from '#lib/components/LogModal.svelte';
 	import Toast from '#lib/components/Toast.svelte';
+	import Wallpaper from '#lib/components/Wallpaper.svelte';
 	import { toast, dismissToast } from '#lib/toast.svelte.js';
 	import { ACCENTS, ACCENTS_DARK } from '#lib/schedule/data.js';
 	import { settings, importShared } from '#lib/state/settings.svelte.js';
@@ -176,6 +177,9 @@
 </script>
 
 <svelte:window onkeydown={onKey} />
+
+<!-- The opt-in wallpaper (Settings → Appearance): a fixed ground layer behind everything. Nothing renders without one. -->
+<Wallpaper />
 
 <div class="nav-band" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 <div class="edge-blur edge-blur--top" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>

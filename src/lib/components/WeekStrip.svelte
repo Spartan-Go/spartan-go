@@ -97,6 +97,13 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
+	/* With a wallpaper the hero is a padded glass card, so the five columns are narrower: a label such
+	   as "No school" wraps to a second line there instead of being cut to "No sch…". */
+	:global(.glass) .wk-cell .t {
+		white-space: normal;
+		overflow: visible;
+		text-overflow: clip;
+	}
 	.wk-cell .dot {
 		display: inline-block;
 		width: 4px;

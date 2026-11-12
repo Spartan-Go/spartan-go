@@ -71,6 +71,26 @@
 	--glass-shadow-standard: 0 10px 40px rgba(0, 0, 0, 0.1);
 	--glass-shadow-popover: 0 2px 4px rgba(0, 0, 0, 0.15), 0 8px 15px 6px rgba(0, 0, 0, 0.18);
 
+	/* ===== WALLPAPER — an opt-in photo ground (Settings → Appearance). The photo is the ground
+	   layer; the wash on it follows the theme (light: a small wash; dark: the design system's rule,
+	   "in the dark themes the photo is dimmed to 62%", i.e. 38% black). Glass over a photo is raised
+	   from the 12% / 14% tint to the plate tint: Adaptive glass's rule (the smallest tint that reaches
+	   4.5:1 against the worst cell under the text), solved once for the worst possible photo, so it needs
+	   no measuring. Worst case, light: a black pixel under the 14% wash is #222223, and 50% white over it
+	   is #919191, which holds 6.2:1 for --text-primary (the 12% Clear tint would hold 1.9:1). Dark: a white
+	   pixel at 62% is #9e9e9e, and 50% of #1c1c20 over it is #5d5d5f, which holds 6.6:1 for white (the 14%
+	   Clear tint would hold 3.4:1). Both hold for every other pixel, since the ratio only improves
+	   toward the other extreme. ===== */
+	--wallpaper-wash: rgba(245, 245, 247, 0.14);
+	--glass-plate-light: rgba(255, 255, 255, 0.5);
+	--glass-plate-dark: rgba(28, 28, 32, 0.5);
+	--glass-dialog-photo-light: rgba(
+		255,
+		255,
+		255,
+		0.8
+	); /* light dialog over a photo: 70% reads lower there */
+
 	/* ===== v19 ADDITIONS (2026-11-06): ink, selection, controls, press glass, toast, icons, springs ===== */
 	--link: #0055b3; /* link text on every surface, underlined in running text: 6.5:1 on #f5f5f7, 7.1:1 on white */
 	--caret: var(--text-primary); /* the text caret is the ink, never --accent-fill */
@@ -309,6 +329,7 @@
 	--nav-hover: rgba(255, 255, 255, 0.06);
 	--blk-break: #6a6a72;
 	--blk-none: #6a6a72;
+	--wallpaper-wash: rgba(0, 0, 0, 0.38);
 }
 /* Without script (or before it runs) the system theme still applies: the dark
    tokens are mirrored under the media query, guarded so an explicit light choice
@@ -349,6 +370,7 @@
 		--nav-hover: rgba(255, 255, 255, 0.06);
 		--blk-break: #6a6a72;
 		--blk-none: #6a6a72;
+		--wallpaper-wash: rgba(0, 0, 0, 0.38);
 	}
 }
 /* Blue is the system accent. Small blue text on the #f5f5f7 ground falls to
@@ -1485,6 +1507,109 @@ body:has(dialog[open]) {
 	display: inline-flex;
 	flex: none;
 }
+/* ===== WALLPAPER — the ground layer and what changes while one is on (<html data-wallpaper>, set
+   by src/lib/state/wallpaper.svelte.js). With no wallpaper none of this applies: the ground is the flat
+   --bg and the cards are exactly as above. Z-index: the ground -1, content 1, scroll-edge bands 90 to 120,
+   glass 150 and up (the design system's order). ===== */
+.wallpaper {
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	overflow: hidden;
+	pointer-events: none;
+	background: var(--bg); /* the flat ground, until the photo has decoded and fades in */
+	opacity: 0;
+	transition: opacity var(--t-med);
+}
+/* The large viewport, so a phone's collapsing toolbar never re-crops the photo. */
+@supports (height: 100lvh) {
+	.wallpaper {
+		height: 100lvh;
+	}
+}
+.wallpaper[data-ready] {
+	opacity: 1;
+}
+.wallpaper img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover; /* cover, centred, no repeat: the old wallpaper's background-size and position */
+	object-position: center;
+	-webkit-user-select: none;
+	user-select: none;
+}
+.wallpaper::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: var(--wallpaper-wash);
+}
+
+/* Glass over a photo. The floating chrome (top bar, sidebar, Ask pill, toast) and the plates take the
+   plate tint, and copy on glass is --text-primary (the dialog rule: secondary and accent text measure
+   1.8 to 3.7:1 on glass). Dialogs keep their own 70% tint over the scrim, and the composer sits on a
+   solid card, so neither is listed. Same order as the material rules above: the dark pair after. */
+[data-wallpaper] :is(.site-header, .site-sidebar, .ask-fab, .toast, .plate) {
+	--g-tint: var(--glass-plate-light);
+	--text-secondary: var(--text-primary);
+	--accent-text: var(--text-primary);
+}
+[data-wallpaper][data-theme$='dark'] :is(.site-header, .site-sidebar, .ask-fab, .toast, .plate) {
+	--g-tint: var(--glass-plate-dark);
+}
+@media (prefers-color-scheme: dark) {
+	:root[data-wallpaper]:not([data-theme='light'])
+		:is(.site-header, .site-sidebar, .ask-fab, .toast, .plate) {
+		--g-tint: var(--glass-plate-dark);
+	}
+}
+
+/* A dialog over a photo. The scrim darkens the photo behind it, so the 70% white tint reads lower than it
+   does over the flat ground: the blue link measured 4.39:1 over a near-black photo. It takes 80% there. */
+[data-wallpaper]:not([data-theme$='dark']) .glass.modal {
+	--g-tint: var(--glass-dialog-photo-light);
+}
+
+/* THE PLATES. Bare copy that would sit straight on the photo (the Home hero, a page title, a section
+   caption) sits on Regular glass instead: the design system's glass cards over imagery, with the label
+   chip and the glass plate of its Glass text page. A plate is the .glass class (so it is the same
+   ::before material, both backdrop-filter forms, and the 97% surface under reduced transparency), added
+   only while a wallpaper is on, with .plate for the tint and ink above. Solid content cards stay solid
+   and are never put on a plate. */
+.glass.plate-title,
+.glass.plate-chip,
+.glass.plate-note {
+	width: fit-content;
+	max-width: 100%;
+}
+.glass.plate-title {
+	padding: var(--space-3) var(--space-6);
+	border-radius: var(--radius-pill);
+}
+.glass.plate-chip {
+	padding: var(--space-1) var(--space-3);
+	border-radius: var(--radius-pill);
+}
+.glass.plate-note {
+	padding: var(--space-3) var(--space-5);
+	margin-inline: auto;
+}
+/* A page enters by moving only while a wallpaper is on: an opacity animation makes the page a backdrop
+   root, and the plates would have no photo to blur until it ended. */
+[data-wallpaper] .page.enter {
+	animation-name: fade-move;
+}
+@keyframes fade-move {
+	from {
+		transform: translateY(8px);
+	}
+	to {
+		transform: none;
+	}
+}
+
 /* Reduced transparency or more contrast: every glass surface is the near-solid
    97% surface, blur and highlight off, and the nav and edge bands stop blurring. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
