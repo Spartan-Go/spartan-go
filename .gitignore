@@ -22,3 +22,6 @@ Thumbs.db
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# Usage-count counters from a local dev server (src/lib/server/statsStore.js)
+.stats-dev/

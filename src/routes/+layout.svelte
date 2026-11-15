@@ -12,20 +12,28 @@
 	import { lens } from '#lib/glass-lens.js';
 	import EventModal from '#lib/components/EventModal.svelte';
 	import LogModal from '#lib/components/LogModal.svelte';
+	import PrivacyModal from '#lib/components/PrivacyModal.svelte';
+	import WhatsNew from '#lib/components/WhatsNew.svelte';
 	import Toast from '#lib/components/Toast.svelte';
 	import Wallpaper from '#lib/components/Wallpaper.svelte';
 	import { toast, dismissToast } from '#lib/toast.svelte.js';
 	import { ACCENTS, ACCENTS_DARK } from '#lib/schedule/data.js';
-	import { settings, importShared } from '#lib/state/settings.svelte.js';
+	import { settings, importShared, shareCodeFromUrl } from '#lib/state/settings.svelte.js';
 	import { startClock, nowParts, todayKey, ymdFromKey } from '#lib/state/clock.svelte.js';
 	import { syncCalendar } from '#lib/state/live.svelte.js';
 	import { loadBrief } from '#lib/state/brief.svelte.js';
 	import { checkNotifications } from '#lib/state/notify.js';
 	import { ui, closeOverlays } from '#lib/state/ui.svelte.js';
+	import { whatsNew, planWhatsNew } from '#lib/state/whatsnew.svelte.js';
+	import { startStats } from '#lib/state/stats.svelte.js';
 	import { APP_VERSION } from '#lib/changelog.js';
 
 	/** @type {{ children: import('svelte').Snippet }} */
 	let { children } = $props();
+
+	// The owner's /admin dashboard draws its own bar and has none of the app's chrome: no capsule, sidebar, Ask
+	// pill, scroll edges or wallpaper. Nothing in the app links to it.
+	const bare = $derived(/^\/admin(\/|$)/.test(page.url.pathname));
 
 	const NAV = /** @type {const} */ ([
 		{ path: '/', label: 'Home', icon: 'home' },
@@ -33,16 +41,21 @@
 		{ path: '/settings', label: 'Settings', icon: 'gear' }
 	]);
 
+	// ---- "What's new": decided first of all, before a share-link import or the first calendar sync
+	// writes anything, because either would make a brand-new phone look like a returning one.
+	planWhatsNew();
+
 	// ---- URL handling: runs BEFORE the first render, so an imported theme,
 	// nav and accent apply on this same load (PLAT-25).
 	const params = new URLSearchParams(location.search);
 	/** @type {string | null} */
 	let deepLink = null;
-	if (params.has('import')) {
+	// New share links carry their code after a "#", which a browser never sends to the website; links made before
+	// 2.2 carry it after a "?" and still work (BUG-SET-01 explains the "+" repair inside).
+	const shareCode = shareCodeFromUrl(location.search, location.hash);
+	if (shareCode !== null) {
 		try {
-			// Legacy links put raw base64 in the URL, so a "+" arrives as a space.
-			// Put it back, which also keeps those old links working (BUG-SET-01).
-			importShared(String(params.get('import')).replace(/ /g, '+'));
+			importShared(shareCode);
 		} catch {
 			/* malformed link: keep the student's existing data (PLAT-17) */
 		}
@@ -50,7 +63,7 @@
 	// Separate from the import, so a bad import can't cancel the deep link (BUG-SET-02).
 	if (params.has('calendar')) deepLink = '/calendar';
 	else if (params.has('settings')) deepLink = '/settings';
-	const hadQuery = location.search !== '';
+	const hadQuery = location.search !== '' || shareCode !== null;
 
 	// ---- theme: follows the system unless the student picked one.
 	let systemDark = $state(matchMedia('(prefers-color-scheme: dark)').matches);
@@ -103,6 +116,9 @@
 	let synced = $state(false);
 	$effect(() => {
 		const grade = settings.grade;
+		// The owner's dashboard has no schedule on it, so it neither fetches the calendar nor asks for a briefing
+		// (which is an AI call). Leaving it for a page that does runs this effect again.
+		if (bare) return;
 		// untrack: syncCalendar reads live.grade, which it also writes. Tracked,
 		// that re-ran this effect and fetched the feed twice.
 		untrack(() => {
@@ -126,7 +142,7 @@
 	});
 
 	function focusAsk() {
-		if (ui.event || ui.logOpen) return; // don't scroll the page behind a modal (BUG-AI-20)
+		if (ui.event || ui.logOpen || ui.privacyOpen || whatsNew.open) return; // don't scroll the page behind a modal (BUG-AI-20)
 		ui.askPending = true;
 		// reset: false. The router otherwise resets the page to the top right after
 		// the Ask panel mounts, cancelling its scroll to the composer (the composer
@@ -138,12 +154,13 @@
 	function onKey(e) {
 		if (e.key === 'Escape') {
 			// Escape closes the topmost layer only: a dialog if one is open, else the toast.
-			if (toast.open && !ui.event && !ui.logOpen) return dismissToast();
+			if (toast.open && !ui.event && !ui.logOpen && !ui.privacyOpen && !whatsNew.open)
+				return dismissToast();
 			return closeOverlays();
 		}
 		const t = /** @type {HTMLElement} */ (e.target);
 		const typing = t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable;
-		if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+		if (e.key === '/' && !bare && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
 			e.preventDefault();
 			focusAsk();
 		}
@@ -169,9 +186,13 @@
 			if (document.readyState === 'complete') register();
 			else addEventListener('load', register, { once: true });
 		}
+		// Anonymous usage counts: about 5 seconds after the app is up and idle, and only if the student has
+		// them on and the server says collection is on (src/lib/state/stats.svelte.js). Never on /admin.
+		const stopStats = startStats();
 		return () => {
 			cancelAnimationFrame(ready);
 			detachGlass();
+			stopStats();
 		};
 	});
 </script>
@@ -179,77 +200,87 @@
 <svelte:window onkeydown={onKey} />
 
 <!-- The opt-in wallpaper (Settings → Appearance): a fixed ground layer behind everything. Nothing renders without one. -->
-<Wallpaper />
+{#if !bare}
+	<Wallpaper />
+{/if}
 
-<div class="nav-band" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-<div class="edge-blur edge-blur--top" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-<div class="edge-blur edge-blur--bottom" aria-hidden="true">
-	<i></i><i></i><i></i><i></i><i></i>
-</div>
+{#if !bare}
+	<div class="nav-band" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+	<div class="edge-blur edge-blur--top" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+	<div class="edge-blur edge-blur--bottom" aria-hidden="true">
+		<i></i><i></i><i></i><i></i><i></i>
+	</div>
 
-<!-- Top bar: Standard preset, Clear material, Mixed variant (this capsule plus the
+	<!-- Top bar: Standard preset, Clear material, Mixed variant (this capsule plus the
      .nav-band above it). Press glass on the links is glow only: they sit in a bar.
      The lens bends the page at the capsule's rim (Chromium, floating capsules only). -->
-<header class="site-header site-header--media glass" data-material="clear" use:lens>
-	<div class="hdr-inner">
-		<div class="brand"><b>Spartan <span>Go</span></b></div>
-		<nav class="tabs" aria-label="Primary">
-			{#each NAV as n (n.path)}
-				<a
-					class="navbtn"
-					data-glass-interact="glow"
-					aria-current={page.url.pathname === n.path ? 'page' : undefined}
-					href={resolve(n.path)}><span>{n.label}</span></a
-				>
-			{/each}
-		</nav>
-	</div>
-</header>
-
-<aside class="site-sidebar glass" data-material="standard" aria-label="Sidebar">
-	<div class="sb-inner">
-		<div class="sb-brand"><b>Spartan <span>Go</span></b></div>
-		<nav class="sb-nav" aria-label="Primary">
-			{#each NAV as n (n.path)}
-				<a
-					class="navlink"
-					aria-current={page.url.pathname === n.path ? 'page' : undefined}
-					href={resolve(n.path)}
-				>
-					<span class="ic"><Icon name={n.icon} size={ICON_SM} /></span>
-					{n.label}
-				</a>
-			{/each}
-		</nav>
-		<div class="sb-controls">
-			<button class="navlink" onclick={() => (ui.logOpen = true)}>
-				<span class="ic"><Icon name="spark" size={ICON_SM} /></span>
-				What&rsquo;s new
-			</button>
-			<div class="sb-version">Version {APP_VERSION}</div>
+	<header class="site-header site-header--media glass" data-material="clear" use:lens>
+		<div class="hdr-inner">
+			<div class="brand"><b>Spartan <span>Go</span></b></div>
+			<nav class="tabs" aria-label="Primary">
+				{#each NAV as n (n.path)}
+					<a
+						class="navbtn"
+						data-glass-interact="glow"
+						aria-current={page.url.pathname === n.path ? 'page' : undefined}
+						href={resolve(n.path)}><span>{n.label}</span></a
+					>
+				{/each}
+			</nav>
 		</div>
-	</div>
-</aside>
+	</header>
 
-<main>
-	{#key page.url.pathname}<section class="page" class:enter={navigated}>
+	<aside class="site-sidebar glass" data-material="standard" aria-label="Sidebar">
+		<div class="sb-inner">
+			<div class="sb-brand"><b>Spartan <span>Go</span></b></div>
+			<nav class="sb-nav" aria-label="Primary">
+				{#each NAV as n (n.path)}
+					<a
+						class="navlink"
+						aria-current={page.url.pathname === n.path ? 'page' : undefined}
+						href={resolve(n.path)}
+					>
+						<span class="ic"><Icon name={n.icon} size={ICON_SM} /></span>
+						{n.label}
+					</a>
+				{/each}
+			</nav>
+			<div class="sb-controls">
+				<button class="navlink" onclick={() => (ui.logOpen = true)}>
+					<span class="ic"><Icon name="spark" size={ICON_SM} /></span>
+					What&rsquo;s new
+				</button>
+				<div class="sb-version">Version {APP_VERSION}</div>
+			</div>
+		</div>
+	</aside>
+{/if}
+
+<main class:bare>
+	{#key page.url.pathname}<section class="page" class:enter={navigated && !bare}>
 			{@render children()}
 		</section>{/key}
 </main>
 
 <!-- Ask is the point of the app, so it follows you off the Home page. -->
 <!-- Standard preset, Clear material, press glass (grow), the lens at the rim. -->
-<button
-	class="ask-fab glass"
-	data-material="clear"
-	data-glass-interact
-	use:lens
-	aria-label="Ask your schedule"
-	onclick={focusAsk}
->
-	<span class="ic"><Icon name="ask" size={ICON_SM} /></span><span class="lbl">Ask</span><kbd>/</kbd>
-</button>
+{#if !bare}
+	<button
+		class="ask-fab glass"
+		data-material="clear"
+		data-glass-interact
+		use:lens
+		aria-label="Ask your schedule"
+		onclick={focusAsk}
+	>
+		<span class="ic"><Icon name="ask" size={ICON_SM} /></span><span class="lbl">Ask</span><kbd
+			>/</kbd
+		>
+	</button>
+{/if}
 
 <EventModal />
 <LogModal />
+<PrivacyModal />
+<WhatsNew />
 <Toast />

@@ -10,7 +10,8 @@ Live: https://spartan-go.netlify.app
 
 - **SvelteKit 3 / Svelte 5** (runes), JavaScript with JSDoc types checked by `svelte-check`
 - **Netlify** via `@sveltejs/adapter-netlify`: the pages are prerendered, and
-  `src/routes/api/*` run as one Netlify Function
+  `src/routes/api/*` run as one Netlify Function. **Netlify Blobs** (`@netlify/blobs`) holds the
+  optional usage counters (see "Privacy and stats")
 - **Vitest** for the schedule engine, **ESLint + Prettier** for style
 
 ## Run it
@@ -36,15 +37,28 @@ src/lib/schedule/   pure logic, no UI: bell tables (data.js), the day-type
                     answer engine (answers.js). Tested.
 src/lib/state/      shared $state: settings, live calendar (saved for offline),
                     clock, briefing, the Chrome on-device AI, the wallpaper
-                    (wallpaper.svelte.js)
+                    (wallpaper.svelte.js), the "What's new" card's saved
+                    version (whatsnew.svelte.js), the anonymous usage counts (stats.svelte.js)
 src/lib/ai/         the Ask prompt, answer validator and cleaner, shared by the
                     server and the on-device model
 src/lib/components/ Stage, day rail, week strip, AI panel, modals, Toast, Wallpaper
-                    (the fixed photo layer behind the app)
+                    (the fixed photo layer behind the app), WhatsNew (the
+                    first-open card after a medium or large update)
 src/lib/            glass-interact.js (press glass, vendored)
-                    (the Settings switch drag), toast.svelte.js (the toast state)
-src/lib/server/     server-only: iCal parsing, the free AI provider chain
-src/routes/         Home, /calendar, /settings, and /api/{calendar,summary,ask}
+                    (the Settings switch drag), toast.svelte.js (the toast state),
+                    changelog.js (the update log and the card's text),
+                    whatsnew.js (which update gets a card: pure, tested)
+src/lib/server/     server-only: iCal parsing, the free AI provider chain, and the usage counters
+                    (stats.js: the rules, pure and tested; statsStore.js: Netlify Blobs on Netlify, files
+                    under .stats-dev/ everywhere else; statsService.js: what is written; statsHttp.js)
+src/lib/            stats-shared.js (the ping schema and the name cleaning, shared by the phone and the
+                    server), privacy.js (the plain-words text the Settings card, its dialog and
+                    docs/privacy.md all use)
+src/lib/            adminView.js (the owner's dashboard as pure functions: reads the summary, makes every figure and
+                    the Impact sentences; tested), components/admin/ (its SVG chart and bar lists, no chart library)
+src/routes/         Home, /calendar, /settings, /api/{calendar,summary,ask}, /api/stats/{config,ping,summary},
+                    and /admin (the owner's dashboard, not linked from the app)
+scripts/            seed-stats.mjs (fake usage counts for trying the dashboard: `npm run stats:seed`)
 static/             icons, manifest, and the service worker (offline support)
 ```
 
@@ -87,6 +101,131 @@ The lens (`src/lib/glass-lens.js`, ported from the design system's Lens page) be
 of the floating capsules only (the top bar, the Ask button, the composer; height 16, amount 34 from the
 `--glass-lens-*` tokens): Chromium only, off under reduced transparency or more contrast, and every other
 browser keeps the plain blur, because Safari and Firefox drop the whole `backdrop-filter` if it holds `url()`.
+
+**What's new card:** the first time a phone opens the app after a medium or large update, a glass dialog
+(`src/lib/components/WhatsNew.svelte`, same recipe as `EventModal` and `LogModal`) introduces it in plain
+words. To add one for a release, give its `CHANGELOG` entry in `src/lib/changelog.js` a `size` (`'large'`,
+`'medium'` or `'small'`; a small one never shows a card) and, for medium and large, a `headline` and 2 to 4
+`highlights` (`icon` from `icons.js`, a 3 to 6 word `title`, ONE short `text` sentence a 12 year old
+understands); `whatsnew.spec.js` fails if one is missing. Which update a phone is shown is
+`decideWhatsNew` in `src/lib/whatsnew.js` (pure, tested): a brand-new phone gets nothing and is recorded as
+up to date, a phone with data but no record gets the current update, a phone that skipped versions gets only
+the newest medium or large one, and the same version is never shown twice. The decision is made in
+`+layout.svelte` before anything else writes to storage (a share-link import or the first calendar sync
+would make a new phone look like a returning one), the card waits about a second after the app is up, and it
+never opens over another dialog, over a text field with the cursor in it, in a background tab or on `/admin`
+(it keeps checking once a second until none of that is true). It re-reads `spartan.seen` right before it
+opens, so a second open tab never shows a version the first tab already dismissed.
+Dismissing it any way (Got it, See everything, Escape, the scrim, the close button) records the version in
+`spartan.seen`; See everything then opens the update log.
+
+## Privacy and stats
+
+The maker can count how many phones use the app, which grade group they are in and which settings they chose,
+with **no accounts and no per-student records**. Everything about it is written for the school's IT team and
+parents in [`docs/privacy.md`](docs/privacy.md): what is collected field by field, what never is, where it is
+stored, how long, who can see it, and the honest limits. A test (`src/lib/privacy.spec.js`) fails if that page
+and the words on the Settings screen stop matching, so change them together.
+
+**It ships OFF.** The server collects nothing, and phones send nothing, until both of these are set in Netlify
+(Site configuration → Environment variables) and the site is deployed:
+
+- `STATS_ENABLED` — `1` turns counting on. Anything else, or not set, is off.
+- `STATS_KEY` — the dashboard key, compared in constant time, **at least 16 characters**. Make it long and random
+  (`openssl rand -hex 24`). With none set, or a shorter one (the server log says so, once), the summary cannot be
+  read by anyone.
+
+Turn it off by changing `STATS_ENABLED` and deploying; the stored counters stay and can still be read with the
+key. For a local dev server, set both in the environment, for example
+`STATS_ENABLED=1 STATS_KEY=dev-dashboard-key npx vite dev`. Off Netlify the counters are plain JSON files in `.stats-dev/`
+(git-ignored; `STATS_DEV_DIR` picks another folder).
+
+How it works, in short:
+
+- A phone (`src/lib/state/stats.svelte.js`), about 5 seconds after the app opens, only if its owner has
+  **Share anonymous usage counts** on (Settings → Privacy, default on) and it has not already counted today:
+  tests that it can save anything (a throwaway `spartan.stats.probe` value, removed at once; a phone that cannot
+  asks and sends nothing), asks `GET /api/stats/config`, and only if the answer is `{"enabled": true}` sends one
+  `POST /api/stats/ping` with a fixed list of fields. No id, no cookie, no referrer. Failures are silent.
+- **A new phone is told first.** The first time the server says it is collecting, a phone that has never been
+  counted shows a one-time toast ("Anonymous usage counts are on. You can turn them off in Settings, under
+  Privacy.") and sends its first count on a later day. If a dialog is open, the note waits for it to close.
+- **It looks again.** Coming back to the app looks again (at most every 30 minutes, so an app left open across
+  midnight counts the new day; once today's count has gone there is no request at all), and a count that fails is
+  tried again after about 3 to 6 minutes, up to three more times.
+- Ask answers are tallied on the phone only while the server has said it is collecting (`on` in `spartan.stats`),
+  and forgotten if it later says it is not, so nothing piles up while counting is off.
+- Turning counting off (Settings) turns **Share my class names** off too (`setShareStats` in
+  `settings.svelte.js`); turning it back on does not turn names on again. A saved `shareStats: false` with
+  `shareClasses: true` reads as both off.
+- The server checks the ping against a strict list (`src/lib/server/stats.js`: unknown keys, values outside
+  their list, or a body over 2 KB are refused with a 400 or 413 that echoes nothing), **adds it into daily
+  counters, and drops it**. Stored (all counters): `daily/YYYY-MM-DD/N` and `totals/N` (8 parts each, `N` 0 to 7:
+  a ping adds itself to one at random so pings that land together rarely write the same file, and readers add the
+  parts up; `statsService.js`), `classes` and `teachers`. Daily parts are deleted after 400 days, lazily. The
+  address, user agent, headers and body are never stored or logged.
+- A second switch, **Share my class names** (off by default), adds the student's class and teacher names to
+  that daily ping, each counted once per phone, never rooms. `normaliseName` in `src/lib/stats-shared.js` is an
+  **allowlist**: a class is kept only if every word is a school word, a modifier such as "ap", a connector or a
+  level (at least one subject word, at most 6 words; "spanish 3" yes, "emma johnson" and "emma.johnson" no), a
+  teacher only as a title and one to three plain words or one plain word that is not a common first name. The
+  vocabulary is data in that file. Names are only totals; the summary returns a name only when at least **5**
+  students share it, and otherwise only _whether_ any were left out, never how many. A full map (2,000 names)
+  drops the name with the fewest students to make room, and the summary says `full`.
+- `GET /api/stats/summary` needs the dashboard key in an `x-stats-key` header (never the URL). A missing,
+  wrong, too-short or unset key gets the same plain 401 **at once** (no delay: it cannot slow parallel guesses
+  and holds a function open; the long random key is the protection). It returns **complete days only** (up to
+  yesterday, Los Angeles time): the installs total up to then, a pings-per-day series for 30 days, the last 7
+  days of every field's spread, version adoption, Ask totals and the top classes and teachers (k = 5). Today's
+  counters are never returned, so two reads around one ping cannot show that ping, and a day with fewer than 5
+  pings has only its total in the daily series (its settings and Ask counts are left out of everything else).
+  All `/api/stats` answers carry `no-store` and `X-Robots-Tag: noindex`, and no CORS headers.
+- **The limit that cannot be fixed without accounts:** anyone who knows the address can send made-up counts, so the
+  5-student rule counts counts, not people, and a small day or name can be forced into view by someone who also has
+  the key. `docs/privacy.md` ("Honest limits") says so in plain words. Per-IP throttles were rejected: they would
+  mean holding IP addresses, and a whole school shares one address.
+- **Netlify Blobs on Netlify.** `statsStore.js` opens the store named `stats` with strong consistency (the
+  adapter's functions use the Request and Context style, so the runtime configures Blobs by itself and no
+  `connectLambda` call is needed), and does read-modify-write with conditional writes (10 tries, with jittered
+  waits) so two pings landing together cannot lose a count. Everywhere else it uses `.stats-dev/` files behind the
+  same five calls (`get`, `set`, `list`, `delete`, `update`). Netlify is told apart from the rest by the adapter's
+  `platform.context`.
+
+### The owner's dashboard (`/admin`)
+
+Open `/admin` on the live site, type the `STATS_KEY`, and the page shows what `GET /api/stats/summary`
+returns, for complete days only (never "today so far"): devices that have opened the app, daily users (the
+latest school day, the 7-day average, the best day and a 30-day chart), the grade split, every setting people chose, app version adoption, how Ask questions ended, the
+classes and teachers at least 5 students share, and an **Impact** card with three to five headline sentences
+(and a "Copy summary" button) made from those numbers. The copied text says "devices", not "students", and ends with the
+line that these are devices with counts switched on and one student on two devices counts twice. It has empty, loading, error and "counting is off"
+states. Nothing is invented: the page draws only what the server returned, and drops a class name with fewer
+than 5 students again even if one arrived.
+
+- **Private.** Not linked from anywhere in the app, `noindex` in the page and (in `netlify.toml`) in the host's
+  headers for `/admin` and `/admin/*`, not in the service worker's page list, and the worker skips it, so a visit
+  is never copied into the offline cache (`src/lib/adminShell.spec.js` fails if any of that is undone). It
+  has none of the app's chrome and makes none of the app's calls (no calendar sync, no briefing).
+- **The key** is a password field. After the server accepts it, it is kept in `sessionStorage`
+  (`spartan.adminKey`, this tab only; not one of the students' keys) and sent only as the `x-stats-key` header.
+  Never in a URL, a cookie or `localStorage`. **Sign out** removes it. A refused key is never stored.
+- **Charts** are inline SVG with the dataviz skill's validated colour-blind-safe palette (`--viz-*` tokens in
+  `src/app.css`, light and dark), a table for every chart ("View as table"), arrow-key reading, and no chart library.
+
+**Trying it without real data.** `npm run stats:seed` writes 30 days of FAKE counts for about 30 made-up devices
+into the dev file store (`.stats-dev/`, git-ignored). It never touches Netlify or real data: it only writes plain
+files in a local folder, marks the folder it wrote, replaces only a folder it marked itself, and refuses to write
+into a folder that holds other counts unless you pass `--force`. The numbers are the same every run, and the class
+and teacher names are planned so the 5-student rule is easy to see: `spanish 2` has 6 students and is shown,
+`ap psychology` has 4 and never appears.
+
+```bash
+npm run stats:seed                      # write the fake counts (or: -- --dir /some/folder, -- --today 2026-11-14)
+STATS_ENABLED=1 STATS_KEY=dev-dashboard-key npx vite dev     # then open /admin and type dev-dashboard-key
+npm run stats:seed -- --clear           # remove them again (the dashboard shows its empty state)
+```
+
+Use the same `STATS_DEV_DIR` for the seed (`--dir`) and the dev server if you do not want `.stats-dev/`.
 
 ## AI keys
 
@@ -132,12 +271,28 @@ npx --yes netlify-cli deploy --build --prod
 Students already have data saved and the app installed, so these stay fixed:
 
 - localStorage keys `spartan.settings`, `spartan.names`, `spartan.meta`,
-  `spartan.live`, `spartan.wallpaper` and `spartan.brief.<MM/DD/YYYY>.<grade>.<early|late>`
+  `spartan.live`, `spartan.wallpaper`, `spartan.seen`, `spartan.stats` and
+  `spartan.brief.<MM/DD/YYYY>.<grade>.<early|late>`
+- `spartan.settings` gained two fields in 2.2, `shareStats` (default `true`) and `shareClasses` (default
+  `false`). They are the student's own privacy choices: they never go in a share link, and an imported link
+  cannot change them. Saved settings from before 2.2 simply get the defaults
+- `spartan.stats` is JSON: `{ last, first, on, told, asks, classesSent, sent }`: the date (YYYY-MM-DD) of the
+  last usage count, whether the first one went, whether the server was collecting the last time it was asked,
+  the date the one-time note was shown, the Ask tallies waiting to go, and which class and teacher names this
+  phone has already counted. It must never hold an identifier, a question or any text a student typed.
+  `spartan.stats.probe` is a throwaway value that is written and removed at once, never left behind
+- `spartan.seen` is one plain string (not JSON): the last version whose "What's new" card this phone has
+  been through, such as `2.2`. It only ever moves forward. A phone with none of `spartan.settings`,
+  `spartan.names`, `spartan.meta`, `spartan.live` and `spartan.wallpaper` is brand new and is never shown a
+  card for the version it starts on
 - `spartan.wallpaper` is one data URL string (not JSON): a JPEG, at most 1600 px on the long side, quality
   0.82. Version 1.4 took the feature out but never deleted the key, so students who set a wallpaper before
   still have it, and it shows again by itself. Never rename or reshape it
 - the service worker URL `/serviceWorker.js`
-- the `?import=` share-link format (old links with `+` in them still import)
+- the share-link format: new links keep the code after a `#` (`#import=`), which a browser never sends to the
+  website; links made before 2.2 keep it after a `?` (`?import=`) and still import (old links with `+` in them
+  too). Never go back to putting it in the query string: the website host would receive and log every
+  student's class names, rooms and teachers
 
 `docs/port-acceptance-checklist.md` lists every behavior the app must keep.
 To check the engine against the pre-SvelteKit version:

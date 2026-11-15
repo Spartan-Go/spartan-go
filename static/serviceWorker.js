@@ -42,6 +42,9 @@ self.addEventListener('fetch', (e) => {
 	if (req.method !== 'GET' || url.origin !== location.origin) return;
 	// Never cache live data: the calendar feed, the briefing, Ask.
 	if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.netlify/')) return;
+	// The owner's dashboard is never kept for offline use: it is not in PAGES above, and a visit does not copy it
+	// into the cache either (docs/privacy.md says so). Its numbers come from /api/stats, which is skipped just above.
+	if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return;
 
 	// One cache entry per path: every ?import= link used to become its own entry (BUG-PLAT-03).
 	const key = url.origin + url.pathname;

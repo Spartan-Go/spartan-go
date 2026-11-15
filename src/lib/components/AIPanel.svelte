@@ -8,6 +8,7 @@
 	import { nowParts } from '#lib/state/clock.svelte.js';
 	import { askLocal, askChips, askFacts } from '#lib/schedule/ask.js';
 	import { askOnDevice } from '#lib/state/ondevice.svelte.js';
+	import { countAsk } from '#lib/state/stats.svelte.js';
 
 	/** @type {{ M: import('#lib/schedule/home.js').StageModel, today: {y:number,m:number,d:number} }} */
 	let { M, today } = $props();
@@ -47,6 +48,7 @@
 		const local = askLocal(q, nowParts());
 		if (local) {
 			answer = { text: local, src: 'answered instantly', thinking: false };
+			countAsk('instant'); // a tally only: how the question ended, never what it said
 			reveal();
 			return;
 		}
@@ -66,14 +68,17 @@
 			} catch {
 				/* no network or a bad reply: the on-device model may still answer */
 			}
+			if (text) countAsk('ai');
 			if (mine !== askSeq) return; // a newer question already replaced this one
 		}
 		if (!text) {
 			// Returns null at once unless Chrome's model is downloaded; never downloads.
 			text = await askOnDevice(q, facts);
 			src = 'on-device AI';
+			if (text) countAsk('device');
 			if (mine !== askSeq) return;
 		}
+		if (!text) countAsk(navigator.onLine === false ? 'offline' : 'none');
 		answer = text
 			? { text, src, thinking: false }
 			: { text: navigator.onLine === false ? OFFLINE : FAILED, src: '', thinking: false };

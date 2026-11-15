@@ -1,0 +1,313 @@
+# Spartan Go: privacy and usage counts
+
+For the school's IT team, parents and students. Written in plain English, and checked against the code:
+the sentences marked as "what the app shows" are the same ones the Settings screen shows, and a test fails if
+this page and the screen stop matching. Last updated 14 November 2026, app version 2.2.
+
+Spartan Go is a student-made bell-schedule app for La Cañada High School. It is **not an official school app**.
+It has no accounts and no sign-in. It does not use student records, and nothing in it comes from the school's
+student information system. The schedule and events come from the school's public calendar feed.
+
+## The short version
+
+- Usage counting **ships OFF**. Nothing is collected until the maker sets two settings on the server and deploys
+  (see "Turning it on and off").
+- When it is on, once a day a phone sends one small message of yes/no and short-list answers, such as "7/8 or
+  9–12" and "dark mode on". No name, no account, no ID, nothing the student typed.
+- The server does not keep that message. It adds it to running totals and throws it away.
+- A new phone shows a short note first and sends its first count on a later day, so there is time to turn it off.
+- Students can switch counting off in Settings → Privacy. A second switch, **off by default**, lets a student
+  share class and teacher names, and a name only appears on the maker's dashboard when at least 5 students share it.
+- Ask and the daily briefing use a third-party AI service. That is separate from the counts and is described
+  honestly in "The AI features" below.
+
+## 1. Anonymous usage counts
+
+### What the app shows
+
+Settings → Privacy has two switches. These are the words next to them:
+
+> **Share anonymous usage counts**
+> Once a day this phone tells the app's maker which grade group and settings it uses, and how many questions Ask answered. No name, no account, nothing you type, no class names.
+
+> **Share my class names**
+> Optional. Helps the maker see which classes and teachers the app is used in. A name only appears on the maker's dashboard when at least 5 students share it. Turning it off stops future sharing; names already counted stay in the totals.
+
+The second switch is greyed out while the first is off, and turning the first one off turns the second one off too, so
+turning counting back on later is a fresh choice about class names. If the server is not collecting, the card also says:
+Not collecting right now.
+
+### Exactly what one count holds
+
+One count is sent once a day, about 5 seconds after the app opens and is on screen (a new phone's first count goes on a
+later day: see "How a count is sent"). The third column is the name of the field in the message, for anyone checking
+the network traffic.
+
+| What it is               | In plain words (what the app shows)                                                                                                                | Field(s)             |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| App version              | Which version of the app this is, and whether this is the first time this phone has been counted.                                                  | `v`, `first`         |
+| Grade group              | Whether you picked 7 / 8 or 9–12 in Grade level.                                                                                                   | `band`               |
+| Lunch                    | Whether Lunch is set to Auto, Early or Late.                                                                                                       | `lunch`              |
+| Period 0 and 24-hour time | Whether Show Period 0 and 24-hour time are on or off.                                                                                              | `p0`, `h24`          |
+| Display                  | Top bar or sidebar, light, dark or auto, and which accent color you chose.                                                                         | `nav`, `theme`, `accent` |
+| Wallpaper                | Only whether you have one set. Never the photo.                                                                                                    | `wallpaper`          |
+| Class reminders          | Whether Class reminders are on.                                                                                                                    | `notify`             |
+| On-device AI             | Only whether it is ready on this phone.                                                                                                            | `ondevice`           |
+| Ask                      | How many of your questions were answered instantly, by AI, on this phone, or not answered. Only the counts, never what you typed.                  | `asks`               |
+
+Only if the second switch is on, the same message also carries:
+
+| What it is              | In plain words (what the app shows)                                                                                                    | Field(s)              |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| Class and teacher names | Only if you turn on Share my class names: your class and teacher names, each counted once, added into totals. A name that does not look like a class or a teacher is dropped. Never rooms.             | `classes`, `teachers` |
+
+The server accepts **only** these fields. A message with any other field, a value that is not on the allowed
+list, or a body bigger than 2 KB is refused with an error, and nothing from it is kept. Every value is a choice
+from a short list, a yes/no, a version number such as 2.2, or a small whole number (the Ask counts stop at 999). The
+one exception is the class and teacher names, which are short text (up to 12 of each, up to 40 characters each),
+and only if the student turned on the second switch. They are cleaned and checked as described under "Names that are
+dropped, never counted".
+
+### What is never collected
+
+These are the words the app shows under "Never shared":
+
+- Your name, an account, an email or a phone number.
+- Anything you type into Ask, or the answers you get.
+- Your photos, including your wallpaper.
+- Room numbers.
+- Your IP address, your location or what kind of phone you have. The app does not save them.
+- An ID, a cookie or anything else that follows this phone from one day to the next.
+
+In code terms: the message has no ID field. The phone stores no ID. The request is sent with no cookies and no
+referrer. The server never writes the message, the web address it came from, the browser's user-agent text or any
+header to storage or to its logs. When saving a count fails, the only thing logged is the kind of error.
+
+### How a count is sent
+
+1. About 5 seconds after the app opens and is on screen, if the student has the first switch on, the phone checks
+   whether today's count has already gone. The date is the Los Angeles date. If it has, nothing more happens: no
+   request at all.
+2. If it has not, the phone checks that it can save anything at all. It saves a throwaway test value
+   (`spartan.stats.probe`), reads it back and removes it at once. If the browser blocks saving data (some private or
+   locked-down modes), the phone cannot remember that today's count already went, so it sends nothing at all, not even
+   the question in the next step, rather than count itself again on every open.
+3. It asks the server `GET /api/stats/config`. If the answer is not exactly `{"enabled": true}`, it sends **nothing**.
+4. A phone that has never been counted does not send anything yet. The first time the server says it is collecting,
+   the phone shows a one-time note: "Anonymous usage counts are on. You can turn them off in Settings, under Privacy."
+   (If a dialog is open, the note waits until it is closed.) A new phone shows that note first, and sends its first
+   count on a later day, so there is time to turn it off. A student who turns the first switch off in between is never
+   counted.
+5. Otherwise it sends one `POST /api/stats/ping`. Only when the server accepts it does the phone write down that
+   today's count went (in its own storage, key `spartan.stats`), and clear the Ask tallies it just sent.
+6. If anything fails (no signal, the server is down or busy), the phone says nothing. While the app stays open it tries
+   again a few minutes later (after about 3 to 6 minutes, up to three more times), and otherwise the next time the app
+   opens.
+
+If the app stays open, or is brought back from the background (for example across midnight), the phone looks again
+when the student comes back to it, at most once every 30 minutes. Nearly all of those looks do nothing: once today's
+count has gone there is no request at all, and while counting is off on the server a look is one `GET /api/stats/config`.
+
+Opening Settings and scrolling to the Privacy card makes one extra `GET /api/stats/config` (nothing is sent), only to
+show "Not collecting right now." It is not made when counting is off.
+
+The Ask tallies are numbers that go up when a question ends one of five ways (answered instantly, by AI, on the
+phone, offline, or not answered). The question itself is never read by the counting code. If the student has the
+first switch off, nothing is tallied. Nothing is tallied either until the server has said it is collecting: while
+counting is off on the server the phone keeps no tallies, and if the server later says it is not collecting, the phone
+forgets the tallies it holds. So a count only ever holds questions asked since the server said it was collecting.
+
+Class and teacher names, when the second switch is on, go only inside the daily message, never separately and never
+while typing. Each is lowercased and cleaned, and the phone remembers which ones it has already counted so it sends only
+new ones later. Room numbers are never read.
+
+### Names that are dropped, never counted
+
+Even with the second switch on, a name is dropped by the phone and again by the server unless it passes these rules.
+They are an allowlist: when in doubt, a name is dropped, and a lost class name costs nothing.
+
+- **Any name** is dropped if it has an @ sign, a web address (`http`, `www`, `.com` and similar) or 6 or more digits (so
+  email addresses, links and phone numbers cannot get in), is longer than 40 characters, or has fewer than 2 letters.
+- **Cleaning.** Letters are lowercased and symbols are turned into spaces (dots, hyphens, slashes, brackets and so on).
+  Accents are kept. Apostrophes are removed, "&" is read as "and", dots between single letters are joined ("U.S." is
+  "us"), and "Mr." and "Mr" count as the same.
+- **A class** is kept only if every word in it is a school word (such as "spanish", "chemistry", "history", "band",
+  "ap" or "period"), a short connector (such as "and" or "of") or a level (such as "2" or "1a"), with at least one
+  subject word and at most 6 words. "Spanish 3" and "AP Computer Science Principles" are kept. "Emma Johnson",
+  "emma.johnson", "emmajohnson" and "mia rodriguez period 3" are dropped, because a person's name is not a school word.
+  The list of school words is in `src/lib/stats-shared.js`; a real class that uses a word that is not on it is dropped.
+- **A teacher** is kept only as a title and one to three plain words ("Mr. Smith", "Mrs. de la Cruz"), or as one plain
+  word that is not a common first name ("Smith"). Two or more words with no title look like a student's full name and
+  are dropped, and so are digits, "tbd" and "none".
+
+This is a filter, not a promise. A teacher written as one plain word could be a classmate's last name, and the filter
+cannot know. That is why the next rule exists.
+
+### The 5-student rule
+
+Counts are added together and only shown after a day is over. A class or teacher name shows only when at least 5 students share it.
+
+The maker's dashboard only ever receives names that at least 5 students share. For the rest it receives only whether any
+were left out, not how many, not the names and not their counts, so watching the page cannot count them one by one.
+
+What the dashboard receives is **finished days only**: up to yesterday, on the Los Angeles clock. Today's counts are still
+changing, and someone who read the page twice around one count could read that one phone's answers off the difference, so
+today is left out until it is over. A day's settings, version and Ask counts are used only if at least 5 devices were
+counted that day (its total still shows in the daily chart), so no day is made of one phone. The install total is also
+up to the end of yesterday.
+
+The 5 means 5 counts. The server cannot check that they came from 5 different students: see "Honest limits".
+
+### What the server does with a count
+
+It checks the message against the list above, adds it into running totals, and drops it. These are the only things
+stored. They live in Netlify Blobs, in a store named `stats`:
+
+| Stored under            | What it is                                                                                                  |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `daily/YYYY-MM-DD/N`    | Part N (0 to 7) of one day (Los Angeles date). Counters: how many counts arrived, how many were first-time, and for each field a tally such as `band: {"78": 3, "912": 5}`. Plus the Ask totals. |
+| `totals/N`              | Part N (0 to 7) of how many phones have been counted for the first time, and the first day.                |
+| `classes`               | Class name → how many students shared it. Only from phones that turned the second switch on.                |
+| `teachers`              | Teacher name → how many students shared it. Same rule.                                                      |
+
+A day and the install total are each split into 8 parts. A count adds itself to one part chosen at random, and the
+dashboard adds the parts up. This is only so counts that arrive at the same moment (the bell) do not get in each other's
+way. No part says anything about a phone.
+
+There is no list of messages, no list of phones and no per-day list of names. A single day part looks like this
+(illustrative): `{"pings": 8, "installs": 1, "band": {"78": 3, "912": 5}, "theme": {"dark": 4, "system": 4}, "asks": {"instant": 12, "ai": 3, ...}, ...}`.
+
+The `classes` and `teachers` totals can hold at most 2,000 different names. This keeps the store small. It does not stop
+someone crowding out real names: when a total is full, the name with the fewest students is dropped to make room for a new
+one, so a flood of made-up names only pushes out other names with few students while it lasts, and the dashboard says the
+list is full.
+
+### How long it is kept
+
+Daily counts are deleted after 400 days. The cleanup runs by itself, when a count is first saved in a new day's part
+(so at most 8 times a day). The `totals`, `classes` and `teachers` counters have no date in them, so they are kept until the maker deletes them.
+
+### Who can see it
+
+- **The maker**, through a private dashboard page at `/admin`. The page asks for a secret key (the `STATS_KEY` setting on
+  the server) and then reads `GET /api/stats/summary`, with the key sent in the `x-stats-key` header and never in the web
+  address. The key is compared in constant time, a wrong key gets a plain 401 at once, and the answer is the same whether a
+  key is set or not. The key must be at least 16 characters: a shorter `STATS_KEY` is ignored and the dashboard stays
+  closed (the server's own log says so, once, and the answer to a request never does). A long random key is what protects
+  the dashboard. Wrong keys are not slowed down, because a delay is kept per server instance, cannot slow guesses sent
+  at the same moment and would only hold the server open. The page keeps the key in that browser tab's session storage
+  only (never in localStorage and never in a cookie), forgets it when the maker signs out or closes the tab, and shows only
+  what the summary returns: totals and counts of finished days, and a class or teacher name only when at least 5 students
+  share it.
+  Nothing in the app links to it. The page and the summary are marked `noindex` (in the page and in the site's headers), the
+  summary is also `no-store` with no CORS headers so other websites cannot read it, and the app's service worker does not
+  save the page for offline use. Before the key is typed the page holds no data and no key. (Like every script on the site,
+  the dashboard's code is public: it is the key that is secret.)
+- **Anyone who administers the Netlify site** can read the stored counters directly, including names shared by
+  fewer than 5 students. The 5-student rule is enforced by what the dashboard and the summary return, not by a lock
+  on the store. See "Honest limits".
+- Nobody else. There is no export, no sharing and no third-party analytics.
+
+### How a student turns it off
+
+Settings → Privacy → **Share anonymous usage counts** off. From then on this phone asks the server nothing and sends
+nothing, and it forgets the Ask tallies it was holding. Turning it off also turns **Share my class names** off, so turning
+counting back on later does not silently start sharing names again. **Share my class names** off on its own stops names
+being sent in future. Names already counted stay in the totals, because the totals have no way to tell whose they were.
+
+A student can see the full list any time with Settings → Privacy → **What is shared**.
+
+Settings → Privacy settings stay on that phone. A share link a student sends a friend does not carry them, and a link
+a student opens cannot change them.
+
+### Turning it on and off (for the maker)
+
+Counting ships **OFF**. In Netlify, Site configuration → Environment variables:
+
+| Variable        | Value                                                                              |
+| --------------- | ---------------------------------------------------------------------------------- |
+| `STATS_ENABLED` | `1` turns counting on. Anything else (or not set) means off.                       |
+| `STATS_KEY`     | The dashboard key, at least 16 characters. Make it long and random (for example `openssl rand -hex 24`). Without it, or with a shorter one, the summary cannot be read. |
+
+Then deploy: Netlify applies new variables on the next deploy. To turn counting off, set `STATS_ENABLED` to anything
+other than `1` (or delete it) and deploy again. Phones then send nothing, and the Privacy card says "Not collecting
+right now." The counters already stored stay, and can still be read with the key. To delete them, delete the `stats`
+store in Netlify.
+
+While off, the server answers every count with an empty 204 reply and does not read it or keep it.
+
+## 2. The AI features (separate from the counts)
+
+Ask and the daily briefing use a third-party AI service to write their answers. This has nothing to do with the usage
+counts, and it works whether or not counting is on.
+
+This is what the app shows:
+
+> Ask and the daily briefing are separate. When Ask cannot answer from your schedule, the question you typed and your schedule go to an AI service to write the answer, including the class names, rooms and teachers you saved. The daily briefing sends the day's schedule and your class names. None of that is part of these counts, and none of it has your name or an account. Chrome's on-device AI, if you use it, stays on your phone.
+
+In detail, checked against the code:
+
+- Ask first tries to answer from the schedule on the phone itself, with no network. Only when that cannot answer does the
+  question go to the server (`/api/ask`). The server sends the question and a fact sheet to the AI provider: today's date and
+  time, the grade group and lunch, today's schedule (with the class name, room and teacher the student saved, if any), the next
+  three weeks of day types and events, and the student's saved class names. It uses GLM (Zhipu) first and Google Gemini second, on
+  their free tiers.
+- The daily briefing sends the day's schedule (period names and times, including saved class names), calendar events and the week
+  ahead.
+- There is no account and no ID in either. The app's own server does not store the question or the answer.
+- The AI providers have their own terms and their own handling of what they receive. The app cannot control that.
+- If a student has set up Chrome's on-device AI, Ask can answer with it, and then nothing leaves the phone.
+
+## 3. What stays on the phone
+
+The app saves these in the browser on the student's own phone (localStorage), and does not send them anywhere except as
+described above:
+
+| Key                                   | What it holds                                                                                |
+| ------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `spartan.settings`                    | The student's settings, including the two privacy switches.                                  |
+| `spartan.names`, `spartan.meta`       | The class names, rooms and teachers the student typed.                                       |
+| `spartan.live`                        | The last copy of the school calendar, for offline use.                                       |
+| `spartan.wallpaper`                   | The wallpaper photo, if the student chose one.                                               |
+| `spartan.seen`                        | The last version whose "What's new" card the student has seen.                               |
+| `spartan.stats`                       | The date of the last count, whether the first one went, whether the server was collecting the last time it was asked, the date the one-time note was shown, the Ask tallies waiting to go, and which class and teacher names this phone has already counted. No ID. |
+| `spartan.stats.probe`                 | A throwaway test value, written and removed at once, to find out whether this phone can save anything. It is never left behind. |
+| `spartan.brief.…`                     | Today's briefing text.                                                                       |
+
+The **Share** card in Settings can make a link containing the student's settings, class names, rooms and teachers. That link
+is made and kept on the phone. Everything in it is kept after a `#` in the address, and a browser never sends the part after a
+`#` to a website, so when a friend opens a new link its contents are not sent to the app's server. Links made before version
+2.2 kept it after a `?` instead, and a browser does send that: when a friend opens one of those, the whole link, including the
+class names, rooms and teachers inside it, is sent to the website host like any web address, and Netlify's request logs can
+keep it. The app still opens those older links. If the student sends a link to a friend, that is the student's own choice, and
+anyone who has the link can read what is in it.
+
+## 4. Honest limits
+
+- **Counts cannot be removed one by one.** There is no ID, so a count cannot be traced back to a phone, which also means an
+  individual student's count (or a class name they shared) cannot be found and deleted. Opting out stops future counts; it does
+  not remove past ones from the totals.
+- **Counts are approximate.** Clearing a browser's data makes the phone look new again. One student on two browsers counts as two.
+  A new phone is counted from the second day it opens the app, and a phone opened only once is never counted. On a very busy
+  moment a count can be missed, even though counts that arrive together are spread over several files and a count that fails is
+  tried again. Treat the numbers as a good estimate, not an audit.
+- **Made-up counts can defeat the small-number rules.** Anyone who knows the app's address can send made-up counts, because
+  there are no accounts to check, so "at least 5 students" really means 5 counts, not proof of 5 people. Someone who also has the
+  dashboard key could send 4 made-up counts of a guessed class or teacher name and see whether it then appears, which tells them
+  that at least one real student shares it (never who). They could also send enough counts to make a name appear, or to make a
+  quiet day's settings readable. This is why the dashboard key must stay private, and why the dashboard says so.
+- **Anyone can crowd out names.** The limit of 2,000 names keeps the store small, but sending made-up names fills it, and then the
+  names with the fewest students are replaced, real ones included, until the sending stops.
+- **Netlify keeps its own records.** The website host, Netlify, processes every request to the app and keeps its own request logs
+  under its own policy (these can include IP addresses and browser details). The app does not read or store them, and this page
+  cannot speak for them. The AI providers in section 2 are the same.
+- **Low-count names are stored.** The 5-student rule limits what the dashboard shows. The stored counters, visible to whoever
+  administers the Netlify site, include names that fewer than 5 students shared.
+- **Old share links reach the website host.** A share link made before version 2.2 holds the class names, rooms and teachers after
+  a `?`, and opening it sends them to the website host (see section 3). New links keep them after a `#`, which is never sent.
+- **The name filter is best effort.** It keeps a class only if every word is a school word, and a teacher only as a title and a
+  name or as one plain word. It cannot know whether one plain word is a teacher's last name or a classmate's, and it cannot know
+  every possible way a student might type something personal. The 5-student rule limits what the dashboard shows, but see the
+  limit above about made-up counts.
+- **Not an official school app.** It is made by a student, is not run or approved by the school district, and uses no student
+  records. This page describes what the app does. It is not legal advice and not a compliance certificate.

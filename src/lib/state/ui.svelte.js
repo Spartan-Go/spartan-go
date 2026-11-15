@@ -7,6 +7,8 @@
 export const ui = $state({
 	/** @type {OpenEvent|null} */ event: null,
 	logOpen: false,
+	/** the "What is shared" dialog (Settings → Privacy) */
+	privacyOpen: false,
 	/** @type {{y:number,m:number,d:number}|null} */ calSelected: null,
 	calOffset: 0,
 	/** one-shot: the Home page scrolls to, flashes and focuses the Ask field, then clears it */
@@ -20,4 +22,5 @@ export function openEvent(ev) {
 export function closeOverlays() {
 	ui.event = null;
 	ui.logOpen = false;
+	ui.privacyOpen = false;
 }

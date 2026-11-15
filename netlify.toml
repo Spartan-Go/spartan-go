@@ -13,3 +13,17 @@
   for = "/serviceWorker.js"
   [headers.values]
     cache-control = "no-cache"  # lowercase, like the adapter's own rules
+
+# The owner's dashboard page (/admin): out of search results and never kept by a browser or a proxy. The page also
+# says noindex itself; this header covers a crawler that does not run scripts. The page holds no data and no key.
+[[headers]]
+  for = "/admin"
+  [headers.values]
+    x-robots-tag = "noindex, nofollow"
+    cache-control = "no-store"
+
+[[headers]]
+  for = "/admin/*"
+  [headers.values]
+    x-robots-tag = "noindex, nofollow"
+    cache-control = "no-store"

@@ -278,6 +278,21 @@
 	--blk-break: #c7c7cc;
 	--blk-none: #8e8e93;
 
+	/* Chart colours for the owner's /admin dashboard. The dataviz skill's categorical palette, in its fixed order
+	   (blue, orange, aqua, yellow, magenta), checked with its validate_palette.js against the CARD surface the
+	   charts sit on (#ffffff here, #2c2c2e in dark): lightness band, chroma, colour-blind separation and the
+	   normal-vision floor all pass; aqua, yellow and magenta fall under 3:1 on white, so every mark carries a
+	   name and a number beside it and every chart has a table. Marks only: text never wears these. Status
+	   colours are never used for a series. --viz-other is the de-emphasis grey ("older versions"). */
+	--viz-1: #2a78d6;
+	--viz-2: #eb6834;
+	--viz-3: #1baf7a;
+	--viz-4: #eda100;
+	--viz-5: #e87ba4;
+	--viz-other: #898781;
+	--viz-grid: rgba(0, 0, 0, 0.08); /* hairline gridlines, one step off the card */
+	--viz-axis: rgba(0, 0, 0, 0.22); /* the baseline */
+
 	/* La Cañada cardinal, available as an accent choice only. */
 	--lchs-cardinal: #9e0426;
 
@@ -330,6 +345,13 @@
 	--blk-break: #6a6a72;
 	--blk-none: #6a6a72;
 	--wallpaper-wash: rgba(0, 0, 0, 0.38);
+	--viz-1: #3987e5;
+	--viz-2: #d95926;
+	--viz-3: #199e70;
+	--viz-4: #c98500;
+	--viz-5: #d55181;
+	--viz-grid: rgba(255, 255, 255, 0.08);
+	--viz-axis: rgba(255, 255, 255, 0.22);
 }
 /* Without script (or before it runs) the system theme still applies: the dark
    tokens are mirrored under the media query, guarded so an explicit light choice
@@ -371,6 +393,13 @@
 		--blk-break: #6a6a72;
 		--blk-none: #6a6a72;
 		--wallpaper-wash: rgba(0, 0, 0, 0.38);
+		--viz-1: #3987e5;
+		--viz-2: #d95926;
+		--viz-3: #199e70;
+		--viz-4: #c98500;
+		--viz-5: #d55181;
+		--viz-grid: rgba(255, 255, 255, 0.08);
+		--viz-axis: rgba(255, 255, 255, 0.22);
 	}
 }
 /* Blue is the system accent. Small blue text on the #f5f5f7 ground falls to
@@ -1288,6 +1317,13 @@ main {
 	[data-nav='side'] .toast {
 		left: calc(var(--side-w) + 2 * var(--space-4));
 	}
+}
+/* The owner's /admin dashboard (src/routes/admin) has no app chrome: it draws its own bar, so the content box is
+   the same under it whichever navigation the owner picked, and never makes room for a sidebar that is not there. */
+main.bare,
+:root[data-nav] main.bare {
+	padding-top: calc(var(--space-20) + var(--space-5) + env(safe-area-inset-top, 0px));
+	padding-left: max(var(--gutter), env(safe-area-inset-left, 0px));
 }
 /* A page enters only on a client navigation. The first paint is never held
    at opacity 0 waiting on an animation. */

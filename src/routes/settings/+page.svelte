@@ -9,6 +9,7 @@
 		setSetting,
 		setClassName,
 		setClassMeta,
+		setShareStats,
 		buildShareLink
 	} from '#lib/state/settings.svelte.js';
 	import { enableNotify } from '#lib/state/notify.js';
@@ -16,6 +17,8 @@
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { wallpaper, setWallpaperFromFile, clearWallpaper } from '#lib/state/wallpaper.svelte.js';
 	import { APP_VERSION } from '#lib/changelog.js';
+	import { PRIVACY } from '#lib/privacy.js';
+	import { statsUi, checkCollecting, clearAskCounts } from '#lib/state/stats.svelte.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import { ICON_SM } from '#lib/icons.js';
 	import { showToast } from '#lib/toast.svelte.js';
@@ -102,6 +105,37 @@
 			: 'Downloading…'
 	);
 
+	// ---- Privacy. The first switch is the master: while it is off nothing is counted, nothing is sent, and the
+	// second one (class names) is switched off too, so turning counting back on is a fresh choice about names.
+	// Turning it off also forgets the Ask tallies waiting to go.
+	/** @param {boolean} v */
+	function onShareStats(v) {
+		setShareStats(v);
+		if (!v) clearAskCounts();
+	}
+	// The "Not collecting right now." line needs one tiny request to the server, so it is only made once the
+	// Privacy card has actually been scrolled into view, and never for a student who has the switch off.
+	/** @type {HTMLElement | undefined} */ let privacyCard = $state();
+	let privacySeen = $state(false);
+	$effect(() => {
+		if (!privacyCard || privacySeen) return;
+		if (typeof IntersectionObserver === 'undefined') {
+			privacySeen = true;
+			return;
+		}
+		const io = new IntersectionObserver((entries) => {
+			if (entries.some((e) => e.isIntersecting)) {
+				privacySeen = true;
+				io.disconnect();
+			}
+		});
+		io.observe(privacyCard);
+		return () => io.disconnect();
+	});
+	$effect(() => {
+		if (privacySeen && settings.shareStats) untrack(() => checkCollecting());
+	});
+
 	// ---- wallpaper. The file input is hidden; the "Choose photo" button opens it, so the control is a real
 	// button that the keyboard and a screen reader reach. The result is a toast (set, removed, or the error).
 	/** @type {HTMLInputElement | undefined} */ let wallInput = $state();
@@ -149,13 +183,15 @@
 {#snippet toggle(
 	/** @type {boolean} */ checked,
 	/** @type {(v:boolean)=>void | Promise<void>} */ onchange,
-	/** @type {string} */ label
+	/** @type {string} */ label,
+	/** @type {boolean} */ disabled = false
 )}
 	<label class="switch">
 		<input
 			type="checkbox"
 			role="switch"
 			{checked}
+			{disabled}
 			aria-label={label}
 			onchange={async (e) => {
 				const el = e.currentTarget;
@@ -442,6 +478,48 @@
 		</div>
 	</section>
 
+	<section class="group" id="privacy" bind:this={privacyCard}>
+		{@render caption('Privacy')}
+		<div class="surface rows">
+			<div class="setting">
+				<div>
+					<div class="lbl">{PRIVACY.stats.label}</div>
+					<div class="desc">{PRIVACY.stats.desc}</div>
+				</div>
+				{@render toggle(settings.shareStats, onShareStats, PRIVACY.stats.label)}
+			</div>
+			<div class="setting">
+				<div>
+					<div class="lbl">{PRIVACY.classes.label}</div>
+					<div class="desc">{PRIVACY.classes.desc}</div>
+				</div>
+				{@render toggle(
+					settings.shareClasses,
+					(v) => setSetting('shareClasses', v),
+					PRIVACY.classes.label,
+					!settings.shareStats
+				)}
+			</div>
+			<div class="setting">
+				<div>
+					<div class="lbl">See exactly what is counted</div>
+					<div class="desc">The full list, in plain words, of what is and is not shared.</div>
+				</div>
+				<button
+					class="btn btn--compact"
+					data-glass-interact
+					aria-haspopup="dialog"
+					onclick={() => (ui.privacyOpen = true)}><span>What is shared</span></button
+				>
+			</div>
+			{#if settings.shareStats && statsUi.collecting === false}
+				<div class="setting note">
+					<div class="desc">{PRIVACY.notCollecting}</div>
+				</div>
+			{/if}
+		</div>
+	</section>
+
 	<section class="group">
 		{@render caption('About')}
 		<div class="surface card">
@@ -453,6 +531,7 @@
 				assemblies, and no-school days update themselves — no one has to type them in. Add your own
 				class names, rooms, and teachers, pick a theme and accent, and install it like an app.
 			</p>
+			<p class="about-p">{PRIVACY.aboutLine}</p>
 			<p class="about-p faint">
 				Not an official school app. Schedule and events come from the LCUSD calendar feed.
 			</p>
@@ -511,6 +590,17 @@
 	}
 	.setting + .setting {
 		border-top: 0.5px solid var(--border);
+	}
+	/* A quiet line at the foot of the Privacy card: it carries no control, so it has no height to hold. */
+	.setting.note {
+		padding-block: var(--space-3);
+	}
+	.setting.note .desc {
+		margin-top: 0;
+	}
+	/* The Privacy card is a jump target for the About line; keep it clear of the floating top bar. */
+	#privacy {
+		scroll-margin-top: var(--space-20);
 	}
 	.setting > :first-child {
 		min-width: 0;

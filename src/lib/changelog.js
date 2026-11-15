@@ -1,10 +1,42 @@
-/** Newest first. Items may contain <b> — trusted, authored here. */
+/**
+ * Newest first. `items` is the detailed update log and may contain <b> (trusted, authored here).
+ *
+ * `size` decides whether the "What's new" card appears (src/lib/whatsnew.js): 'large' or 'medium' shows
+ * it once, 'small' never does. A large or medium entry also needs a plain-language `headline` and 2 to 4
+ * `highlights`: an `icon` (a name in icons.js), a 3 to 6 word `title`, and ONE short `text` sentence a
+ * 12 year old understands, no jargon and no markup. whatsnew.spec.js fails if one is missing.
+ */
 export const APP_VERSION = '2.2';
+/** @type {import('./whatsnew.js').ChangelogEntry[]} */
 export const CHANGELOG = [
 	{
 		v: '2.2',
 		date: 'November 8, 2026',
 		title: 'The newest design system, with glass you can press',
+		size: 'large',
+		headline: 'Spartan Go 2.2',
+		highlights: [
+			{
+				icon: 'photo',
+				title: 'Wallpapers are back',
+				text: 'Put a photo behind the app in Settings, and one you saved before shows up again by itself.'
+			},
+			{
+				icon: 'layers',
+				title: 'A new glass look',
+				text: 'The top bar and the Ask button now bend the page behind them in Chrome and Edge.'
+			},
+			{
+				icon: 'spark',
+				title: 'Buttons answer a press',
+				text: 'Buttons grow a little under your finger and spring back.'
+			},
+			{
+				icon: 'shield',
+				title: 'Choose what you share',
+				text: 'Settings has a new Privacy card where you decide what this phone shares.'
+			}
+		],
 		items: [
 			'<b>Updated to the design system’s version 19.</b> Same layout, same grey ground and white cards, with its newest rules for text sizes, corners, spacing and colour behind every screen.',
 			'<b>The top bar and the Ask button are clear glass.</b> They are see-through with a soft blur band behind the bar. The sidebar and pop-ups stay the frosted kind. On a phone, Home, Calendar and Settings stay in the top bar.',
@@ -15,6 +47,9 @@ export const CHANGELOG = [
 			'<b>The glass bends what is behind it.</b> In Chrome and Edge the top bar, the Ask button and the Ask box now refract the page at their rim, so the countdown and day bar curve a little at the edge as they slide underneath. Other browsers keep the plain blur, and reduced transparency turns it off.',
 			'<b>Easier to read.</b> Settings fields have labels, links are underlined in the system blue, and turning on reduced transparency or high contrast makes all glass solid.',
 			'<b>Wallpapers are back.</b> Settings → Appearance → Wallpaper puts a photo of yours behind the app, and if you set one before version 1.4 took them out, it is still saved on your device and shows again by itself. Your schedule stays readable on any photo: the countdown and titles sit on frosted glass, and the cards stay solid.',
+			'<b>A card for big updates.</b> A short card now tells you what changed after a big update.',
+			'<b>New Privacy card in Settings:</b> choose what this phone shares.',
+			'<b>Share links are more private.</b> A new share link keeps your class names, rooms and teachers after a # in the address, which your browser never sends to the website. Links you made before still work.',
 			'<b>Fixed:</b> turning on Class reminders when notifications were blocked left the switch showing on.'
 		]
 	},
@@ -22,6 +57,30 @@ export const CHANGELOG = [
 		v: '2.1',
 		date: 'November 7, 2026',
 		title: 'Ask works offline, and the glass is back',
+		size: 'large',
+		headline: 'Spartan Go 2.1',
+		highlights: [
+			{
+				icon: 'ask',
+				title: 'Ask works offline',
+				text: 'Bell times, classes, rooms and days off are answered on your phone with no signal.'
+			},
+			{
+				icon: 'calendar',
+				title: 'Calendar saved on your phone',
+				text: 'Minimum days and days off are still right when you open the app with no signal.'
+			},
+			{
+				icon: 'layers',
+				title: 'The glass is back',
+				text: 'The blur behind the top bar, the Ask button and pop-ups works again in Chrome and Edge.'
+			},
+			{
+				icon: 'gear',
+				title: 'Cleaner Settings and Calendar',
+				text: 'Settings are grouped into cards, and the calendar is easier to read on a phone.'
+			}
+		],
 		items: [
 			'<b>Ask works with no internet.</b> Bell times, classes, rooms, days off, breaks, finals and what is on the school calendar are answered on your device, straight from the schedule. If it is not sure, it says so or passes the question to the AI instead of guessing — a wrong bell time is worse than no answer.',
 			'<b>The calendar is saved on your device.</b> Open the app with no signal and minimum days, assemblies and days off are still right as of your last sync.',
@@ -37,6 +96,25 @@ export const CHANGELOG = [
 		v: '2.0',
 		date: 'November 3, 2026',
 		title: 'Rebuilt on SvelteKit',
+		size: 'large',
+		headline: 'Spartan Go 2.0',
+		highlights: [
+			{
+				icon: 'refresh',
+				title: 'Rebuilt from the ground up',
+				text: 'It looks the same, but it is now built in a way that is easier to keep correct.'
+			},
+			{
+				icon: 'check',
+				title: 'Checked against the old app',
+				text: 'Every school day was compared with the old version, and the bell times matched.'
+			},
+			{
+				icon: 'gear',
+				title: 'Your classes carry over',
+				text: 'Your class names and settings are still there, with nothing to type in again.'
+			}
+		],
 		items: [
 			'<b>Same app, new foundation.</b> Spartan Go was one 1,800-line file. It is now a SvelteKit app split into components, so a change to one part of the page can no longer quietly break another.',
 			'<b>Checked against the old version, day by day.</b> Before the switch, the new schedule engine and the old one were run side by side on every day of the school year, for both grade bands, every lunch setting and Period 0 on and off — 4,800 comparisons, all identical.',
@@ -50,6 +128,25 @@ export const CHANGELOG = [
 		v: '1.4',
 		date: 'October 31, 2026',
 		title: 'Rebuilt on the new design system',
+		size: 'large',
+		headline: 'Spartan Go 1.4',
+		highlights: [
+			{
+				icon: 'layers',
+				title: 'Glass only where it belongs',
+				text: 'Bars, pop-ups and the Ask button are glass, and every card is solid.'
+			},
+			{
+				icon: 'grid',
+				title: 'New icons everywhere',
+				text: 'Every icon was redrawn in one matching style.'
+			},
+			{
+				icon: 'sun',
+				title: 'Dark mode rebuilt',
+				text: 'Dark mode was rebuilt using the new set of colours.'
+			}
+		],
 		items: [
 			'<b>Glass only where it belongs.</b> Bars, the sidebar, dialogs and the Ask button are glass. Every card, tile and settings row is now a solid surface — the design system reserves glass for the functional layer.',
 			'<b>New icons.</b> Every icon is now a Solar line-duotone glyph at the house tone, replacing hand-drawn ones.',
@@ -63,6 +160,25 @@ export const CHANGELOG = [
 		v: '1.3',
 		date: 'October 30, 2026',
 		title: 'The assistant answers again',
+		size: 'medium',
+		headline: 'Spartan Go 1.3',
+		highlights: [
+			{
+				icon: 'ask',
+				title: 'Ask works again',
+				text: 'Unusual questions get an answer again instead of an error.'
+			},
+			{
+				icon: 'clock',
+				title: 'Answers come back faster',
+				text: 'A reply now takes about a second instead of five to ten.'
+			},
+			{
+				icon: 'spark',
+				title: 'Your daily briefing is back',
+				text: 'The short summary of your day works again.'
+			}
+		],
 		items: [
 			'<b>Unique questions work.</b> Anything beyond the common ones had been answering “I couldn’t reach the assistant” since August. The code that built each question’s fact sheet had been deleted by mistake, so unusual questions failed before ever reaching the network — and the error message blamed the connection.',
 			'<b>Class-by-class answers.</b> “Do I have Chemistry on Wednesday?” now knows a block day only runs half your periods, instead of guessing from the day type.',
@@ -75,6 +191,7 @@ export const CHANGELOG = [
 		v: '1.2',
 		date: 'August 22, 2026',
 		title: 'Ask anything, read anything',
+		size: 'small',
 		items: [
 			'<b>Ask your schedule.</b> Type a question — “when does lunch end?”, “do I have Chemistry tomorrow?” — and get an answer. Common questions are answered instantly from the bell schedule itself, with no network call, so they cannot be wrong.',
 			'<b>Ask follows you.</b> A button in the corner (or the <b>/</b> key) opens it from any page.',
@@ -103,6 +220,7 @@ export const CHANGELOG = [
 		v: '1.1',
 		date: 'August 19, 2026',
 		title: 'Smarter schedules',
+		size: 'small',
 		items: [
 			'<b>Fixed wrong “No School” days.</b> Evening concerts and staff luncheons with “Holiday” in the name were marking school days as closed — including two this December.',
 			'<b>Block days in any order.</b> “Block Day 3,1,5” now reads the same as “1,3,5” instead of falling back to a normal day.',
@@ -122,6 +240,7 @@ export const CHANGELOG = [
 		v: '1.0',
 		date: 'May 28, 2026',
 		title: 'First release',
+		size: 'small',
 		items: [
 			'Live countdown to the end of the current period, on a colour-coded day bar.',
 			'Auto-syncing school calendar — special schedules apply themselves.',

@@ -13,8 +13,54 @@ export const KEYS = {
 	// The wallpaper: ONE data URL string (not JSON), a JPEG at most 1600 px on the long side.
 	// Version 1.4 removed the feature but never deleted the key, so students who set a
 	// wallpaper before still have it here. Never rename or reshape it.
-	wallpaper: 'spartan.wallpaper'
+	wallpaper: 'spartan.wallpaper',
+	// The last version whose "What's new" card this phone has been through: one plain string such as
+	// "2.2" (not JSON). Added in 2.2, so a phone that has never run 2.2 simply has no such key.
+	seen: 'spartan.seen',
+	// Usage counts (added in 2.2): { last: 'YYYY-MM-DD' of the last ping, first: boolean, asks: {instant, ai,
+	// device, offline, none} counted since the last ping, classesSent: boolean, sent: { classes, teachers } }.
+	// NO identifier anywhere in it. A phone that has never run 2.2 simply has no such key.
+	stats: 'spartan.stats'
 };
+
+/**
+ * The saved keys that mean "this phone has used the app before". A brand-new visitor has none of them.
+ * (The briefing cache is left out on purpose: it is written by the app itself on the very first visit.)
+ */
+export const DATA_KEYS = [KEYS.settings, KEYS.names, KEYS.meta, KEYS.live, KEYS.wallpaper];
+
+/**
+ * One saved string, or null when there is none or storage is blocked.
+ * @param {string} key @returns {string | null}
+ */
+export function loadText(key) {
+	try {
+		return localStorage.getItem(key);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * @param {string} key @param {string} value
+ * @returns {boolean} whether it was saved
+ */
+export function saveText(key, value) {
+	try {
+		localStorage.setItem(key, value);
+		return true;
+	} catch {
+		return false; /* private mode or storage full: the app still works, it just won't remember */
+	}
+}
+
+/**
+ * Whether any of these keys holds a value. Blocked storage counts as "no".
+ * @param {readonly string[]} keys @returns {boolean}
+ */
+export function hasAnyStored(keys) {
+	return keys.some((k) => loadText(k) !== null);
+}
 
 /**
  * @template {Record<string, any>} T
