@@ -221,15 +221,20 @@ describe('the real changelog', () => {
 	it('keeps the detailed update log: every entry still has its items', () => {
 		for (const e of CHANGELOG) expect(e.items.length, e.v).toBeGreaterThan(0);
 		expect(
-			CHANGELOG[0].items.some((i) => i.includes('A short card now tells you what changed'))
+			CHANGELOG.find((e) => e.v === '2.2')?.items.some((i) =>
+				i.includes('A short card now tells you what changed')
+			)
 		).toBe(true);
 	});
 
 	it('shows 2.2 to a phone that last saw 2.1 or nothing, and nothing to a new phone', () => {
 		const at = (/** @type {string | null} */ seen, hasData = true) =>
 			decideWhatsNew({ seen, hasData, current: APP_VERSION, changelog: CHANGELOG });
-		expect(at('2.1').entry?.v).toBe(APP_VERSION);
-		expect(at(null).entry?.v).toBe(APP_VERSION);
+		// 2.3 is small and never gets a card. A phone that skipped versions is still shown the newest medium or
+		// large update (2.2); a phone with data but no record is shown only the CURRENT update, which is small,
+		// so it gets no card and is simply recorded as up to date.
+		expect(at('2.1').entry?.v).toBe('2.2');
+		expect(at(null)).toEqual({ entry: null, record: APP_VERSION });
 		expect(at(null, false)).toEqual({ entry: null, record: APP_VERSION });
 		expect(at(APP_VERSION)).toEqual({ entry: null, record: null });
 	});

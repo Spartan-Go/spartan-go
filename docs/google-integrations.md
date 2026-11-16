@@ -1,5 +1,7 @@
 # Google + Aeries integration research — August 2026
 
+> Update, 2026-11-14: the owner decided the app does not use Gemini. The Gemini File API notes below (Notes Q&A, the cautions, the "use it instead of NotebookLM" line) are not planned. The Calendar, Classroom, Picker and Aeries findings are unaffected.
+
 Every claim here traces to an official doc. Where Google's own pages disagree, both are noted.
 
 ## The one-line summary
@@ -15,7 +17,7 @@ students blocked.
 | What | How | Why it's free of red tape |
 |---|---|---|
 | Public LCHS calendar | Calendar API + API key, referrer-locked to the Netlify domain | No OAuth, no consent screen, no verification |
-| Notes Q&A ("the NotebookLM thing") | Gemini **File API** called from a Netlify Function | API key only. 20 GB/project, 2 GB/file, files kept 48 h, free in all regions |
+| Notes Q&A ("the NotebookLM thing") — dropped 2026-11-14, no Gemini | Gemini **File API** called from a Netlify Function | API key only. 20 GB/project, 2 GB/file, files kept 48 h, free in all regions |
 | "Pick my syllabus" file picker | Google Picker + `drive.file` | `drive.file` is **non-sensitive** — no demo video, no scope justification, no CASA |
 
 Gemini File API docs: https://ai.google.dev/gemini-api/docs/files

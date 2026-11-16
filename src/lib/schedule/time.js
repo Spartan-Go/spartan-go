@@ -35,6 +35,25 @@ export function partsInTZ(date) {
 	return { y: +p.year, m: +p.month, d: +p.day, hour: h, min: +p.minute, sec: +p.second };
 }
 
+/** Milliseconds the school zone is ahead of UTC at an instant (-8 hours in winter, -7 in summer). @param {number} epoch */
+function zoneOffsetMs(epoch) {
+	const p = partsInTZ(new Date(epoch));
+	return Date.UTC(p.y, p.m - 1, p.d, p.hour, p.min, p.sec) - Math.floor(epoch / 1000) * 1000;
+}
+
+/**
+ * The real instant of a school-zone wall-clock time: `minutes` after midnight on y-m-d, in America/Los_Angeles,
+ * as epoch ms. Wall-clock arithmetic is wrong across the two clock changes of the year (the day is 23 or 25
+ * hours long), so a count to a first bell on another day has to be taken between real instants.
+ * @param {number} y @param {number} m @param {number} d @param {number} minutes
+ */
+export function schoolInstant(y, m, d, minutes) {
+	const wall = Date.UTC(y, m - 1, d) + Math.round(minutes * 60000);
+	// The offset belongs to the answer, not to the wall time read as UTC: one refinement settles it.
+	const first = wall - zoneOffsetMs(wall);
+	return wall - zoneOffsetMs(first);
+}
+
 /** Fractional minutes since midnight — fractional on purpose, so progress bars move smoothly. */
 /** @param {Parts} p */
 export const minutesOfDay = (p) => p.hour * 60 + p.min + p.sec / 60;
@@ -116,6 +135,57 @@ export function longCountdown(mins) {
 	if (d > 0) return { main: d + 'd', tail: String(h).padStart(2, '0') + 'h' };
 	if (h > 0) return { main: h + 'h', tail: String(mm).padStart(2, '0') + 'm' };
 	return { main: String(mm), tail: 'min' };
+}
+
+/** The longest countdown shown: 999d 23h. A real one is a school break at most; this only keeps an absurd input readable. */
+const MAX_COUNTDOWN_MINS = 1000 * 1440 - 1;
+
+/**
+ * Whole minutes left, rounded UP: the count never reads 0 while any time remains, and it changes exactly
+ * when a real minute boundary passes (12 min until the last second of the 12th minute, then 11).
+ * A hair (1e-9 min, 60 ns) is forgiven, because the clock hands this a float built from
+ * `min + sec / 60`: a true 12 must not become 13 because of the float's last bit. Anything not a finite
+ * positive number is 0 (the period has changed), so the screen can never show NaN, and a huge one stops at
+ * 999d 23h.
+ * @param {number} minsLeft
+ */
+function wholeMinutesLeft(minsLeft) {
+	if (!Number.isFinite(minsLeft) || minsLeft <= 0) return 0;
+	return Math.min(MAX_COUNTDOWN_MINS, Math.max(1, Math.ceil(minsLeft - 1e-9)));
+}
+
+/**
+ * The countdown, minutes only: `{ main: '12', tail: 'min' }` under an hour, `{ main: '1h', tail: '05m' }`
+ * from an hour, `{ main: '1d', tail: '16h' }` from a day (longCountdown's forms, on the rounded-up
+ * minute). Nobody needs the seconds, and a number that changes once a minute is calm to read.
+ * @param {number} minsLeft
+ */
+export function countdownParts(minsLeft) {
+	return longCountdown(wholeMinutesLeft(minsLeft));
+}
+
+/** "12 min", "1h 05m", "1d 16h": the same countdown as one line. @param {number} minsLeft */
+export function countdownText(minsLeft) {
+	const c = countdownParts(minsLeft);
+	return c.main + ' ' + c.tail;
+}
+
+/**
+ * The countdown spelled out for a screen reader: "12 minutes", "1 minute", "1 hour 5 minutes",
+ * "1 day 16 hours". Says what the digits say (the same rounded-up minute), never "12 min".
+ * @param {number} minsLeft
+ */
+export function countdownSpoken(minsLeft) {
+	const t = wholeMinutesLeft(minsLeft);
+	const d = Math.floor(t / 1440),
+		h = Math.floor((t % 1440) / 60),
+		m = t % 60;
+	const unit = (/** @type {number} */ n, /** @type {string} */ word) =>
+		n + ' ' + word + (n === 1 ? '' : 's');
+	// Mirror the digits: a day shows days and hours, an hour shows hours and minutes.
+	if (d > 0) return h > 0 ? unit(d, 'day') + ' ' + unit(h, 'hour') : unit(d, 'day');
+	if (h > 0) return m > 0 ? unit(h, 'hour') + ' ' + unit(m, 'minute') : unit(h, 'hour');
+	return unit(m, 'minute');
 }
 
 /** @param {Intl.DateTimeFormatOptions} opts @param {number} y @param {number} m @param {number} d */

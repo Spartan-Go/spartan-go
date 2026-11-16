@@ -108,7 +108,6 @@ describe('docs/privacy.md and the screen say the same thing', () => {
 			'Netlify keeps its own records',
 			'cannot be removed one by one',
 			'GLM',
-			'Gemini',
 			'not an official school app'
 		])
 			expect(docs.toLowerCase()).toContain(needle.toLowerCase());

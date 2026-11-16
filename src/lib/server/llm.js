@@ -6,55 +6,34 @@
 // chain grows on its own as keys are added.
 // =============================================================================
 
-// ---- LLM layer (optional, multi-provider) ----------------------------------
-// Classifies the handful of event titles the deterministic rules can't place.
-// Skipped entirely when no API key is configured.
+// ---- LLM layer (optional) --------------------------------------------------
+// The app's own offline engine (src/lib/schedule/answers.js) answers first and
+// always. This chain only runs when the engine hands a question off, and for the
+// daily briefing and the calendar's title classifier. It is GLM (free), plus an
+// optional custom provider (LLM_API_KEY + LLM_BASE_URL + LLM_MODEL) that is tried
+// before it. With no key at all the chain is empty and the callers fall back.
+//
+// Gemini was removed on 2026-11-14 by the owner's decision. GOOGLE_API_KEY and
+// GEMINI_API_KEY are ignored, and nothing here talks to a Google host.
+//
 // ONLY models whose official pricing page says $0 AND which answered a live
 // probe through this exact endpoint (checked 2026-08-19). Paid models are kept
 // at the bottom, disabled, so they never get re-added by mistake.
 //
-// ⚠️ GEMINI BILLING TRAP: linking a billing account moves the whole project to
-//    the paid tier — the same model ids then bill. Keep this key on a project
-//    with NO billing linked (AI Studio -> Projects -> "Billing Tier" = Free).
-//
 // ⚠️ NAMING TRAP: on Zhipu, "-flashx" is PAID and one letter from the free
 //    "-flash" (glm-4.7-flashx = $0.07/$0.40). Never add an x.
 const PROVIDERS = [
-	// Probed live 2026-10-30. GLM is the only chain that answers, and it answers
-	// in ~500ms, so it leads. Previously Gemini led with nine models; every one
-	// of them now returns 402 and they were pure latency in front of the one
-	// provider that works.
+	// Probed live 2026-10-30: it answers in ~500ms.
 	{
 		id: 'glm',
 		keys: ['ZHIPU_API_KEY', 'GLM_API_KEY', 'LLM_API_KEY'],
 		base: 'https://api.z.ai/api/paas/v4',
 		models: ['glm-4.5-flash', 'glm-4.7-flash']
-	},
-
-	// Gemini: kept so the chain heals itself the moment billing is sorted, but
-	// behind GLM. The 3.5 / 3.6 / 3.7 ids hardcoded in August no longer exist —
-	// these are the ids the key can actually see as of 2026-10-30. The whole
-	// project currently answers 402 "prepayment credits are depleted", which is
-	// a billing state on the key, not a quota we can wait out.
-	{
-		id: 'gemini',
-		keys: ['GOOGLE_API_KEY', 'GEMINI_API_KEY'],
-		base: 'https://generativelanguage.googleapis.com/v1beta/openai',
-		models: [
-			'gemini-flash-lite-latest',
-			'gemini-2.5-flash',
-			'gemini-3.1-flash-lite',
-			'gemini-3-flash-preview'
-		]
 	}
 ];
 
 // Excluded despite being free on paper:
-//   gemini-2.5-flash-lite      -> HTTP 404 on this endpoint
-//   gemma-4-31b-it, gemma-4-26b-a4b-it -> emit raw <thought> tags
-//   gemini-flash-lite-latest / -latest aliases -> target undocumented; hot-swaps
-//   gemini-pro-latest          -> points at a PAID Pro preview
-//   glm-4.6v-flash             -> free, but vision-only
+//   glm-4.6v-flash -> free, but vision-only
 
 // Paid platforms — OFF unless LLM_ALLOW_PAID=1.
 //   MiMo  : all models billed (mimo.mi.com pay-as-you-go)
@@ -87,7 +66,7 @@ function envKey(names) {
 		if (v && v.trim()) return v.trim();
 	}
 	// Env var names are case-sensitive on Lambda, but a name typed by hand into a
-	// dashboard often is not — "google_api_key" silently matches nothing. Retry
+	// dashboard often is not — "zhipu_api_key" silently matches nothing. Retry
 	// case-insensitively so a lowercase entry still works.
 	const byLower = new Map(Object.keys(process.env).map((k) => [k.toLowerCase(), k]));
 	for (const n of names) {
@@ -104,23 +83,22 @@ function envKey(names) {
 function llmCandidates() {
 	const out = [];
 	const custom = envKey(['LLM_API_KEY']);
-	if (custom && process.env.LLM_BASE_URL) {
+	const customBase = (process.env.LLM_BASE_URL || '').trim().replace(/\/$/, '');
+	if (custom && customBase) {
 		for (const m of (process.env.LLM_MODEL || '')
 			.split(',')
 			.map((x) => x.trim())
 			.filter(Boolean)) {
-			out.push({
-				id: 'custom',
-				key: custom,
-				base: process.env.LLM_BASE_URL.replace(/\/$/, ''),
-				model: m
-			});
+			out.push({ id: 'custom', key: custom, base: customBase, model: m });
 		}
 	}
 	const allowPaid = /^(1|true|yes)$/i.test(process.env.LLM_ALLOW_PAID || '');
 	const list = allowPaid ? PROVIDERS.concat(PAID_PROVIDERS) : PROVIDERS;
 	for (const p of list) {
-		const key = envKey(p.keys);
+		// With LLM_BASE_URL set, LLM_API_KEY belongs to that host. GLM also lists it
+		// as a key name (a bare LLM_API_KEY has always worked as a GLM key), so keep
+		// it from being sent to api.z.ai (BUG-API-03).
+		const key = envKey(customBase ? p.keys.filter((n) => n !== 'LLM_API_KEY') : p.keys);
 		if (!key) continue;
 		let base = p.base;
 		const override = process.env[p.id.toUpperCase() + '_BASE_URL'];
@@ -166,7 +144,7 @@ async function callModel(cand, prompt, opts) {
 		if (!res.ok) return null; // 429 / 4xx -> next candidate
 		const data = await res.json();
 		let text = ((data.choices || [])[0] || {}).message?.content || '';
-		// Gemma and some open models emit their scratchpad inline as <thought>…</thought>
+		// Some open models emit their scratchpad inline as <thought>…</thought>
 		// (and occasionally leave it unclosed when truncated). Drop it either way.
 		text = text
 			.replace(/<(thought|think|thinking)>[\s\S]*?<\/\1>/gi, '')

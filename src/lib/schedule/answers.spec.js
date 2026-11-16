@@ -376,7 +376,9 @@ const TESTS = [
 	{ q: 'is monday or tuesday the block day', expect: /Neither/, forbid: /Block/ },
 	{ q: 'do i have chemistry on tuesday or thursday', expect: /11:46 AM/ },
 	{ q: 'do i have chemistry on tuesday or thursday', expect: /10:29 AM/ },
-	{ q: 'which is the minimum day this week, wednesday or friday', expect: /Neither/ },
+	// Asked on a Monday: on a weekend "this week" is the week just ended or the one coming, and a weekday in it is
+	// either (the engine hands that off), so the row runs on a school day.
+	{ q: 'which is the minimum day this week, wednesday or friday', clock: 'B', expect: /Neither/ },
 	{ q: 'is friday a block day like today', clock: 'A', expect: /Saturday/ },
 	{ q: 'is friday a block day like today', clock: 'A', expect: /Regular/, forbid: /same as today/ },
 	{
@@ -1553,7 +1555,10 @@ describe('regressions: the bells', () => {
 			'how long until the next bell',
 			'how long till the next bell'
 		])
-			expect(ask(q, M('08:45'))?.text, q).toBe('Period 2 at 9:32 AM, in 47:00.');
+			// Mid-class the end of the class comes first, and which of the two rings is not in the tables: both are said.
+			expect(ask(q, M('08:45'))?.text, q).toBe(
+				'Period 1 ends at 9:26 AM, in 41:00; Period 2 starts at 9:32 AM.'
+			);
 		for (const q of [
 			'bell schedule',
 			'what time is school today',
@@ -4409,7 +4414,7 @@ describe('round 3: spelling, time and the people in the question', () => {
 			[
 				'where is chemistry and when is the next bell',
 				'2026-11-09T10:50:00-08:00',
-				'Chemistry is in Rm 204. Chemistry at 11:46 AM, in 56:00. Rm 204 · Mr. Lee.'
+				'Chemistry is in Rm 204. Period 3 ends at 11:40 AM, in 50:00; Chemistry starts at 11:46 AM. Rm 204 · Mr. Lee.'
 			],
 			[
 				"how many days until christmas. what's happening right now",
@@ -6250,5 +6255,6130 @@ describe('round 3: spelling, time and the people in the question', () => {
 			expect(text(q, when), q).toBe(text('when is lunch', when));
 		// ...but a question about the assistant is still one.
 		expect(ask('are you claude', when)?.kind).toBe('refuse');
+	});
+});
+
+/* ---------- regressions from the fourth round of adversarial testing, pass A ---------- */
+
+describe('regressions from the fourth round of adversarial testing, pass A', () => {
+	/** @param {Record<string,string>} names @param {Record<string,{room?:string,teacher?:string}>} [meta] */
+	const withNames = (names, meta = {}) => {
+		clearNames();
+		Object.assign(customNames, names);
+		Object.assign(customMeta, meta);
+	};
+	/**
+	 * A feed made title by title: add('Title', ['01/29/2027'], { time }) puts the title on each of the dates.
+	 * @param {(add: (t: string, ds: string[], x?: object) => void) => void} fill @param {Record<string, string>} [overrides]
+	 */
+	const feedWith = (fill, overrides = {}) => {
+		/** @type {Record<string, any[]>} */
+		const E = {};
+		fill((t, ds, x = {}) => ds.forEach((d) => (E[d] ||= []).push(ev(t, x))));
+		loadFeed(feedOf(E, overrides));
+	};
+	beforeEach(() => {
+		fixtures();
+		clearNames();
+	});
+	const R0 = "No school today — it's Summer Break. Classes are back Thursday, August 12.";
+	const R1 = "Assembly is next, at 10:12 AM — there's no room or teacher saved for it.";
+	const R2 = "Afternoon Final is next, at 11:00 AM — there's no room or teacher saved for it.";
+	const R3 = "Morning Final is next, at 8:30 AM — there's no room or teacher saved for it.";
+	const R4 = "Period 6 is the last thing today — school's out at 3:15 PM, in 45 minutes.";
+	const R5 = "There's no school Saturday, December 5. Classes are back Monday, December 7.";
+	const R6 = "Summer Break runs through Wednesday, August 11 — you're back Thursday, August 12.";
+	const R7 = 'Friday, January 1 is part of Winter Break. Classes are back Tuesday, January 5.';
+	const R8 =
+		'Graduation Tickets on Sale runs Monday, May 17 through Friday, May 21, and again Monday, May 24 through Friday, May 28.';
+	const R9 =
+		"Lunch is 12:57 PM to 1:27 PM and the assembly block is 10:12 AM to 11:00 AM today, so they don't overlap.";
+	const R10 =
+		"3 assembly days left this school year: Friday, January 22; Friday, March 5; and Friday, May 28. That's only what the built-in calendar lists — the school's live calendar hasn't synced on this device yet.";
+	const R11 =
+		"No minimum days left this week. Next week, Friday, April 9 is a minimum day. That's only what the built-in calendar lists — the school's live calendar hasn't synced on this device yet.";
+	const R12 =
+		'The school calendar says "Dismissal 11:40 AM" for Friday, November 20, but the Minimum Day bell schedule I have ends at 1:03 PM — check with the school before you count on a time.';
+	const R13 =
+		"Tomorrow is a Regular day, 8:30 AM to 3:15 PM. I don't have the school's event calendar on this device yet, so I can't list events.";
+	const R14 = 'The last day of school is Thursday, June 3, and you get out at 1:03 PM.';
+	const R15 = 'Monday, November 23 is part of Fall Break. Classes are back Monday, November 30.';
+	const R16 =
+		'The school calendar says "Dismissal 1:05 PM" for today, but the Finals Week bell schedule I have ends at 1:03 PM — check with the school before you count on a time.';
+	const R17 =
+		'The school calendar says "Dismissal 11:40 AM" for today, but the Minimum Day bell schedule I have ends at 1:03 PM — check with the school before you count on a time.';
+
+	it('a period number in summer is a day off, not a period that does not exist', () => {
+		expectRows([
+			['when does 4th period start', '2027-06-05T10:00:00-07:00', R0],
+			['how long is 3rd period', '2027-06-05T10:00:00-07:00', R0],
+			["what's after 1st period", '2027-06-05T10:00:00-07:00', R0],
+			['what is my first period today', '2027-06-05T10:00:00-07:00', R0],
+			[
+				'when does 5th period end tomorrow',
+				'2027-06-05T10:00:00-07:00',
+				'Sunday, June 6 is part of Summer Break. Classes are back Thursday, August 12.'
+			],
+			['what time is period 6', '2027-06-05T10:00:00-07:00', R0],
+			['when does 4th period start', '2027-07-15T10:00:00-07:00', R0],
+			[
+				'when does 4th period start',
+				'2027-08-11T10:00:00-07:00',
+				"No school today — it's Summer Break. Classes are back tomorrow."
+			],
+			[
+				'whens my 7th period',
+				'2026-11-02T10:00:00-08:00',
+				"Your day runs through Period 6 — there's no 7th period."
+			],
+			// A number no bell table holds is no period on any day, summer too (it is not a day off's question).
+			[
+				'what time is 9th period',
+				'2027-06-05T10:00:00-07:00',
+				"Your day runs through Period 6 — there's no 9th period."
+			]
+		]);
+	});
+
+	it('"my next class" names the assembly or the final when that is what comes next, and never says school is out', () => {
+		withNames({
+			PERIOD_1: 'AP Calculus',
+			PERIOD_2: 'Biology',
+			PERIOD_3: 'World History',
+			PERIOD_4: 'Chemistry',
+			PERIOD_5: 'English 10',
+			PERIOD_6: 'Spanish 2'
+		});
+		expectRows([
+			['what room is my next class in', '2027-01-22T09:30:00-08:00', R1],
+			['what room is my next class in', '2026-12-16T09:00:00-08:00', R2],
+			['what room is my next class in', '2026-12-16T06:00:00-08:00', R3],
+			['what room is my next class in', '2026-12-16T10:50:00-08:00', R2],
+			['who teaches my next class', '2027-01-22T09:30:00-08:00', R1],
+			['who teaches my next class', '2026-12-16T09:00:00-08:00', R2],
+			['who teaches my next class', '2026-12-16T06:00:00-08:00', R3],
+			['who teaches my next class', '2026-12-16T10:50:00-08:00', R2],
+			['next class room', '2027-01-22T09:30:00-08:00', R1],
+			['next class room', '2026-12-16T09:00:00-08:00', R2],
+			['next class room', '2026-12-16T06:00:00-08:00', R3],
+			['next class room', '2026-12-16T10:50:00-08:00', R2],
+			['where is my next class', '2027-01-22T09:30:00-08:00', null],
+			['where is my next class', '2026-12-16T09:00:00-08:00', null],
+			['where is my next class', '2026-12-16T06:00:00-08:00', null],
+			['where is my next class', '2026-12-16T10:50:00-08:00', null],
+			['what is my next class', '2027-01-22T09:30:00-08:00', 'Assembly at 10:12 AM.'],
+			[
+				'what room is my next class',
+				'2026-11-16T14:30:00-08:00',
+				"Spanish 2 is the last thing today — school's out at 3:15 PM, in 45 minutes."
+			]
+		]);
+	});
+
+	it('"my next class" on the 7/8 assembly day', () => {
+		settings.grade = 'middleSchool';
+		expectRows([
+			[
+				'what room is my next class in',
+				'2027-01-22T09:18:08-08:00',
+				"Period 2 / Assembly is next, at 9:24 AM — there's no room or teacher saved for it."
+			],
+			[
+				'who teaches my next class',
+				'2027-01-22T09:18:08-08:00',
+				"Period 2 / Assembly is next, at 9:24 AM — there's no room or teacher saved for it."
+			]
+		]);
+	});
+
+	it('"is it over right now" asks whether it ended, and "right now" does not turn it into "is it on"', () => {
+		expectRows([
+			['is period 3 over right now', '2026-11-02T11:00:00-08:00', 'No — it ends at 11:40 AM.'],
+			[
+				'is period 3 over right now',
+				'2026-11-02T12:00:00-08:00',
+				'Yes — Period 3 already ended, at 11:40 AM.'
+			],
+			[
+				'is period 3 over right now',
+				'2026-11-02T07:30:00-08:00',
+				'Not yet, Period 3 starts at 10:44 AM.'
+			],
+			['is 3rd period over rn', '2026-11-02T11:00:00-08:00', 'No — it ends at 11:40 AM.'],
+			[
+				'is 3rd period over rn',
+				'2026-11-02T12:00:00-08:00',
+				'Yes — Period 3 already ended, at 11:40 AM.'
+			],
+			[
+				'is 3rd period over rn',
+				'2026-11-02T07:30:00-08:00',
+				'Not yet, Period 3 starts at 10:44 AM.'
+			],
+			['is period 3 done now', '2026-11-02T11:00:00-08:00', 'No — it ends at 11:40 AM.'],
+			[
+				'is period 3 done now',
+				'2026-11-02T12:00:00-08:00',
+				'Yes — Period 3 already ended, at 11:40 AM.'
+			],
+			[
+				'is period 3 done now',
+				'2026-11-02T07:30:00-08:00',
+				'Not yet, Period 3 starts at 10:44 AM.'
+			],
+			['is period 3 over now', '2026-11-02T11:00:00-08:00', 'No — it ends at 11:40 AM.'],
+			[
+				'is period 3 over now',
+				'2026-11-02T12:00:00-08:00',
+				'Yes — Period 3 already ended, at 11:40 AM.'
+			],
+			[
+				'is period 3 over now',
+				'2026-11-02T07:30:00-08:00',
+				'Not yet, Period 3 starts at 10:44 AM.'
+			],
+			['has period 3 ended right now', '2026-11-02T11:00:00-08:00', 'No — it ends at 11:40 AM.'],
+			[
+				'has period 3 ended right now',
+				'2026-11-02T12:00:00-08:00',
+				'Yes — Period 3 already ended, at 11:40 AM.'
+			],
+			[
+				'has period 3 ended right now',
+				'2026-11-02T07:30:00-08:00',
+				'Not yet, Period 3 starts at 10:44 AM.'
+			],
+			['is third period done right now', '2026-11-02T11:00:00-08:00', 'No — it ends at 11:40 AM.'],
+			[
+				'is third period done right now',
+				'2026-11-02T12:00:00-08:00',
+				'Yes — Period 3 already ended, at 11:40 AM.'
+			],
+			[
+				'is third period done right now',
+				'2026-11-02T07:30:00-08:00',
+				'Not yet, Period 3 starts at 10:44 AM.'
+			],
+			['is period 3 finished now', '2026-11-02T11:00:00-08:00', 'No — it ends at 11:40 AM.'],
+			[
+				'is period 3 finished now',
+				'2026-11-02T12:00:00-08:00',
+				'Yes — Period 3 already ended, at 11:40 AM.'
+			],
+			[
+				'is period 3 finished now',
+				'2026-11-02T07:30:00-08:00',
+				'Not yet, Period 3 starts at 10:44 AM.'
+			],
+			['is lunch over right now', '2026-11-02T12:50:00-08:00', 'No — it ends at 1:12 PM.'],
+			['is lunch over rn', '2026-11-02T14:00:00-08:00', 'Yes — Lunch already ended, at 1:12 PM.'],
+			[
+				'is lunch over right now',
+				'2026-11-02T11:00:00-08:00',
+				'Not yet, lunch starts at 12:42 PM.'
+			],
+			['is break over right now', '2026-11-02T10:35:00-08:00', 'No — it ends at 10:39 AM.'],
+			[
+				'is break over right now',
+				'2026-11-02T11:00:00-08:00',
+				'Yes — Break already ended, at 10:39 AM.'
+			],
+			['is period 3 over', '2026-11-02T11:00:00-08:00', 'No — it ends at 11:40 AM.'],
+			[
+				'is period 3 on right now',
+				'2026-11-02T11:00:00-08:00',
+				'Yes — Period 3 is on now, until 11:40 AM.'
+			],
+			[
+				'is period 3 still going right now',
+				'2026-11-02T11:00:00-08:00',
+				'Yes — Period 3 is on now, until 11:40 AM.'
+			],
+			[
+				'is period 3 on right now',
+				'2026-11-02T12:00:00-08:00',
+				'No — Period 3 is over; it ended at 11:40 AM.'
+			],
+			['is lunch still on', '2026-11-02T12:50:00-08:00', 'Yes — lunch is on now, until 1:12 PM.'],
+			['is it lunch yet', '2026-11-02T12:50:00-08:00', 'Yes — lunch is on now, until 1:12 PM.'],
+			['is period 3 starting right now', '2026-11-02T11:00:00-08:00', null],
+			['is period 3 about to end', '2026-11-02T11:00:00-08:00', null]
+		]);
+	});
+
+	it('"are we done with period 3" is about that period, not about the end of school', () => {
+		withNames({
+			PERIOD_1: 'AP Calculus',
+			PERIOD_2: 'Biology',
+			PERIOD_3: 'World History',
+			PERIOD_4: 'Chemistry',
+			PERIOD_5: 'English 10',
+			PERIOD_6: 'Spanish 2'
+		});
+		expectRows([
+			['are we done with period 3', '2026-11-02T11:00:00-08:00', 'No — it ends at 11:40 AM.'],
+			[
+				'are we done with period 3',
+				'2026-11-02T12:00:00-08:00',
+				'Yes — World History already ended, at 11:40 AM.'
+			],
+			['are we done with 3rd period', '2026-11-02T11:00:00-08:00', 'No — it ends at 11:40 AM.'],
+			[
+				'are we done with 3rd period',
+				'2026-11-02T12:00:00-08:00',
+				'Yes — World History already ended, at 11:40 AM.'
+			],
+			['are we out of period 3', '2026-11-02T11:00:00-08:00', 'No — it ends at 11:40 AM.'],
+			[
+				'are we out of period 3',
+				'2026-11-02T12:00:00-08:00',
+				'Yes — World History already ended, at 11:40 AM.'
+			],
+			[
+				'are we done with period 3 right now',
+				'2026-11-02T11:00:00-08:00',
+				'No — it ends at 11:40 AM.'
+			],
+			[
+				'are we done with period 3 right now',
+				'2026-11-02T12:00:00-08:00',
+				'Yes — World History already ended, at 11:40 AM.'
+			],
+			['are we done with lunch', '2026-11-02T11:00:00-08:00', 'Not yet, lunch starts at 12:42 PM.'],
+			['are we done with lunch', '2026-11-02T12:00:00-08:00', 'Not yet, lunch starts at 12:42 PM.'],
+			[
+				'are we done with chemistry',
+				'2026-11-02T11:00:00-08:00',
+				'Not yet, Chemistry starts at 11:46 AM.'
+			],
+			['are we done with chemistry', '2026-11-02T12:00:00-08:00', 'No — it ends at 12:42 PM.'],
+			['are we done', '2026-11-02T11:00:00-08:00', 'No — school ends at 3:15 PM.'],
+			['are we done with school', '2026-11-02T11:00:00-08:00', 'No — school ends at 3:15 PM.'],
+			['are we out yet', '2026-11-02T11:00:00-08:00', 'No — school ends at 3:15 PM.'],
+			[
+				'when are we done with period 3',
+				'2026-11-02T11:00:00-08:00',
+				'World History ends at 11:40 AM.'
+			],
+			['when are we out of lunch', '2026-11-02T11:00:00-08:00', 'Lunch ends at 1:12 PM.']
+		]);
+	});
+
+	it("a named lunch (early, late, first, second, the other) has its own hours, not the student's", () => {
+		expectRows([
+			['how long until early lunch', '2026-11-16T10:50:00-08:00', '50 minutes until early lunch.'],
+			[
+				'how long until early lunch',
+				'2026-11-16T11:55:00-08:00',
+				'Early lunch is on now — it ends at 12:10 PM.'
+			],
+			[
+				'how long until early lunch',
+				'2026-11-16T12:30:00-08:00',
+				'Early lunch already ended, at 12:10 PM.'
+			],
+			['how long until late lunch', '2026-11-16T10:50:00-08:00', 'Late lunch at 12:42 PM.'],
+			['how long until late lunch', '2026-11-16T11:55:00-08:00', '47 minutes until late lunch.'],
+			['how long until late lunch', '2026-11-16T12:30:00-08:00', '12 minutes until late lunch.'],
+			[
+				'is it early lunch yet',
+				'2026-11-16T10:50:00-08:00',
+				'Not yet — early lunch starts at 11:40 AM.'
+			],
+			[
+				'is it early lunch yet',
+				'2026-11-16T11:55:00-08:00',
+				'Yes — early lunch is on now, until 12:10 PM.'
+			],
+			[
+				'is it early lunch yet',
+				'2026-11-16T12:30:00-08:00',
+				'No — early lunch is over; it ended at 12:10 PM.'
+			],
+			['is it late lunch', '2026-11-16T10:50:00-08:00', 'Not yet — late lunch starts at 12:42 PM.'],
+			['is it late lunch', '2026-11-16T11:55:00-08:00', 'Not yet — late lunch starts at 12:42 PM.'],
+			['is it late lunch', '2026-11-16T12:30:00-08:00', 'Not yet — late lunch starts at 12:42 PM.'],
+			[
+				'has early lunch started',
+				'2026-11-16T10:50:00-08:00',
+				'Not yet — early lunch starts at 11:40 AM.'
+			],
+			[
+				'has early lunch started',
+				'2026-11-16T11:55:00-08:00',
+				'Yes — early lunch is on now, until 12:10 PM.'
+			],
+			[
+				'has early lunch started',
+				'2026-11-16T12:30:00-08:00',
+				'Yes — Early lunch started at 11:40 AM and ended at 12:10 PM.'
+			],
+			['did early lunch end', '2026-11-16T10:50:00-08:00', 'No — early lunch starts at 11:40 AM.'],
+			['did early lunch end', '2026-11-16T11:55:00-08:00', 'No — early lunch ends at 12:10 PM.'],
+			[
+				'did early lunch end',
+				'2026-11-16T12:30:00-08:00',
+				'Yes — Early lunch already ended, at 12:10 PM.'
+			],
+			[
+				'has second lunch started',
+				'2026-11-16T10:50:00-08:00',
+				'Not yet — late lunch starts at 12:42 PM.'
+			],
+			[
+				'has second lunch started',
+				'2026-11-16T11:55:00-08:00',
+				'Not yet — late lunch starts at 12:42 PM.'
+			],
+			[
+				'has second lunch started',
+				'2026-11-16T12:30:00-08:00',
+				'Not yet — late lunch starts at 12:42 PM.'
+			],
+			[
+				'how long is early lunch',
+				'2026-11-16T10:50:00-08:00',
+				'Early lunch is 30 minutes, 11:40 AM to 12:10 PM.'
+			],
+			[
+				'how long is early lunch',
+				'2026-11-16T11:55:00-08:00',
+				'Early lunch is 30 minutes, 11:40 AM to 12:10 PM.'
+			],
+			[
+				'how long is early lunch',
+				'2026-11-16T12:30:00-08:00',
+				'Early lunch is 30 minutes, 11:40 AM to 12:10 PM.'
+			],
+			[
+				'how long is late lunch',
+				'2026-11-16T10:50:00-08:00',
+				'Late lunch is 30 minutes, 12:42 PM to 1:12 PM.'
+			],
+			[
+				'how long is late lunch',
+				'2026-11-16T11:55:00-08:00',
+				'Late lunch is 30 minutes, 12:42 PM to 1:12 PM.'
+			],
+			[
+				'how long is late lunch',
+				'2026-11-16T12:30:00-08:00',
+				'Late lunch is 30 minutes, 12:42 PM to 1:12 PM.'
+			],
+			['how long till 1st lunch', '2026-11-16T10:50:00-08:00', '50 minutes until early lunch.'],
+			[
+				'how long till 1st lunch',
+				'2026-11-16T11:55:00-08:00',
+				'Early lunch is on now — it ends at 12:10 PM.'
+			],
+			[
+				'how long till 1st lunch',
+				'2026-11-16T12:30:00-08:00',
+				'Early lunch already ended, at 12:10 PM.'
+			],
+			['how long till 2nd lunch', '2026-11-16T10:50:00-08:00', 'Late lunch at 12:42 PM.'],
+			['how long till 2nd lunch', '2026-11-16T11:55:00-08:00', '47 minutes until late lunch.'],
+			['how long till 2nd lunch', '2026-11-16T12:30:00-08:00', '12 minutes until late lunch.'],
+			[
+				'is it first lunch',
+				'2026-11-16T10:50:00-08:00',
+				'Not yet — early lunch starts at 11:40 AM.'
+			],
+			[
+				'is it first lunch',
+				'2026-11-16T11:55:00-08:00',
+				'Yes — early lunch is on now, until 12:10 PM.'
+			],
+			[
+				'is it first lunch',
+				'2026-11-16T12:30:00-08:00',
+				'No — early lunch is over; it ended at 12:10 PM.'
+			],
+			[
+				'when is the other lunch',
+				'2026-11-16T10:50:00-08:00',
+				'Early lunch is 11:40 AM to 12:10 PM.'
+			],
+			[
+				'when does the other lunch start',
+				'2026-11-16T10:50:00-08:00',
+				'Early lunch starts at 11:40 AM.'
+			],
+			[
+				'what time is the other lunch',
+				'2026-11-16T10:50:00-08:00',
+				'Early lunch is 11:40 AM to 12:10 PM.'
+			],
+			[
+				'how long is the other lunch',
+				'2026-11-16T10:50:00-08:00',
+				'Early lunch is 30 minutes, 11:40 AM to 12:10 PM.'
+			],
+			[
+				'how long is first lunch',
+				'2026-11-16T10:50:00-08:00',
+				'Early lunch is 30 minutes, 11:40 AM to 12:10 PM.'
+			],
+			[
+				'how long is second lunch',
+				'2026-11-16T10:50:00-08:00',
+				'Late lunch is 30 minutes, 12:42 PM to 1:12 PM.'
+			],
+			['when does late lunch end', '2026-11-16T10:50:00-08:00', 'Late lunch ends at 1:12 PM.'],
+			[
+				'what time does second lunch start',
+				'2026-11-16T10:50:00-08:00',
+				'Late lunch starts at 12:42 PM.'
+			],
+			['when is early lunch', '2026-11-16T10:50:00-08:00', 'Early lunch is 11:40 AM to 12:10 PM.'],
+			[
+				'what time is first lunch tomorrow',
+				'2026-11-16T10:50:00-08:00',
+				'Early lunch is 11:40 AM to 12:10 PM tomorrow.'
+			],
+			['when is early lunch', '2026-11-18T10:50:00-08:00', null],
+			['what time is early lunch on wednesday', '2026-11-16T10:50:00-08:00', null],
+			[
+				'when is early lunch',
+				'2026-11-14T10:50:00-08:00',
+				"There's no school today — it's Saturday. Classes are back Monday, November 16."
+			],
+			['when is late lunch', '2027-01-22T09:00:00-08:00', 'Late lunch is 12:57 PM to 1:27 PM.'],
+			['is first lunch before second lunch', '2026-11-16T10:50:00-08:00', null],
+			['where is early lunch', '2026-11-16T10:50:00-08:00', null]
+		]);
+	});
+
+	it('a named lunch for a student who has the early one', () => {
+		settings.lunchSlot = 'early';
+		expectRows([
+			['how long until late lunch', '2026-11-16T10:50:00-08:00', 'Late lunch at 12:42 PM.'],
+			['how long until late lunch', '2026-11-16T11:55:00-08:00', '47 minutes until late lunch.'],
+			[
+				'has second lunch started',
+				'2026-11-16T10:50:00-08:00',
+				'Not yet — late lunch starts at 12:42 PM.'
+			],
+			[
+				'has second lunch started',
+				'2026-11-16T11:55:00-08:00',
+				'Not yet — late lunch starts at 12:42 PM.'
+			],
+			['how long until early lunch', '2026-11-16T10:50:00-08:00', '50 minutes until early lunch.'],
+			[
+				'how long until early lunch',
+				'2026-11-16T11:55:00-08:00',
+				'Early lunch is on now — it ends at 12:10 PM.'
+			],
+			['is it late lunch', '2026-11-16T10:50:00-08:00', 'Not yet — late lunch starts at 12:42 PM.'],
+			['is it late lunch', '2026-11-16T11:55:00-08:00', 'Not yet — late lunch starts at 12:42 PM.'],
+			[
+				'when is the other lunch',
+				'2026-11-16T10:50:00-08:00',
+				'Late lunch is 12:42 PM to 1:12 PM.'
+			],
+			[
+				'how long is second lunch',
+				'2026-11-16T10:50:00-08:00',
+				'Late lunch is 30 minutes, 12:42 PM to 1:12 PM.'
+			],
+			['when is lunch', '2026-11-16T10:50:00-08:00', 'Lunch is 11:40 AM to 12:10 PM.']
+		]);
+	});
+
+	it('a named lunch in middle school', () => {
+		settings.grade = 'middleSchool';
+		expectRows([
+			['how long until second lunch', '2026-11-16T11:55:00-08:00', '47 minutes until late lunch.'],
+			[
+				'when is the other lunch',
+				'2026-11-16T10:50:00-08:00',
+				'Late lunch is 12:42 PM to 1:12 PM.'
+			],
+			['when is lunch', '2026-11-16T10:50:00-08:00', 'Lunch is 11:40 AM to 12:10 PM.']
+		]);
+	});
+
+	it('which lunch the student has is still a question about them', () => {
+		expectRows([
+			['am i first or second lunch', '2026-11-16T10:50:00-08:00', 'You have late lunch this year.'],
+			[
+				'do i have first or second lunch',
+				'2026-11-16T10:50:00-08:00',
+				'You have late lunch this year.'
+			],
+			['am i early or late lunch', '2026-11-16T10:50:00-08:00', 'You have late lunch this year.'],
+			['am i in first lunch', '2026-11-16T10:50:00-08:00', "No, you're late lunch, 12:42 PM."],
+			['am i in second lunch', '2026-11-16T10:50:00-08:00', "Yes — you're late lunch, 12:42 PM."],
+			['are we in early lunch', '2026-11-16T10:50:00-08:00', "No, you're late lunch, 12:42 PM."],
+			['do i have the other lunch', '2026-11-16T10:50:00-08:00', null],
+			['am i in the other lunch', '2026-11-16T10:50:00-08:00', null],
+			['what lunch am i', '2026-11-16T10:50:00-08:00', 'Lunch is 12:42 PM to 1:12 PM.']
+		]);
+	});
+
+	it('which lunch the student has, for a student who has the early one', () => {
+		settings.lunchSlot = 'early';
+		expectRows([
+			[
+				'am i first or second lunch',
+				'2026-11-16T10:50:00-08:00',
+				'You have early lunch this year.'
+			],
+			['am i in first lunch', '2026-11-16T10:50:00-08:00', "Yes — you're early lunch, 11:40 AM."],
+			['am i in second lunch', '2026-11-16T10:50:00-08:00', "No, you're early lunch, 11:40 AM."],
+			['do i have the other lunch', '2026-11-16T10:50:00-08:00', null]
+		]);
+	});
+
+	it('"my first class" with end, over and length words is about that class', () => {
+		expectRows([
+			[
+				'when does my first class end',
+				'2026-11-02T11:00:30-08:00',
+				'Period 1 ended at 9:26 AM today.'
+			],
+			['when does my first class end', '2026-11-02T07:00:30-08:00', 'Period 1 ends at 9:26 AM.'],
+			[
+				'when does the first class end',
+				'2026-11-02T11:00:30-08:00',
+				'Period 1 ended at 9:26 AM today.'
+			],
+			['when does the first class end', '2026-11-02T07:00:30-08:00', 'Period 1 ends at 9:26 AM.'],
+			[
+				'when does first class end',
+				'2026-11-02T11:00:30-08:00',
+				'Period 1 ended at 9:26 AM today.'
+			],
+			['when does first class end', '2026-11-02T07:00:30-08:00', 'Period 1 ends at 9:26 AM.'],
+			[
+				'when is my first class over',
+				'2026-11-02T11:00:30-08:00',
+				'Period 1 ended at 9:26 AM today.'
+			],
+			['when is my first class over', '2026-11-02T07:00:30-08:00', 'Period 1 ends at 9:26 AM.'],
+			['when is the end of class bell', '2026-11-02T11:00:30-08:00', 'Period 3 ends at 11:40 AM.'],
+			[
+				'when is the end of class bell',
+				'2026-11-02T07:00:30-08:00',
+				"Which period do you mean? During class I'll use the one you're in."
+			],
+			[
+				'how long is my first class',
+				'2026-11-02T11:00:30-08:00',
+				'Period 1 is 56 minutes, 8:30 AM to 9:26 AM.'
+			],
+			[
+				'how long is my first class',
+				'2026-11-02T07:00:30-08:00',
+				'Period 1 is 56 minutes, 8:30 AM to 9:26 AM.'
+			],
+			[
+				'how many minutes is my first class',
+				'2026-11-02T11:00:30-08:00',
+				'Period 1 is 56 minutes, 8:30 AM to 9:26 AM.'
+			],
+			[
+				'how many minutes is my first class',
+				'2026-11-02T07:00:30-08:00',
+				'Period 1 is 56 minutes, 8:30 AM to 9:26 AM.'
+			],
+			[
+				'how long until my first class ends',
+				'2026-11-02T11:00:30-08:00',
+				'Period 1 already ended, at 9:26 AM.'
+			],
+			[
+				'how long until my first class ends',
+				'2026-11-02T07:00:30-08:00',
+				'Period 1 ends at 9:26 AM.'
+			],
+			[
+				'when does my 1st class end',
+				'2026-11-02T11:00:30-08:00',
+				'Period 1 ended at 9:26 AM today.'
+			],
+			['when does my 1st class end', '2026-11-02T07:00:30-08:00', 'Period 1 ends at 9:26 AM.'],
+			['when is my first class', '2026-11-02T11:00:30-08:00', 'Period 1 at 8:30 AM today.'],
+			['when does my first class end', '2026-12-16T09:00:00-08:00', null]
+		]);
+	});
+
+	it('"my first class" with a saved name, on another day', () => {
+		withNames({ PERIOD_1: 'AP Calculus', PERIOD_2: 'Biology' });
+		expectRows([
+			[
+				'when does my first class end tomorrow',
+				'2026-11-16T11:00:00-08:00',
+				'AP Calculus ends at 9:26 AM tomorrow.'
+			],
+			[
+				'how long is my first class tomorrow',
+				'2026-11-16T11:00:00-08:00',
+				'AP Calculus is 56 minutes tomorrow, 8:30 AM to 9:26 AM.'
+			],
+			[
+				'when does my first class end on wednesday',
+				'2026-11-16T11:00:00-08:00',
+				'Biology ends at 10:14 AM on Wednesday.'
+			],
+			['when is my first class', '2026-11-16T11:00:00-08:00', 'AP Calculus at 8:30 AM today.']
+		]);
+	});
+
+	it('"how many minutes until class ends" is the class, not the day', () => {
+		expectRows([
+			[
+				'how many minutes until class ends',
+				'2026-11-02T09:28:00-08:00',
+				'Passing — Period 2 starts in 4 minutes.'
+			],
+			[
+				'how many minutes until class ends',
+				'2026-11-02T06:45:00-08:00',
+				"School hasn't started — Period 1 is at 8:30 AM, in 105 minutes."
+			],
+			[
+				'how many minutes until class ends',
+				'2026-11-16T10:50:00-08:00',
+				'50 minutes left in Period 3.'
+			],
+			[
+				'how many minutes until the period ends',
+				'2026-11-02T09:28:00-08:00',
+				'Passing — Period 2 starts in 4 minutes.'
+			],
+			[
+				'how many minutes until the period ends',
+				'2026-11-02T06:45:00-08:00',
+				"School hasn't started — Period 1 is at 8:30 AM, in 105 minutes."
+			],
+			[
+				'how many minutes until the period ends',
+				'2026-11-16T10:50:00-08:00',
+				'50 minutes left in Period 3.'
+			],
+			[
+				'how many minutes until this period ends',
+				'2026-11-02T09:28:00-08:00',
+				'Passing — Period 2 starts in 4 minutes.'
+			],
+			[
+				'how many minutes until this period ends',
+				'2026-11-02T06:45:00-08:00',
+				"School hasn't started — Period 1 is at 8:30 AM, in 105 minutes."
+			],
+			[
+				'how many minutes until this period ends',
+				'2026-11-16T10:50:00-08:00',
+				'50 minutes left in Period 3.'
+			],
+			[
+				'how many minutes until this class ends',
+				'2026-11-02T09:28:00-08:00',
+				'Passing — Period 2 starts in 4 minutes.'
+			],
+			[
+				'how many minutes until this class ends',
+				'2026-11-02T06:45:00-08:00',
+				"School hasn't started — Period 1 is at 8:30 AM, in 105 minutes."
+			],
+			[
+				'how many minutes until this class ends',
+				'2026-11-16T10:50:00-08:00',
+				'50 minutes left in Period 3.'
+			],
+			[
+				'how long until class ends',
+				'2026-11-02T09:28:00-08:00',
+				'Passing — Period 2 starts in 4 minutes.'
+			],
+			[
+				'how long until class ends',
+				'2026-11-02T06:45:00-08:00',
+				"School hasn't started — Period 1 is at 8:30 AM, in 105 minutes."
+			],
+			['how long until class ends', '2026-11-16T10:50:00-08:00', '50 minutes left in Period 3.'],
+			[
+				'how many minutes until the bell rings',
+				'2026-11-02T09:28:00-08:00',
+				'Period 2 at 9:32 AM, in 4:00.'
+			],
+			[
+				'how many minutes until the bell rings',
+				'2026-11-02T06:45:00-08:00',
+				'Period 1 at 8:30 AM, in 1:45:00.'
+			],
+			[
+				'how many minutes until the bell rings',
+				'2026-11-16T10:50:00-08:00',
+				'Period 3 ends at 11:40 AM, in 50:00; Period 4 starts at 11:46 AM.'
+			]
+		]);
+	});
+
+	it('every whole-minute count is the time left rounded up, as the countdown on the Home screen is', () => {
+		expectRows([
+			['whats next', '2026-11-02T10:30:59-08:00', 'Period 3 at 10:44 AM, in 13:01.'],
+			['how long until 3rd period', '2026-11-02T10:30:59-08:00', '14 minutes until Period 3.'],
+			[
+				'am i late',
+				'2026-11-02T10:30:59-08:00',
+				"No, you've got 14 minutes — Period 3 starts at 10:44 AM."
+			],
+			['how many minutes left', '2026-11-02T10:30:59-08:00', '9 minutes left in Break.'],
+			['how long until 3rd period', '2026-11-02T10:43:59-08:00', '1 minute until Period 3.'],
+			['how long until lunch', '2026-11-02T12:41:59-08:00', '1 minute until Lunch.']
+		]);
+	});
+
+	it('"the 6th start" is the period, not the day of the month', () => {
+		expectRows([
+			['when does the 6th start', '2026-11-16T11:39:00-08:00', 'Period 6 starts at 2:19 PM.'],
+			['what time does the 5th begin', '2026-11-16T11:39:00-08:00', 'Period 5 starts at 1:17 PM.'],
+			[
+				'when does the 1st start',
+				'2026-11-16T11:39:00-08:00',
+				'Period 1 started at 8:30 AM today.'
+			],
+			['what time does the 4th end', '2026-11-16T11:39:00-08:00', 'Period 4 ends at 12:42 PM.'],
+			[
+				'when does the 2nd begin',
+				'2026-11-16T11:39:00-08:00',
+				'Period 2 started at 9:32 AM today.'
+			],
+			['when does 6th start', '2026-11-16T11:39:00-08:00', 'Period 6 starts at 2:19 PM.'],
+			['when does the 6th start', '2026-11-02T10:30:00-08:00', 'Period 6 starts at 2:19 PM.']
+		]);
+	});
+
+	it('"the bell" mid-class is two bells: the end of the class and the start of the next', () => {
+		expectRows([
+			[
+				"when's the next bell",
+				'2026-11-02T11:00:00-08:00',
+				'Period 3 ends at 11:40 AM, in 40:00; Period 4 starts at 11:46 AM.'
+			],
+			["when's the next bell", '2026-11-02T14:30:00-08:00', R4],
+			["when's the next bell", '2026-11-02T09:28:00-08:00', 'Period 2 at 9:32 AM, in 4:00.'],
+			[
+				'what time is the next bell',
+				'2026-11-02T11:00:00-08:00',
+				'Period 3 ends at 11:40 AM, in 40:00; Period 4 starts at 11:46 AM.'
+			],
+			['what time is the next bell', '2026-11-02T14:30:00-08:00', R4],
+			['what time is the next bell', '2026-11-02T09:28:00-08:00', 'Period 2 at 9:32 AM, in 4:00.'],
+			[
+				'how long until the next bell',
+				'2026-11-02T11:00:00-08:00',
+				'Period 3 ends at 11:40 AM, in 40:00; Period 4 starts at 11:46 AM.'
+			],
+			['how long until the next bell', '2026-11-02T14:30:00-08:00', R4],
+			[
+				'how long until the next bell',
+				'2026-11-02T09:28:00-08:00',
+				'Period 2 at 9:32 AM, in 4:00.'
+			],
+			[
+				'when does the bell ring',
+				'2026-11-02T11:00:00-08:00',
+				'Period 3 ends at 11:40 AM, in 40:00; Period 4 starts at 11:46 AM.'
+			],
+			['when does the bell ring', '2026-11-02T14:30:00-08:00', R4],
+			['when does the bell ring', '2026-11-02T09:28:00-08:00', 'Period 2 at 9:32 AM, in 4:00.'],
+			[
+				'how long till the bell',
+				'2026-11-02T11:00:00-08:00',
+				'Period 3 ends at 11:40 AM, in 40:00; Period 4 starts at 11:46 AM.'
+			],
+			['how long till the bell', '2026-11-02T14:30:00-08:00', R4],
+			['how long till the bell', '2026-11-02T09:28:00-08:00', 'Period 2 at 9:32 AM, in 4:00.']
+		]);
+	});
+
+	it('every weekday of a month is not today, nor the next one', () => {
+		expectRows([
+			['is there school every monday in july', '2026-11-14T10:00:00-08:00', null],
+			['is there school every friday in december', '2026-11-14T10:00:00-08:00', null],
+			['do we have school every monday in december', '2026-11-14T10:00:00-08:00', null],
+			['do we have school on fridays in december', '2026-11-14T10:00:00-08:00', null],
+			['is every friday in march a regular day', '2026-11-14T10:00:00-08:00', null],
+			['do we have a block day every wednesday in april', '2026-11-14T10:00:00-08:00', null],
+			['is there a minimum day every friday in april', '2026-11-14T10:00:00-08:00', null],
+			['is every wednesday in april block odd', '2026-11-14T10:00:00-08:00', null],
+			['is there school on mondays in july', '2026-11-14T10:00:00-08:00', null]
+		]);
+	});
+
+	it('a spelled-out ordinal is a day of the month, as "the 3rd" is', () => {
+		expectRows([
+			[
+				'is there school the third',
+				'2026-11-14T10:00:00-08:00',
+				'Yes, Thursday, December 3 is a Block (odd) day, 8:30 AM to 3:13 PM. You have Period 1, Period 3, and Period 5.'
+			],
+			['is there school on the fifth', '2026-11-14T10:00:00-08:00', R5],
+			[
+				'is there school the fourth',
+				'2026-11-14T10:00:00-08:00',
+				'Yes, Friday, December 4 is a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'is there school on the second',
+				'2026-11-14T10:00:00-08:00',
+				'Yes, Wednesday, December 2 is a Block (even) day, 8:30 AM to 3:13 PM. You have Period 2, Period 4, and Period 6.'
+			],
+			['what day is the fifth', '2026-11-14T10:00:00-08:00', R5],
+			[
+				'what time does school end on the seventh',
+				'2026-11-14T10:00:00-08:00',
+				'School gets out at 3:15 PM on Monday, December 7.'
+			],
+			[
+				'when is first bell on the sixth',
+				'2026-11-14T10:00:00-08:00',
+				"There's no school Sunday, December 6. Classes are back Monday, December 7. First bell is 8:30 AM on Monday, December 7."
+			],
+			[
+				'is the second odd or even',
+				'2026-11-14T10:00:00-08:00',
+				"Even block on Wednesday, December 2 — it's a Block (even) day."
+			],
+			['is the fifth a block day', '2026-11-14T10:00:00-08:00', R5],
+			[
+				'is there school the 3rd',
+				'2026-11-14T10:00:00-08:00',
+				'Yes, Thursday, December 3 is a Block (odd) day, 8:30 AM to 3:13 PM. You have Period 1, Period 3, and Period 5.'
+			],
+			[
+				'is there school the twelfth',
+				'2026-11-14T10:00:00-08:00',
+				"There's no school Saturday, December 12. Classes are back Monday, December 14."
+			],
+			[
+				'is the tenth a school day',
+				'2026-11-14T10:00:00-08:00',
+				'Yes, Thursday, December 10 is a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'is there school on the thirtieth',
+				'2026-11-14T10:00:00-08:00',
+				'Yes, Monday, November 30 is a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'what is on the twentieth',
+				'2026-11-14T10:00:00-08:00',
+				'Friday is a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'what time does school end on the seventh',
+				'2026-12-02T10:00:00-08:00',
+				'School gets out at 3:15 PM on Monday.'
+			],
+			[
+				'what day is the fifth',
+				'2026-12-23T23:00:00-08:00',
+				'Tuesday, January 5 is a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			['is the second day of school a block day', '2026-11-14T10:00:00-08:00', null],
+			['is there school the first school day of the new year', '2026-11-14T10:00:00-08:00', null],
+			['when is the fifth period', '2026-11-16T10:50:00-08:00', 'Period 5 runs 1:17 PM to 2:13 PM.']
+		]);
+	});
+
+	it('a vacation is a break, and the first or last day of a break is its start or its end', () => {
+		expectRows([
+			['when does summer vacation end', '2026-11-14T10:00:00-08:00', R6],
+			[
+				'when do we come back from summer vacation',
+				'2026-11-14T10:00:00-08:00',
+				"You're back Thursday, August 12."
+			],
+			[
+				'when does school start after summer vacation',
+				'2026-11-14T10:00:00-08:00',
+				"You're back Thursday, August 12."
+			],
+			[
+				'when is the first day back from summer vacation',
+				'2026-11-14T10:00:00-08:00',
+				"You're back Thursday, August 12."
+			],
+			['when does summer break end', '2026-11-14T10:00:00-08:00', R6],
+			['when is the last day of summer break', '2026-11-14T10:00:00-08:00', R6],
+			[
+				'when is the last day of winter break',
+				'2026-11-14T10:00:00-08:00',
+				"Winter Break runs through Friday, January 1 — you're back Tuesday, January 5."
+			],
+			['when is the last day of summer', '2026-11-14T10:00:00-08:00', null],
+			[
+				'when is the first day of winter break',
+				'2026-11-14T10:00:00-08:00',
+				'Winter Break starts Monday, December 21.'
+			],
+			[
+				'when is the first day of spring break',
+				'2026-11-14T10:00:00-08:00',
+				'Spring Break starts Monday, March 29.'
+			],
+			[
+				'when is the first day of fall break',
+				'2026-11-14T10:00:00-08:00',
+				'Fall Break starts Monday, November 23.'
+			],
+			[
+				'when is the first day of thanksgiving break',
+				'2026-11-14T10:00:00-08:00',
+				'Fall Break starts Monday, November 23.'
+			],
+			[
+				'when is the first day of summer break',
+				'2026-11-14T10:00:00-08:00',
+				'Summer Break starts Saturday, June 5.'
+			],
+			[
+				'what is the first day of winter break',
+				'2026-11-14T10:00:00-08:00',
+				'Winter Break starts Monday, December 21.'
+			],
+			[
+				'when does winter break begin',
+				'2026-11-14T10:00:00-08:00',
+				'Winter Break starts Monday, December 21.'
+			],
+			[
+				'when is the first day back from winter break',
+				'2026-11-14T10:00:00-08:00',
+				"You're back Tuesday, January 5."
+			],
+			['when does summer vacation end', '2027-06-10T10:00:00-07:00', R6],
+			[
+				'when does summer vacation start',
+				'2026-11-14T10:00:00-08:00',
+				'Summer Break starts Saturday, June 5.'
+			]
+		]);
+	});
+
+	it("New Year's Day is a date, as Christmas is", () => {
+		expectRows([
+			['is there school on new years', '2026-11-14T10:00:00-08:00', R7],
+			['when is new years day', '2026-11-14T10:00:00-08:00', R7],
+			['is there school on new years day', '2026-11-14T10:00:00-08:00', R7],
+			[
+				'is there school on new years eve',
+				'2026-11-14T10:00:00-08:00',
+				'Thursday, December 31 is part of Winter Break. Classes are back Tuesday, January 5.'
+			],
+			[
+				'is there school on christmas',
+				'2026-11-14T10:00:00-08:00',
+				'Friday, December 25 is part of Winter Break. Classes are back Tuesday, January 5.'
+			],
+			// "After new years" is a range of days, not the first of January: the model gets it.
+			['is there school after new years', '2026-11-14T10:00:00-08:00', null],
+			['is there school on new years day 2027', '2026-11-14T10:00:00-08:00', R7],
+			[
+				'when is new years eve',
+				'2026-11-14T10:00:00-08:00',
+				'Thursday, December 31 is part of Winter Break. Classes are back Tuesday, January 5.'
+			],
+			['is there school the first school day of the new year', '2026-11-14T10:00:00-08:00', null],
+			['what is the first day of the new year', '2026-11-14T10:00:00-08:00', null],
+			['when do we go back after new years', '2026-11-14T10:00:00-08:00', null],
+			[
+				'when is chinese new year',
+				'2026-11-14T10:00:00-08:00',
+				"I can't match holiday names to dates, but I can tell you about a specific date if you give me one."
+			],
+			['new years', '2026-11-14T10:00:00-08:00', null]
+		]);
+	});
+
+	it('an event named with a day or a week is answered for that day or week, for every day it names', () => {
+		feedWith((add) => {
+			add('LCHS Science Fair', ['01/29/2027'], { time: '5 PM', loc: 'LCHS Cafeteria' });
+			add('Turkey Bowl!', ['11/20/2026'], { time: '8:30 AM' });
+			add('PSAT 10 Registration ($40)', [
+				'01/12/2027',
+				'01/13/2027',
+				'01/14/2027',
+				'01/15/2027',
+				'01/25/2027',
+				'01/26/2027',
+				'01/27/2027',
+				'01/28/2027',
+				'01/29/2027'
+			]);
+			add('Saturday School', ['11/14/2026', '12/12/2026', '01/23/2027', '02/20/2027'], {
+				time: '8:30 AM',
+				loc: 'IRC'
+			});
+			add('AP Tests - Week #1', [
+				'05/03/2027',
+				'05/04/2027',
+				'05/05/2027',
+				'05/06/2027',
+				'05/07/2027'
+			]);
+			add('AP Tests - Week #2', [
+				'05/10/2027',
+				'05/11/2027',
+				'05/12/2027',
+				'05/13/2027',
+				'05/14/2027'
+			]);
+			add('Christmas Carol', ['12/08/2026'], { time: '7 PM' });
+		});
+		expectRows([
+			[
+				'is LCHS Science Fair on wednesday or friday',
+				'2027-01-25T10:00:00-08:00',
+				'LCHS Science Fair is on Friday, January 29 at 5 PM, but not on Wednesday, January 27.'
+			],
+			[
+				'is LCHS Science Fair on friday and saturday',
+				'2027-01-25T10:00:00-08:00',
+				'LCHS Science Fair is on Friday, January 29 at 5 PM, but not on Saturday, January 30.'
+			],
+			[
+				'is LCHS Science Fair on friday',
+				'2027-01-25T10:00:00-08:00',
+				'Yes — LCHS Science Fair is Friday, January 29 at 5 PM, LCHS Cafeteria.'
+			],
+			[
+				'is the turkey bowl thursday or friday',
+				'2026-11-18T10:00:00-08:00',
+				'Turkey Bowl! is on Friday, November 20 at 8:30 AM, but not on Thursday, November 19.'
+			],
+			[
+				'is the turkey bowl on thursday or friday',
+				'2026-11-16T10:00:00-08:00',
+				'Turkey Bowl! is on Friday, November 20 at 8:30 AM, but not on Thursday, November 19.'
+			],
+			[
+				'is PSAT 10 Registration ($40) on saturday or friday',
+				'2027-01-04T10:00:00-08:00',
+				"No — PSAT 10 Registration ($40) isn't on Saturday, January 9 or Friday, January 8; the school calendar has it on Tuesday, January 12, Wednesday, January 13, and Thursday, January 14 and later."
+			],
+			[
+				'is there saturday school this saturday',
+				'2026-11-18T10:00:00-08:00',
+				"No — Saturday School isn't on Saturday, November 21; the school calendar has it on Saturday, December 12, Saturday, January 23, and Saturday, February 20."
+			],
+			[
+				'is there saturday school on the 21st',
+				'2026-11-18T10:00:00-08:00',
+				"No — Saturday School isn't on Saturday, November 21; the school calendar has it on Saturday, December 12, Saturday, January 23, and Saturday, February 20."
+			],
+			[
+				'is there saturday school',
+				'2026-11-18T10:00:00-08:00',
+				'Saturday School is Saturday, December 12 at 8:30 AM, IRC.'
+			],
+			[
+				'any tests this week',
+				'2026-11-18T10:00:00-08:00',
+				'I don\'t see anything like "tests" on the school calendar this week; the next one listed is AP Tests - Week #1 on Monday, May 3.'
+			],
+			[
+				'are there any tests this week',
+				'2026-11-18T10:00:00-08:00',
+				'No — I don\'t see anything like "tests" on the school calendar this week; the next one listed is AP Tests - Week #1 on Monday, May 3.'
+			],
+			[
+				'do we have any tests',
+				'2026-11-18T10:00:00-08:00',
+				'The school calendar has AP Tests - Week #1 (Monday, May 3) and AP Tests - Week #2 (Monday, May 10).'
+			],
+			[
+				'any tests next week',
+				'2027-04-28T10:00:00-07:00',
+				'AP Tests - Week #1 runs Monday, May 3 through Friday, May 7.'
+			],
+			[
+				'is there a christmas carol this week',
+				'2026-11-18T10:00:00-08:00',
+				"No — I don't see Christmas Carol on the school calendar this week; the next one listed is Christmas Carol on Tuesday, December 8."
+			],
+			[
+				'is there a christmas carol this week',
+				'2026-12-02T10:00:00-08:00',
+				"No — I don't see Christmas Carol on the school calendar this week; the next one listed is Christmas Carol on Tuesday, December 8."
+			],
+			[
+				'is there a christmas carol this week',
+				'2026-12-07T10:00:00-08:00',
+				'Christmas Carol is Tuesday, December 8 at 7 PM.'
+			]
+		]);
+	});
+
+	it('a title listed in more than one stretch has more than one end', () => {
+		feedWith((add) => {
+			add('Graduation Tickets on Sale', [
+				'05/17/2027',
+				'05/18/2027',
+				'05/19/2027',
+				'05/20/2027',
+				'05/21/2027',
+				'05/24/2027',
+				'05/25/2027',
+				'05/26/2027',
+				'05/27/2027',
+				'05/28/2027'
+			]);
+			add('PSAT 10 Registration ($40)', [
+				'01/12/2027',
+				'01/13/2027',
+				'01/14/2027',
+				'01/15/2027',
+				'01/25/2027',
+				'01/26/2027',
+				'01/27/2027',
+				'01/28/2027',
+				'01/29/2027'
+			]);
+			add('World Kindness Week', [
+				'11/09/2026',
+				'11/10/2026',
+				'11/11/2026',
+				'11/12/2026',
+				'11/13/2026'
+			]);
+		});
+		expectRows([
+			['when does the graduation ticket sale end', '2027-05-01T10:00:00-07:00', R8],
+			['are graduation tickets on sale next week', '2027-05-19T10:00:00-07:00', R8],
+			['are graduation tickets on sale', '2027-05-18T10:00:00-07:00', R8],
+			[
+				'when does psat registration end',
+				'2027-01-01T10:00:00-08:00',
+				'PSAT 10 Registration ($40) runs Tuesday, January 12 through Friday, January 15, and again Monday, January 25 through Friday, January 29.'
+			],
+			[
+				'when does psat registration start',
+				'2027-01-01T10:00:00-08:00',
+				'PSAT 10 Registration ($40) runs Tuesday, January 12 through Friday, January 15, and again Monday, January 25 through Friday, January 29.'
+			],
+			[
+				'when is world kindness week',
+				'2026-11-02T10:00:00-08:00',
+				'World Kindness Week runs Monday, November 9 through Friday, November 13.'
+			]
+		]);
+	});
+
+	it('a title on the calendar is not a request for parking or for another school, and a word in one is not an event', () => {
+		feedWith((add) => {
+			add('Concert in the Park - Jazz Band', ['04/17/2027'], { time: '5 PM' });
+			add('Reflections | Entries due to District', ['12/01/2026']);
+			add('Teacher Work Day!', ['06/04/2027']);
+			add('Turkey Bowl!', ['11/20/2026'], { time: '8:30 AM' });
+			add('Student Build-A-Thon', ['01/05/2027'], { time: '3:30 PM' });
+			add('Last Chance to Order Cap/Gown', ['05/11/2027'], { time: '2 PM' });
+			add('Graduation Tickets on Sale', ['05/17/2027']);
+			add('Holiday Choral Concert', ['12/02/2026'], { time: '7:30 PM' });
+			add('Montrose Christmas Parade', ['12/05/2026'], { time: '6 PM', loc: 'Montrose, CA' });
+			add('Homecoming Parade', ['10/09/2026'], { time: '3:30 PM' });
+		});
+		expectRows([
+			[
+				'Concert in the Park - Jazz Band',
+				'2026-11-14T10:00:00-08:00',
+				'Concert in the Park - Jazz Band is Saturday, April 17 at 5 PM.'
+			],
+			[
+				'when is the concert in the park',
+				'2026-11-14T10:00:00-08:00',
+				'The school calendar has Concert in the Park - Jazz Band (Saturday, April 17 at 5 PM).'
+			],
+			[
+				'when is the jazz band concert in the park',
+				'2026-11-14T10:00:00-08:00',
+				'Concert in the Park - Jazz Band is Saturday, April 17 at 5 PM.'
+			],
+			[
+				'Reflections | Entries due to District',
+				'2026-11-14T10:00:00-08:00',
+				'Reflections | Entries due to District is Tuesday, December 1.'
+			],
+			[
+				'when is reflections entries due to district',
+				'2026-11-14T10:00:00-08:00',
+				'Reflections | Entries due to District is Tuesday, December 1.'
+			],
+			[
+				'is there parking',
+				'2026-11-14T10:00:00-08:00',
+				"I don't have parking rules — only the bell schedule and school events."
+			],
+			[
+				'do middle schoolers at the other school have the same lunch',
+				'2026-11-14T10:00:00-08:00',
+				"I only know La Cañada High School's schedule."
+			],
+			['how does this work', '2026-11-16T10:00:00-08:00', null],
+			['does this work', '2026-11-16T10:00:00-08:00', null],
+			['this doesnt work', '2026-11-16T10:00:00-08:00', null],
+			['how do you work', '2026-11-16T10:00:00-08:00', null],
+			['can you bowl', '2026-11-16T10:00:00-08:00', null],
+			['do you build', '2026-11-16T10:00:00-08:00', null],
+			['how does this cap', '2026-11-16T10:00:00-08:00', null],
+			['how do i get tickets', '2026-11-16T10:00:00-08:00', null],
+			[
+				'when is the turkey bowl',
+				'2026-11-16T10:00:00-08:00',
+				'Turkey Bowl! is Friday, November 20 at 8:30 AM.'
+			],
+			[
+				'Holiday Choral Concert',
+				'2026-11-16T10:50:00-08:00',
+				'Holiday Choral Concert is Wednesday, December 2 at 7:30 PM.'
+			],
+			[
+				'when is the christmas parade',
+				'2026-08-27T06:00:00-07:00',
+				'Montrose Christmas Parade is Saturday, December 5 at 6 PM, Montrose, CA.'
+			]
+		]);
+	});
+
+	it('the homecoming assembly is the event asked for, not the three other homecoming events', () => {
+		feedWith(
+			(add) => {
+				add('Spirit Week - Homecoming', ['10/08/2026']);
+				add('ASB - Homecoming Dance Sale Ends', ['10/09/2026']);
+				add('HOMECOMING FOOTBALL GAME!', ['10/09/2026']);
+				add('Homecoming Assembly', ['10/09/2026'], { time: '10 AM', loc: 'Gym/Auditorium' });
+			},
+			{ '10/09/2026': 'ASSEMBLY' }
+		);
+		expectRows([
+			[
+				'when is the homecoming assembly',
+				'2026-10-08T09:00:00-07:00',
+				'Homecoming Assembly is Friday, October 9 at 10 AM, Gym/Auditorium.'
+			],
+			[
+				'what time is the homecoming assembly',
+				'2026-10-08T09:00:00-07:00',
+				'Homecoming Assembly is Friday, October 9 at 10 AM, Gym/Auditorium.'
+			],
+			[
+				'when is homecoming',
+				'2026-10-08T09:00:00-07:00',
+				'The school calendar has Spirit Week - Homecoming (Thursday, October 8), ASB - Homecoming Dance Sale Ends (Friday, October 9), and HOMECOMING FOOTBALL GAME! (Friday, October 9), plus 1 more.'
+			]
+		]);
+	});
+
+	it("another grade band's assembly is not this student's", () => {
+		loadFeed(
+			feedOf(
+				{ '03/26/2027': [ev('7/8 Musical - Matilda - Assembly', { time: '8:30 AM' })] },
+				{ '03/26/2027': 'MINIMUM' }
+			)
+		);
+		expectRows([
+			[
+				'is there an assembly tomorrow',
+				'2027-03-25T10:00:00-07:00',
+				"There's no assembly tomorrow."
+			],
+			['is there an assembly friday', '2027-03-25T10:00:00-07:00', "There's no assembly tomorrow."],
+			[
+				'is there an assembly today',
+				'2027-03-26T10:00:00-07:00',
+				"There's no assembly on today's schedule."
+			]
+		]);
+	});
+
+	it('the 7/8 student does see the 7/8 assembly', () => {
+		settings.grade = 'middleSchool';
+		loadFeed(
+			feedOf(
+				{ '03/26/2027': [ev('7/8 Musical - Matilda - Assembly', { time: '8:30 AM' })] },
+				{ '03/26/2027': 'MINIMUM' }
+			)
+		);
+		expectRows([
+			[
+				'is there an assembly tomorrow',
+				'2027-03-25T10:00:00-07:00',
+				'The bell schedule has no assembly block tomorrow, but the school calendar lists 7/8 Musical - Matilda - Assembly at 8:30 AM.'
+			]
+		]);
+	});
+
+	it('"is the assembly during period 3" sets the assembly block against that period', () => {
+		loadFeed(
+			feedOf(
+				{
+					'01/22/2027': [
+						ev('Winter Assembly Schedule'),
+						ev('Winter Assembly', { time: '10:12 AM' })
+					]
+				},
+				{ '01/22/2027': 'ASSEMBLY' }
+			)
+		);
+		expectRows([
+			[
+				'is the assembly during period 3',
+				'2027-01-22T09:00:00-08:00',
+				"Period 3 is 11:15 AM to 12:03 PM and the assembly block is 10:12 AM to 11:00 AM today, so they don't overlap."
+			],
+			['is lunch during the assembly', '2027-01-22T09:00:00-08:00', R9],
+			['is the assembly during lunch', '2027-01-22T09:00:00-08:00', R9],
+			[
+				'is the assembly during break',
+				'2027-01-22T09:00:00-08:00',
+				"Break is 11:00 AM to 11:09 AM and the assembly block is 10:12 AM to 11:00 AM today, so they don't overlap."
+			],
+			[
+				'is the assembly during advisory',
+				'2027-01-22T09:00:00-08:00',
+				"Advisory doesn't meet today — the assembly block is 10:12 AM to 11:00 AM."
+			],
+			[
+				'do i miss period 2 for the assembly',
+				'2027-01-22T09:00:00-08:00',
+				"Period 2 is 9:24 AM to 10:12 AM and the assembly block is 10:12 AM to 11:00 AM today, so they don't overlap."
+			],
+			['do we have class during the assembly', '2027-01-22T09:00:00-08:00', null],
+			['will the assembly make me miss lunch', '2027-01-22T09:00:00-08:00', R9],
+			[
+				'do we still have period 2 with the assembly',
+				'2027-01-22T09:00:00-08:00',
+				"Period 2 is 9:24 AM to 10:12 AM and the assembly block is 10:12 AM to 11:00 AM today, so they don't overlap."
+			],
+			[
+				'is there an assembly today',
+				'2027-01-22T09:00:00-08:00',
+				'Yes — today is an Assembly day; the assembly block is 10:12 AM to 11:00 AM. The school calendar lists Winter Assembly Schedule; Winter Assembly at 10:12 AM.'
+			]
+		]);
+	});
+
+	it('two saved classes that share a word do not hand a question to the feed', () => {
+		withNames(
+			{ PERIOD_2: 'Jazz Band', PERIOD_4: 'Marching Band' },
+			{ PERIOD_2: { room: 'Rm 112', teacher: 'Mr. Reyes' } }
+		);
+		loadFeed(
+			feedOf({
+				'05/07/2027': [
+					ev('Club LC - Jazz Band', { time: '6 PM', loc: 'La Canada Presbyterian Church' })
+				]
+			})
+		);
+		expectRows([
+			['is jazz band today', '2026-11-16T10:00:00-08:00', 'Yes, Jazz Band is at 9:32 AM.'],
+			['do i have jazz band today', '2026-11-16T10:00:00-08:00', 'Yes, Jazz Band is at 9:32 AM.'],
+			['what room is jazz band', '2026-11-16T10:00:00-08:00', 'Jazz Band is in Rm 112.'],
+			[
+				'what time is jazz band',
+				'2026-11-16T10:00:00-08:00',
+				'Jazz Band runs 9:32 AM to 10:29 AM.'
+			],
+			['when is jazz band', '2026-11-16T10:00:00-08:00', 'Jazz Band runs 9:32 AM to 10:29 AM.'],
+			['where is jazz band', '2026-11-16T10:00:00-08:00', 'Jazz Band is in Rm 112.'],
+			['who teaches jazz band', '2026-11-16T10:00:00-08:00', 'Mr. Reyes teaches Jazz Band.']
+		]);
+	});
+
+	it('a list of one weekday of a month states each date, and doubts the ones the feed puts in doubt', () => {
+		loadFeed(
+			feedOf(
+				{
+					'05/12/2027': [ev('7/8 Testing - CAASP (Minimum Day)')],
+					'05/13/2027': [ev('7/8 Testing - CAASP (Minimum Day)')],
+					'05/26/2027': [ev('Senior Finals')]
+				},
+				{ '05/12/2027': 'MINIMUM', '05/13/2027': 'MINIMUM', '05/26/2027': 'FINALS' }
+			)
+		);
+		expectRows([
+			[
+				'do i have period 3 every wednesday in may',
+				'2027-01-08T10:00:00-08:00',
+				'The school calendar lists "7/8 Testing - CAASP (Minimum Day)" for Wednesday, May 12, which may be for a different grade or group than yours — check with the school before you count on Minimum Day bell times.'
+			],
+			[
+				'do i have period 1 every thursday in may',
+				'2027-01-08T10:00:00-08:00',
+				'The school calendar lists "7/8 Testing - CAASP (Minimum Day)" for Thursday, May 13, which may be for a different grade or group than yours — check with the school before you count on Minimum Day bell times.'
+			],
+			[
+				'do i have period 3 on may 12',
+				'2027-01-08T10:00:00-08:00',
+				'The school calendar lists "7/8 Testing - CAASP (Minimum Day)" for Wednesday, May 12, which may be for a different grade or group than yours — check with the school before you count on Minimum Day bell times.'
+			],
+			[
+				'do i have period 3 on may 26',
+				'2027-01-08T10:00:00-08:00',
+				'The school calendar lists "Senior Finals" for Wednesday, May 26, which may be for a different grade or group than yours — check with the school before you count on Finals Week bell times.'
+			],
+			[
+				'do i have period 1 on may 13',
+				'2027-01-08T10:00:00-08:00',
+				'The school calendar lists "7/8 Testing - CAASP (Minimum Day)" for Thursday, May 13, which may be for a different grade or group than yours — check with the school before you count on Minimum Day bell times.'
+			]
+		]);
+	});
+
+	it('the same list for a 7/8 student, whose testing day it is', () => {
+		settings.grade = 'middleSchool';
+		loadFeed(
+			feedOf(
+				{ '05/13/2027': [ev('7/8 Testing - CAASP (Minimum Day)')] },
+				{ '05/13/2027': 'MINIMUM' }
+			)
+		);
+		expectRows([
+			[
+				'do i have period 1 every thursday in may',
+				'2027-01-08T10:00:00-08:00',
+				'Period 1 meets on May 13 and May 27, but not May 6 or May 20.'
+			],
+			[
+				'do i have period 1 on may 13',
+				'2027-01-08T10:00:00-08:00',
+				'Yes, Period 1 runs 8:30 AM to 9:08 AM on Thursday, May 13.'
+			]
+		]);
+	});
+
+	it('how many of a kind of day are left, not how far away the next one is', () => {
+		expectRows([
+			['how many assembly days are left', '2026-11-16T10:00:00-08:00', R10],
+			['how many assemblies are left this year', '2026-11-16T10:00:00-08:00', R10],
+			[
+				'how many block days are left',
+				'2026-11-16T10:00:00-08:00',
+				'44 block days left this school year, the next on Wednesday, November 18.'
+			],
+			[
+				'how many finals days are left',
+				'2026-11-16T10:00:00-08:00',
+				'6 finals days left this school year, the next on Wednesday, December 16.'
+			],
+			['how many assembly days this year', '2026-11-16T10:00:00-08:00', null],
+			['how many assemblies are there this year', '2026-11-16T10:00:00-08:00', null],
+			['how many finals days are there', '2026-11-16T10:00:00-08:00', null],
+			['how many days of finals', '2026-11-16T10:00:00-08:00', null],
+			['how many days off are left this year', '2026-11-16T10:00:00-08:00', null],
+			['how many minimum days are left', '2026-11-16T10:00:00-08:00', null],
+			['how many days left until winter break', '2026-11-16T10:00:00-08:00', null],
+			[
+				'how many days until the next assembly',
+				'2026-11-16T10:00:00-08:00',
+				"67 days until the next assembly day on Friday, January 22. That's only what the built-in calendar lists — the school's live calendar hasn't synced on this device yet."
+			],
+			[
+				'how many days until finals',
+				'2026-11-16T10:00:00-08:00',
+				'30 days until finals start on Wednesday, December 16.'
+			]
+		]);
+	});
+
+	it("the same counts with the school's own calendar", () => {
+		loadFeed(HS_FEED);
+		expectRows([
+			[
+				'how many assembly days are left',
+				'2026-11-16T10:00:00-08:00',
+				'3 assembly days left this school year: Friday, January 22; Friday, March 5; and Friday, May 28.'
+			],
+			[
+				'how many days until the next assembly',
+				'2026-11-16T10:00:00-08:00',
+				'67 days until the next assembly day on Friday, January 22.'
+			],
+			[
+				'how many assembly days are left',
+				'2027-03-20T10:00:00-07:00',
+				'1 assembly day left this school year: Friday, May 28.'
+			]
+		]);
+	});
+
+	it('school days until an event are school days', () => {
+		loadFeed(feedOf({ '01/23/2027': [ev('Winter Formal', { time: '7 PM' })] }));
+		expectRows([
+			[
+				'how many school days until the winter formal',
+				'2026-11-14T10:00:00-08:00',
+				'Winter Formal is Saturday, January 23 at 7 PM, 33 school days from tomorrow through that day.'
+			],
+			[
+				'how many days until the winter formal',
+				'2026-11-14T10:00:00-08:00',
+				'Winter Formal is Saturday, January 23 at 7 PM, 70 days from now.'
+			]
+		]);
+	});
+
+	it('"this week" asked on a weekend also names the week that starts on Monday', () => {
+		expectRows([
+			['is there a minimum day this week', '2027-04-03T10:00:00-07:00', R11],
+			['is there a half day this week', '2027-04-03T10:00:00-07:00', R11],
+			['is there early release this week', '2027-04-03T10:00:00-07:00', R11],
+			['is there a minimum day this week', '2027-04-04T10:00:00-07:00', R11],
+			[
+				'is there a minimum day this week',
+				'2027-04-05T10:00:00-07:00',
+				"Friday, April 9 is a minimum day. That's only what the built-in calendar lists — the school's live calendar hasn't synced on this device yet."
+			],
+			[
+				'is there an assembly this week',
+				'2027-01-16T10:00:00-08:00',
+				"No assembly days left this week. Next week, Friday, January 22 is an assembly day. That's only what the built-in calendar lists — the school's live calendar hasn't synced on this device yet."
+			],
+			[
+				'are there any block days this week',
+				'2027-01-16T10:00:00-08:00',
+				'No block days left this week. Next week, Wednesday, January 20 and Thursday, January 21 are block days.'
+			],
+			[
+				'is there a minimum day this week',
+				'2026-09-05T10:00:00-07:00',
+				"No minimum days left this week. Next week has none either. That's only what the built-in calendar lists — the school's live calendar hasn't synced on this device yet."
+			]
+		]);
+	});
+
+	it('"this week" on a weekend, when the feed doubts the next week\'s minimum day', () => {
+		loadFeed(HS_FEED);
+		expectRows([
+			['is there a minimum day this week', '2026-11-14T10:00:00-08:00', R12],
+			['is there a minimum day this weeks', '2026-11-16T10:00:00-08:00', R12],
+			["is there a minimum day this week's", '2026-11-16T10:00:00-08:00', R12],
+			['what is this weeks schedule', '2026-11-16T10:00:00-08:00', 'Which day this week?'],
+			["what is this week's schedule", '2026-11-16T10:00:00-08:00', 'Which day this week?'],
+			['what is the schedule this weeks', '2026-11-16T10:00:00-08:00', 'Which day this week?']
+		]);
+	});
+
+	it('"this weeks" with no feed', () => {
+		expectRows([
+			[
+				'is there a minimum day this weeks',
+				'2026-11-19T10:00:00-08:00',
+				"No minimum days left this week. That's only what the built-in calendar lists — the school's live calendar hasn't synced on this device yet."
+			],
+			[
+				'is there a minimum day next weeks',
+				'2026-11-19T10:00:00-08:00',
+				"No minimum days left next week. That's only what the built-in calendar lists — the school's live calendar hasn't synced on this device yet."
+			]
+		]);
+	});
+
+	it('the AP exam calendar is not the bell schedule, and a range ending at a date is not a day', () => {
+		loadFeed(HS_FEED);
+		expectRows([
+			["what's the ap schedule", '2026-11-18T10:00:00-08:00', null],
+			['ap schedule', '2026-11-18T10:00:00-08:00', null],
+			['what time is the ap schedule', '2026-11-18T10:00:00-08:00', null],
+			["what's the schedule for ap", '2026-11-18T10:00:00-08:00', null],
+			['ap exam schedule', '2026-11-18T10:00:00-08:00', null],
+			['when are ap exams', '2026-11-18T10:00:00-08:00', null],
+			['is there a minimum day before thanksgiving', '2026-11-18T10:00:00-08:00', null],
+			['is there a minimum day before finals', '2026-11-18T10:00:00-08:00', null]
+		]);
+	});
+
+	it('what is on a day, with no calendar loaded, says so', () => {
+		expectRows([
+			["what's on friday", '2026-11-19T10:00:00-08:00', R13],
+			["what's on tomorrow", '2026-11-19T10:00:00-08:00', R13],
+			['any events tomorrow', '2026-11-19T10:00:00-08:00', R13],
+			[
+				"what's on today",
+				'2026-11-19T10:00:00-08:00',
+				"Today is a Block (odd) day, 8:30 AM to 3:13 PM. I don't have the school's event calendar on this device yet, so I can't list events."
+			]
+		]);
+	});
+
+	it('"third class" is the third period, as "3rd class" is', () => {
+		expectRows([
+			['when does third class start', '2026-10-16T09:07:00-07:00', 'Period 3 starts at 10:44 AM.'],
+			['third class end time', '2026-10-16T09:07:00-07:00', 'Period 3 ends at 11:40 AM.'],
+			['when does fourth class begin', '2026-10-16T09:07:00-07:00', 'Period 4 starts at 11:46 AM.'],
+			[
+				'when does my second class start',
+				'2026-10-16T09:07:00-07:00',
+				'Period 2 starts at 9:32 AM.'
+			],
+			[
+				'what time does third class begin',
+				'2026-10-16T09:07:00-07:00',
+				'Period 3 starts at 10:44 AM.'
+			],
+			['when does my 3rd class start', '2026-10-16T09:07:00-07:00', 'Period 3 starts at 10:44 AM.'],
+			['when does first class end', '2026-10-16T09:07:00-07:00', 'Period 1 ends at 9:26 AM.'],
+			['when does the first class end', '2026-10-16T09:07:00-07:00', 'Period 1 ends at 9:26 AM.'],
+			['third class end time', '2026-10-16T12:50:00-07:00', 'Period 3 ended at 11:40 AM today.']
+		]);
+	});
+
+	it('"third class" on a block day with no third period', () => {
+		settings.grade = 'middleSchool';
+		expectRows([
+			[
+				'what time does third class begin',
+				'2027-04-13T11:36:00-07:00',
+				"There's no Period 3 today — it's a Block (even) day. The next one is tomorrow at 10:29 AM."
+			]
+		]);
+	});
+
+	it('"again" asks for a reminder of the lunch or period that is on, not the next day\'s', () => {
+		expectRows([
+			['what time does lunch end again', '2027-03-02T12:50:00-08:00', 'Lunch ends at 1:12 PM.'],
+			['what time does lunch end again', '2026-10-12T10:00:00-07:00', 'Lunch ends at 1:12 PM.'],
+			[
+				'what time does lunch end again',
+				'2026-10-12T14:00:00-07:00',
+				'Lunch ends at 1:12 PM tomorrow.'
+			],
+			['when is lunch again', '2027-03-02T12:50:00-08:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			['when is lunch again', '2026-10-12T10:00:00-07:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			[
+				'when is lunch again',
+				'2026-10-12T14:00:00-07:00',
+				'Lunch is 12:42 PM to 1:12 PM tomorrow.'
+			],
+			['what time is lunch again', '2027-03-02T12:50:00-08:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			['what time is lunch again', '2026-10-12T10:00:00-07:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			[
+				'what time is lunch again',
+				'2026-10-12T14:00:00-07:00',
+				'Lunch is 12:42 PM to 1:12 PM tomorrow.'
+			],
+			['hello, when is lunch again', '2027-03-02T12:50:00-08:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			['hello, when is lunch again', '2026-10-12T10:00:00-07:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			[
+				'hello, when is lunch again',
+				'2026-10-12T14:00:00-07:00',
+				'Lunch is 12:42 PM to 1:12 PM tomorrow.'
+			],
+			['when is my lunch again', '2027-03-02T12:50:00-08:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			['when is my lunch again', '2026-10-12T10:00:00-07:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			[
+				'when is my lunch again',
+				'2026-10-12T14:00:00-07:00',
+				'Lunch is 12:42 PM to 1:12 PM tomorrow.'
+			],
+			[
+				'what time does period 3 end again',
+				'2026-11-02T10:50:00-08:00',
+				'Period 3 ends at 11:40 AM.'
+			],
+			[
+				'what time does period 3 end again',
+				'2026-11-02T12:50:00-08:00',
+				'Period 3 ends at 11:40 AM tomorrow.'
+			],
+			['when is lunch next', '2026-11-02T12:50:00-08:00', 'Lunch is 12:42 PM to 1:12 PM tomorrow.'],
+			[
+				'when is my next lunch',
+				'2026-11-02T12:50:00-08:00',
+				'Lunch is 12:42 PM to 1:12 PM tomorrow.'
+			]
+		]);
+	});
+
+	it('a typo of "when" or "what" is not a question about a person', () => {
+		loadFeed(HS_FEED);
+		expectRows([
+			['whon is lunch', '2026-11-16T10:00:00-08:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			['whon is lunch today', '2026-11-16T10:00:00-08:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			['whot time is lunch', '2026-11-16T10:00:00-08:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			['whon is period 4', '2026-11-16T10:00:00-08:00', 'Period 4 runs 11:46 AM to 12:42 PM.'],
+			['lunch whon', '2026-11-16T10:00:00-08:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			[
+				'who teaches period 4',
+				'2026-11-16T10:00:00-08:00',
+				"You haven't saved a teacher for Period 4 — you can add one in Settings."
+			]
+		]);
+	});
+
+	it('a typo of "last" is still the last day of school, and a stray s is not a different question', () => {
+		loadFeed(HS_FEED);
+		expectRows([
+			['when is the list day of school', '2026-11-16T10:00:00-08:00', R14],
+			['when is the lost day of school', '2026-11-16T10:00:00-08:00', R14],
+			['when is the last day of school', '2026-11-16T10:00:00-08:00', R14],
+			['how long until schools is over', '2026-11-16T10:00:00-08:00', "School's out at 3:15 PM."],
+			['how long until school is overs', '2026-11-16T10:00:00-08:00', "School's out at 3:15 PM."],
+			['how long until school is over', '2026-11-16T10:00:00-08:00', "School's out at 3:15 PM."],
+			['when do schools get out', '2026-11-16T10:00:00-08:00', 'School gets out at 3:15 PM today.'],
+			['how long until schools is over', '2026-11-16T10:00:00-08:00', "School's out at 3:15 PM."]
+		]);
+	});
+
+	it('a negative question gets the fact, and a negated claim is agreed with or corrected in words that cannot be misread', () => {
+		loadFeed(HS_FEED);
+		expectRows([
+			['isnt lunch at 12:42', '2026-11-16T10:00:00-08:00', 'Lunch starts at 12:42 PM.'],
+			['isnt first period at 8:30', '2026-11-16T10:00:00-08:00', 'Period 1 starts at 8:30 AM.'],
+			['isnt lunch at 12', '2026-11-16T10:00:00-08:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			['isnt first period at 8', '2026-11-16T10:00:00-08:00', 'Period 1 is 8:30 AM to 9:26 AM.'],
+			[
+				'arent we out at 3',
+				'2026-11-16T10:00:00-08:00',
+				'You have Period 6 at 3:00 PM — it runs 2:19 PM to 3:15 PM.'
+			],
+			['isnt school out at 3:15', '2026-11-16T10:00:00-08:00', 'School gets out at 3:15 PM today.'],
+			[
+				'lunch isnt at 12:42 right',
+				'2026-11-16T10:00:00-08:00',
+				'Actually, Lunch starts at 12:42 PM.'
+			],
+			['is lunch at 12:42', '2026-11-16T10:00:00-08:00', 'Yes — Lunch starts at 12:42 PM.'],
+			['is lunch at 12', '2026-11-16T10:00:00-08:00', 'No — Lunch is 12:42 PM to 1:12 PM.'],
+			['i think lunch is at 12', '2026-11-16T10:00:00-08:00', 'No — Lunch is 12:42 PM to 1:12 PM.'],
+			[
+				'aint no school tomorrow right',
+				'2026-11-16T10:00:00-08:00',
+				'Tomorrow is a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'no school tomorrow right',
+				'2026-11-16T10:00:00-08:00',
+				"Actually, there's school — tomorrow is a Regular day, 8:30 AM to 3:15 PM."
+			],
+			[
+				'isnt there school tomorrow right',
+				'2026-11-16T10:00:00-08:00',
+				'Tomorrow is a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'is there no school tomorrow',
+				'2026-11-16T10:00:00-08:00',
+				'No, tomorrow is a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'aint no school tomorrow',
+				'2026-11-16T10:00:00-08:00',
+				'Tomorrow is a Regular day, 8:30 AM to 3:15 PM.'
+			]
+		]);
+	});
+
+	it('"leave" and "rn" do not turn a dismissal question into another one', () => {
+		settings.grade = 'middleSchool';
+		settings.lunchSlot = 'late';
+		settings.h24 = true;
+		withNames({ PERIOD_2: 'Band', PERIOD_3: 'PE' });
+		expectRows([
+			['when do we leave rn', '2026-11-16T14:18:00-08:00', null],
+			['when do we leave', '2026-11-16T14:18:00-08:00', 'School gets out at 15:15 today.'],
+			['when do we get out rn', '2026-11-16T14:18:00-08:00', null],
+			['when can we leave', '2026-11-16T14:18:00-08:00', 'School gets out at 15:15 today.'],
+			['when do i leave school', '2026-11-16T14:18:00-08:00', 'School gets out at 15:15 today.'],
+			['when can i leave class', '2026-11-16T14:18:00-08:00', 'Which period do you mean?']
+		]);
+	});
+
+	it('"which time is lunch" asks for the time; "which lunch" asks for the slot', () => {
+		expectRows([
+			['which time is lunch', '2027-05-14T07:18:00-07:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			['what time is lunch', '2027-05-14T07:18:00-07:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			['which lunch do i have', '2027-05-14T07:18:00-07:00', 'You have late lunch this year.'],
+			['which time slot is lunch', '2027-05-14T07:18:00-07:00', 'You have late lunch this year.']
+		]);
+	});
+
+	it('"which time is lunch" for a middle school student', () => {
+		settings.grade = 'middleSchool';
+		expectRows([
+			['which time is lunch', '2027-05-14T07:18:00-07:00', 'Lunch is 11:40 AM to 12:10 PM.']
+		]);
+	});
+
+	it('a saved name keeps its accents out of the way', () => {
+		withNames({ PERIOD_4: 'Español 2', PERIOD_3: 'Física AP' }, { PERIOD_4: { room: 'Rm 5' } });
+		expectRows([
+			['do i have español today', '2026-11-16T07:05:00-08:00', 'Yes, Español 2 is at 11:46 AM.'],
+			['do i have espanol today', '2026-11-16T07:05:00-08:00', 'Yes, Español 2 is at 11:46 AM.'],
+			['what room is espanol 2', '2026-11-16T07:05:00-08:00', 'Español 2 is in Rm 5.'],
+			[
+				'who teaches espanol',
+				'2026-11-16T07:05:00-08:00',
+				"You haven't saved a teacher for Español 2 — you can add one in Settings."
+			],
+			['when is espanol 2', '2026-11-16T07:05:00-08:00', 'Español 2 runs 11:46 AM to 12:42 PM.'],
+			['Español is when', '2026-11-16T07:05:00-08:00', 'Español 2 runs 11:46 AM to 12:42 PM.'],
+			[
+				'what room is Física AP',
+				'2026-11-16T07:05:00-08:00',
+				"You haven't saved a room for Física AP."
+			],
+			['do i have fisica ap today', '2026-11-16T07:05:00-08:00', 'Yes, Física AP is at 10:44 AM.'],
+			[
+				'what room is fisica',
+				'2026-11-16T07:05:00-08:00',
+				"You haven't saved a room for Física AP."
+			]
+		]);
+	});
+
+	it('a word that is a saved class name is not a typo of a cue', () => {
+		withNames({
+			PERIOD_5: 'Coding',
+			PERIOD_1: 'Geometry',
+			PERIOD_2: 'Learning',
+			PERIOD_3: 'Nutrition',
+			PERIOD_4: 'Arte'
+		});
+		expectRows([
+			[
+				'what time does my coding class start today',
+				'2026-11-16T07:05:00-08:00',
+				'Coding starts at 1:17 PM.'
+			],
+			['do I have coding today', '2026-11-16T07:05:00-08:00', 'Yes, Coding is at 1:17 PM.'],
+			['when is coding', '2026-11-16T07:05:00-08:00', 'Coding runs 1:17 PM to 2:13 PM.'],
+			['when is coding class', '2026-11-16T07:05:00-08:00', 'Coding runs 1:17 PM to 2:13 PM.'],
+			['when is learning', '2026-11-16T07:05:00-08:00', 'Learning runs 9:32 AM to 10:29 AM.'],
+			[
+				'what time does my learning class start today',
+				'2026-11-16T07:05:00-08:00',
+				'Learning starts at 9:32 AM.'
+			],
+			['when is nutrition', '2026-11-16T07:05:00-08:00', 'Nutrition runs 10:44 AM to 11:40 AM.'],
+			[
+				'do i have nutrition tomorrow',
+				'2026-11-16T07:05:00-08:00',
+				'Yes, Nutrition runs 10:44 AM to 11:40 AM tomorrow.'
+			],
+			[
+				'where is nutrition',
+				'2026-11-16T07:05:00-08:00',
+				"You haven't saved a room for Nutrition."
+			],
+			[
+				'when is nutrition class',
+				'2026-11-16T07:05:00-08:00',
+				'Nutrition runs 10:44 AM to 11:40 AM.'
+			],
+			['when is break', '2026-11-16T07:05:00-08:00', 'Break is 10:29 AM to 10:39 AM.'],
+			[
+				'what time does my arte class start today',
+				'2026-11-16T07:05:00-08:00',
+				'Arte starts at 11:46 AM.'
+			]
+		]);
+	});
+
+	it('a class that is not saved is not a typo of a cue either', () => {
+		withNames({ PERIOD_1: 'Geometry' });
+		expectRows([
+			['what time does my coding class start today', '2026-11-16T07:05:00-08:00', null],
+			['what time does my learning class start today', '2026-11-16T07:05:00-08:00', null],
+			['what time does my arte class start today', '2026-11-16T07:05:00-08:00', null],
+			['when does my frist class start', '2026-11-16T07:05:00-08:00', 'Geometry at 8:30 AM today.'],
+			[
+				'when does my lasst class end',
+				'2026-11-16T07:05:00-08:00',
+				'Period 6 is your last class today — 2:19 PM to 3:15 PM.'
+			],
+			[
+				'what room is my nxt class',
+				'2026-11-16T10:05:00-08:00',
+				"You haven't saved a room for Period 3."
+			],
+			[
+				'what room is my curent class',
+				'2026-11-16T10:05:00-08:00',
+				"You haven't saved a room for Period 2."
+			]
+		]);
+	});
+
+	it('"Nutrition" is the break for a student who has no class of that name', () => {
+		expectRows([
+			['when is nutrition', '2026-11-16T07:05:00-08:00', 'Break is 10:29 AM to 10:39 AM.'],
+			['when is brunch', '2026-11-16T10:50:00-08:00', 'Break was 10:29 AM to 10:39 AM today.']
+		]);
+	});
+
+	it('a saved name made of words the engine reads is that class, and one of its words is not a question', () => {
+		withNames({
+			PERIOD_5: 'Game Design',
+			PERIOD_4: 'Video Game Design',
+			PERIOD_3: 'Computer Game Design',
+			PERIOD_2: 'Prom Planning',
+			PERIOD_1: 'Homecoming Committee',
+			PERIOD_6: 'Game Theory'
+		});
+		expectRows([
+			['when is game design', '2026-11-16T07:05:00-08:00', 'Game Design runs 1:17 PM to 2:13 PM.'],
+			[
+				'when is video game design',
+				'2026-11-16T07:05:00-08:00',
+				'Video Game Design runs 11:46 AM to 12:42 PM.'
+			],
+			[
+				'what time is my computer game design class',
+				'2026-11-16T07:05:00-08:00',
+				'Computer Game Design runs 10:44 AM to 11:40 AM.'
+			],
+			[
+				'do I have prom planning tomorrow',
+				'2026-11-16T07:05:00-08:00',
+				'Yes, Prom Planning runs 9:32 AM to 10:29 AM tomorrow.'
+			],
+			[
+				'when is homecoming committee today',
+				'2026-11-16T07:05:00-08:00',
+				'Homecoming Committee runs 8:30 AM to 9:26 AM.'
+			],
+			['when is game theory', '2026-11-16T07:05:00-08:00', 'Game Theory runs 2:19 PM to 3:15 PM.'],
+			[
+				'what room is game design',
+				'2026-11-16T07:05:00-08:00',
+				"You haven't saved a room for Game Design."
+			],
+			[
+				'do i have game design tomorrow',
+				'2026-11-16T07:05:00-08:00',
+				'Yes, Game Design runs 1:17 PM to 2:13 PM tomorrow.'
+			]
+		]);
+	});
+
+	it('a saved name with "assembly", "start" or "room" in it', () => {
+		withNames(
+			{
+				PERIOD_5: 'Assembly Crew',
+				PERIOD_4: 'Late Start Lab',
+				PERIOD_3: 'Teacher Assistant',
+				PERIOD_2: 'Home Room',
+				PERIOD_1: 'Cadet Teaching'
+			},
+			{ PERIOD_5: { room: 'R9' }, PERIOD_3: { teacher: 'Mr. Five' }, PERIOD_2: { room: 'R2' } }
+		);
+		expectRows([
+			[
+				'when is assembly crew',
+				'2026-11-16T07:05:00-08:00',
+				'Assembly Crew runs 1:17 PM to 2:13 PM.'
+			],
+			[
+				'do i have assembly crew tomorrow',
+				'2026-11-16T07:05:00-08:00',
+				'Yes, Assembly Crew runs 1:17 PM to 2:13 PM tomorrow.'
+			],
+			[
+				'when is late start lab',
+				'2026-11-16T07:05:00-08:00',
+				'Late Start Lab runs 11:46 AM to 12:42 PM.'
+			],
+			['what room is assembly crew', '2026-11-16T07:05:00-08:00', 'Assembly Crew is in R9.'],
+			[
+				'when is teacher assistant',
+				'2026-11-16T07:05:00-08:00',
+				'Teacher Assistant runs 10:44 AM to 11:40 AM.'
+			],
+			[
+				'what time is teacher assistant',
+				'2026-11-16T07:05:00-08:00',
+				'Teacher Assistant runs 10:44 AM to 11:40 AM.'
+			],
+			['when is home room', '2026-11-16T07:05:00-08:00', 'Home Room runs 9:32 AM to 10:29 AM.'],
+			[
+				'what time is home room',
+				'2026-11-16T07:05:00-08:00',
+				'Home Room runs 9:32 AM to 10:29 AM.'
+			],
+			[
+				'when is cadet teaching',
+				'2026-11-16T07:05:00-08:00',
+				'Cadet Teaching runs 8:30 AM to 9:26 AM.'
+			],
+			[
+				'who teaches teacher assistant',
+				'2026-11-16T07:05:00-08:00',
+				'Mr. Five teaches Teacher Assistant.'
+			],
+			['where is home room', '2026-11-16T07:05:00-08:00', 'Home Room is in R2.']
+		]);
+	});
+
+	it('"and" inside a saved name does not make two questions', () => {
+		withNames({
+			PERIOD_4: 'Law and Justice',
+			PERIOD_5: 'Health and Nutrition',
+			PERIOD_3: 'Anatomy and Physiology'
+		});
+		expectRows([
+			[
+				'what time does my law and justice class end today',
+				'2026-11-20T07:05:00-08:00',
+				'Law and Justice ends at 12:42 PM.'
+			],
+			[
+				'what time does my health and nutrition class end today',
+				'2026-11-20T07:05:00-08:00',
+				'Health and Nutrition ends at 2:13 PM.'
+			],
+			[
+				'when is anatomy and physiology',
+				'2026-11-20T07:05:00-08:00',
+				'Anatomy and Physiology runs 10:44 AM to 11:40 AM.'
+			],
+			[
+				'when is law and justice and where is it',
+				'2026-11-20T07:05:00-08:00',
+				"Law and Justice runs 11:46 AM to 12:42 PM. You haven't saved a room for Law and Justice."
+			],
+			['when is law and justice and lunch', '2026-11-16T10:50:00-08:00', null],
+			[
+				'what time is lunch and when is law and justice',
+				'2026-11-16T10:50:00-08:00',
+				'Lunch is 12:42 PM to 1:12 PM. Law and Justice runs 11:46 AM to 12:42 PM.'
+			]
+		]);
+	});
+
+	it('a teacher the student saved names that class', () => {
+		withNames(
+			{ PERIOD_1: 'AP Calculus', PERIOD_4: 'Chemistry' },
+			{ PERIOD_1: { room: 'Rm 101', teacher: 'Mr. Lee' }, PERIOD_4: { teacher: 'Mrs. Ortega' } }
+		);
+		expectRows([
+			["what's mr lee's room", '2026-11-16T07:05:00-08:00', 'AP Calculus is in Rm 101.'],
+			['where is mr lee', '2026-11-16T07:05:00-08:00', 'AP Calculus is in Rm 101.'],
+			['what room is mr lee', '2026-11-16T07:05:00-08:00', 'AP Calculus is in Rm 101.'],
+			['when is mr lee', '2026-11-16T07:05:00-08:00', 'AP Calculus runs 8:30 AM to 9:26 AM.'],
+			['who is mr lee', '2026-11-16T07:05:00-08:00', 'Mr. Lee teaches AP Calculus.'],
+			['do I have mr lee today', '2026-11-16T07:05:00-08:00', 'Yes, AP Calculus is at 8:30 AM.'],
+			[
+				"when is ms ortega's class",
+				'2026-11-16T07:05:00-08:00',
+				'Chemistry runs 11:46 AM to 12:42 PM.'
+			],
+			['do i have mrs ortega today', '2026-11-16T07:05:00-08:00', 'Yes, Chemistry is at 11:46 AM.'],
+			['when is mr smith', '2026-11-16T07:05:00-08:00', null],
+			['what room is mr smith', '2026-11-16T07:05:00-08:00', null],
+			[
+				'does mr lee give homework',
+				'2026-11-16T07:05:00-08:00',
+				"I don't have homework or assignments — only the bell schedule and school events. AP Calculus meets at 8:30 AM today."
+			]
+		]);
+	});
+
+	it('"what period is chemistry" asks for the number', () => {
+		withNames({ PERIOD_3: 'Chemistry' });
+		expectRows([
+			['what period is chemistry', '2026-11-16T09:00:00-08:00', 'Chemistry is Period 3.'],
+			['which period is chemistry', '2026-11-16T09:00:00-08:00', 'Chemistry is Period 3.'],
+			['what period do i have chemistry', '2026-11-16T09:00:00-08:00', 'Chemistry is Period 3.'],
+			['what days do i have chemistry', '2026-11-16T09:00:00-08:00', null],
+			['when is chemistry', '2026-11-16T09:00:00-08:00', 'Chemistry runs 10:44 AM to 11:40 AM.'],
+			['what period is it', '2026-11-16T09:00:00-08:00', 'Period 1 until 9:26 AM.'],
+			['what period is lunch', '2026-11-16T09:00:00-08:00', 'Lunch is 12:42 PM to 1:12 PM.']
+		]);
+	});
+
+	it('"what period is chemistry" with no class of that name', () => {
+		expectRows([['what period is chemistry', '2026-11-16T09:00:00-08:00', null]]);
+	});
+
+	it('"do you know when" and "i was wondering when" are not part of the question', () => {
+		expectRows([
+			[
+				'do you know when period 3 starts',
+				'2026-11-16T10:50:00-08:00',
+				'Period 3 started at 10:44 AM today.'
+			],
+			[
+				'i was wondering when period 4 ends',
+				'2026-11-16T10:50:00-08:00',
+				'Period 4 ends at 12:42 PM.'
+			],
+			['do you know when lunch is', '2026-11-16T10:50:00-08:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			[
+				'when does 3rd period get started',
+				'2026-11-16T10:50:00-08:00',
+				'Period 3 started at 10:44 AM today.'
+			],
+			['when does period 3 stop', '2026-11-16T10:50:00-08:00', 'Period 3 ends at 11:40 AM.'],
+			[
+				'do you know what time school ends',
+				'2026-11-16T10:50:00-08:00',
+				'School gets out at 3:15 PM today.'
+			],
+			['i wonder when lunch is', '2026-11-16T10:50:00-08:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			[
+				'do you know if there is school tomorrow',
+				'2026-11-16T10:50:00-08:00',
+				'Tomorrow is a Regular day, 8:30 AM to 3:15 PM.'
+			]
+		]);
+	});
+
+	it('how many periods or classes a day has', () => {
+		expectRows([
+			[
+				'how many periods do we have today',
+				'2026-11-16T10:50:00-08:00',
+				'You have 6 periods today: Period 1, Period 2, Period 3, Period 4, Period 5, and Period 6.'
+			],
+			[
+				'how many periods do we have today',
+				'2026-11-18T10:50:00-08:00',
+				'You have 3 periods today: Period 2, Period 4, and Period 6.'
+			],
+			[
+				'how many classes do i have today',
+				'2026-11-16T10:50:00-08:00',
+				'You have 6 classes today: Period 1, Period 2, Period 3, Period 4, Period 5, and Period 6.'
+			],
+			[
+				'how many classes do i have today',
+				'2026-11-18T10:50:00-08:00',
+				'You have 3 classes today: Period 2, Period 4, and Period 6.'
+			],
+			[
+				'how many periods are there',
+				'2026-11-16T10:50:00-08:00',
+				'You have 6 periods today: Period 1, Period 2, Period 3, Period 4, Period 5, and Period 6.'
+			],
+			[
+				'how many periods are there',
+				'2026-11-18T10:50:00-08:00',
+				'You have 3 periods today: Period 2, Period 4, and Period 6.'
+			],
+			[
+				'how many classes do i have tomorrow',
+				'2026-11-16T10:50:00-08:00',
+				'You have 6 classes tomorrow: Period 1, Period 2, Period 3, Period 4, Period 5, and Period 6.'
+			],
+			[
+				'how many classes do i have tomorrow',
+				'2026-11-18T10:50:00-08:00',
+				'You have 3 classes tomorrow: Period 1, Period 3, and Period 5.'
+			],
+			[
+				'how many periods do we have friday',
+				'2026-11-16T10:50:00-08:00',
+				'You have 6 periods on Friday: Period 1, Period 2, Period 3, Period 4, Period 5, and Period 6.'
+			],
+			[
+				'how many periods do we have friday',
+				'2026-11-18T10:50:00-08:00',
+				'You have 6 periods on Friday: Period 1, Period 2, Period 3, Period 4, Period 5, and Period 6.'
+			],
+			[
+				'how many classes do i have',
+				'2026-11-16T10:50:00-08:00',
+				'You have 6 classes today: Period 1, Period 2, Period 3, Period 4, Period 5, and Period 6.'
+			],
+			[
+				'how many classes do i have',
+				'2026-11-18T10:50:00-08:00',
+				'You have 3 classes today: Period 2, Period 4, and Period 6.'
+			],
+			// A number of periods is not the time of lunch: it goes to the model (whether the one in progress counts is not said).
+			['how many periods until lunch', '2026-11-16T10:50:00-08:00', null],
+			['how many periods until lunch', '2026-11-18T10:50:00-08:00', null],
+			['how many periods do we have today', '2026-12-16T10:00:00-08:00', null]
+		]);
+	});
+
+	it('"when is third on monday": a spelled-out period with a day', () => {
+		expectRows([
+			[
+				'when is third on monday',
+				'2026-11-16T10:50:00-08:00',
+				'Period 3 runs 10:44 AM to 11:40 AM.'
+			],
+			[
+				'when is third tomorrow',
+				'2026-11-16T10:50:00-08:00',
+				'Period 3 runs 10:44 AM to 11:40 AM tomorrow.'
+			],
+			[
+				'whens third on november 16',
+				'2026-11-16T10:50:00-08:00',
+				'Period 3 runs 10:44 AM to 11:40 AM.'
+			],
+			[
+				'what time is fourth on monday',
+				'2026-11-16T10:50:00-08:00',
+				'Period 4 runs 11:46 AM to 12:42 PM.'
+			],
+			[
+				'when is sixth on november 19th',
+				'2026-11-16T10:50:00-08:00',
+				"There's no Period 6 on Thursday — it's a Block (odd) day. The next one is Friday at 2:19 PM."
+			],
+			['when is 3rd on monday', '2026-11-16T10:50:00-08:00', 'Period 3 runs 10:44 AM to 11:40 AM.'],
+			[
+				'when is sixth on thursday',
+				'2026-11-16T10:50:00-08:00',
+				"There's no Period 6 on Thursday — it's a Block (odd) day. The next one is Friday at 2:19 PM."
+			]
+		]);
+	});
+
+	it('"this coming monday" is not today', () => {
+		expectRows([
+			['is there school this coming monday', '2026-11-16T16:30:00-08:00', R15],
+			['is there school this coming monday', '2026-11-16T10:50:00-08:00', R15],
+			['is there school coming monday', '2026-11-16T16:30:00-08:00', R15],
+			['is there school coming monday', '2026-11-16T10:50:00-08:00', R15],
+			['what is the schedule this coming monday', '2026-11-16T16:30:00-08:00', R15],
+			['what is the schedule this coming monday', '2026-11-16T10:50:00-08:00', R15],
+			[
+				'when does school end this coming monday',
+				'2026-11-16T16:30:00-08:00',
+				'Monday, November 23 is part of Fall Break. Classes are back Monday, November 30. School gets out at 3:15 PM on Monday, November 30.'
+			],
+			[
+				'when does school end this coming monday',
+				'2026-11-16T10:50:00-08:00',
+				'Monday, November 23 is part of Fall Break. Classes are back Monday, November 30. School gets out at 3:15 PM on Monday, November 30.'
+			],
+			[
+				'when does period 3 start this coming monday',
+				'2026-11-16T16:30:00-08:00',
+				'Monday, November 23 is part of Fall Break. Classes are back Monday, November 30. Period 3 starts at 10:44 AM on Monday, November 30.'
+			],
+			[
+				'when does period 3 start this coming monday',
+				'2026-11-16T10:50:00-08:00',
+				'Monday, November 23 is part of Fall Break. Classes are back Monday, November 30. Period 3 starts at 10:44 AM on Monday, November 30.'
+			],
+			[
+				'how many days until this coming monday',
+				'2026-11-16T16:30:00-08:00',
+				'Monday, November 23 is 7 days from now.'
+			],
+			[
+				'how many days until this coming monday',
+				'2026-11-16T10:50:00-08:00',
+				'Monday, November 23 is 7 days from now.'
+			],
+			[
+				'is there school this coming friday',
+				'2026-11-16T16:30:00-08:00',
+				'Yes, Friday is a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'is there school this coming friday',
+				'2026-11-16T10:50:00-08:00',
+				'Yes, Friday is a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'is there school next monday',
+				'2026-11-16T16:30:00-08:00',
+				'Do you mean this coming Monday, November 23, or the one after, November 30?'
+			],
+			[
+				'is there school next monday',
+				'2026-11-16T10:50:00-08:00',
+				'Do you mean this coming Monday, November 23, or the one after, November 30?'
+			],
+			[
+				'is there school this monday',
+				'2026-11-16T16:30:00-08:00',
+				'Yes, today is a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'is there school this monday',
+				'2026-11-16T10:50:00-08:00',
+				'Yes, today is a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'is there school monday',
+				'2026-11-16T16:30:00-08:00',
+				'Yes, today is a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'is there school monday',
+				'2026-11-16T10:50:00-08:00',
+				'Yes, today is a Regular day, 8:30 AM to 3:15 PM.'
+			]
+		]);
+	});
+
+	it("a dismissal the feed puts a couple of minutes away from the table's does not doubt which period it is", () => {
+		settings.grade = 'middleSchool';
+		loadFeed({
+			events: { '12/16/2026': [ev('Final Exam (Periods 3&4) (1:05pm)')] },
+			overrides: { '12/16/2026': 'FINALS', '11/20/2026': 'MINIMUM' },
+			notes: { '12/16/2026': 'Dismissal 1:05 PM', '11/20/2026': 'Dismissal 11:40 AM' }
+		});
+		expectRows([
+			['what period is it', '2026-12-16T09:00:00-08:00', 'Morning Final until 10:35 AM.'],
+			['what period is it', '2026-12-16T12:00:00-08:00', R16],
+			['what period is it', '2026-11-20T09:00:00-08:00', R17],
+			['how long left', '2026-12-16T09:00:00-08:00', '95 minutes left in Morning Final.'],
+			['how long left', '2026-12-16T12:00:00-08:00', R16],
+			['how long left', '2026-11-20T09:00:00-08:00', R17],
+			["what's next", '2026-12-16T09:00:00-08:00', 'Break at 10:35 AM, in 1:35:00.'],
+			["what's next", '2026-12-16T12:00:00-08:00', R16],
+			["what's next", '2026-11-20T09:00:00-08:00', R17],
+			['how long until school ends', '2026-12-16T09:00:00-08:00', R16],
+			['how long until school ends', '2026-12-16T12:00:00-08:00', R16],
+			['how long until school ends', '2026-11-20T09:00:00-08:00', R17],
+			['when does school start', '2026-12-16T09:00:00-08:00', 'First bell is 8:30 AM today.'],
+			['when does school start', '2026-12-16T12:00:00-08:00', 'First bell is 8:30 AM today.'],
+			['when does school start', '2026-11-20T09:00:00-08:00', R17],
+			['what is the schedule today', '2026-12-16T09:00:00-08:00', R16],
+			['what is the schedule today', '2026-12-16T12:00:00-08:00', R16],
+			['what is the schedule today', '2026-11-20T09:00:00-08:00', R17],
+			['what time does school end', '2026-12-16T09:00:00-08:00', R16],
+			['what time does school end', '2026-12-16T12:00:00-08:00', R16],
+			['what time does school end', '2026-11-20T09:00:00-08:00', R17],
+			['is school out yet', '2026-12-16T09:00:00-08:00', R16],
+			['is school out yet', '2026-12-16T12:00:00-08:00', R16],
+			['is school out yet', '2026-11-20T09:00:00-08:00', R17],
+			['whats after this', '2026-12-16T09:00:00-08:00', 'Break at 10:35 AM, in 1:35:00.'],
+			['whats after this', '2026-12-16T12:00:00-08:00', R16],
+			['whats after this', '2026-11-20T09:00:00-08:00', R17],
+			[
+				'whats my first class on wednesday',
+				'2026-12-11T04:24:00-08:00',
+				'Morning Final at 8:30 AM on Wednesday.'
+			]
+		]);
+	});
+
+	it('a count of a kind of day inside a week, a month or up to a date is not the count of what is left of the year, nor a distance', () => {
+		expectRows([
+			['how many block days left this week', '2026-11-16T10:00:00-08:00', null],
+			['how many block days are left this month', '2026-11-16T10:00:00-08:00', null],
+			['how many block days are left until winter break', '2026-11-16T10:00:00-08:00', null],
+			['how many assembly days are left in february', '2026-11-16T10:00:00-08:00', null],
+			['how many assembly days are left before spring break', '2026-11-16T10:00:00-08:00', null],
+			['how many assembly days are left after christmas', '2026-11-16T10:00:00-08:00', null],
+			[
+				'how many assembly days are left until the end of the year',
+				'2026-11-16T10:00:00-08:00',
+				null
+			],
+			['how many finals days are left till summer', '2026-11-16T10:00:00-08:00', null],
+			['how many days off are left till summer', '2026-11-16T10:00:00-08:00', null],
+			['how many assembly days are left this school year', '2026-11-16T10:00:00-08:00', R10],
+			[
+				'how many days left until the next assembly',
+				'2026-11-16T10:00:00-08:00',
+				"67 days until the next assembly day on Friday, January 22. That's only what the built-in calendar lists — the school's live calendar hasn't synced on this device yet."
+			],
+			[
+				'how many days left until finals',
+				'2026-11-16T10:00:00-08:00',
+				'30 days until finals start on Wednesday, December 16.'
+			],
+			[
+				'how many days are left until the next block day',
+				'2026-11-16T10:00:00-08:00',
+				'2 days until the next block day on Wednesday, November 18.'
+			],
+			[
+				'how many days left until the next minimum day',
+				'2026-11-16T10:00:00-08:00',
+				"144 days until the next minimum day on Friday, April 9. That's only what the built-in calendar lists — the school's live calendar hasn't synced on this device yet."
+			],
+			[
+				'how many school days left until winter break',
+				'2026-11-16T10:00:00-08:00',
+				'Winter Break starts Mon, Dec 21, 35 days from now (19 school days after today).'
+			],
+			[
+				'how many block days are left',
+				'2026-11-18T10:00:00-08:00',
+				'44 block days left this school year, the next on Wednesday, November 18.'
+			],
+			[
+				'how many block days are left',
+				'2026-11-18T16:00:00-08:00',
+				'43 block days left this school year, the next on Thursday, November 19.'
+			],
+			['how many assembly days are left', '2027-01-22T10:00:00-08:00', R10],
+			[
+				'how many assembly days are left',
+				'2027-01-22T16:00:00-08:00',
+				"2 assembly days left this school year: Friday, March 5; and Friday, May 28. That's only what the built-in calendar lists — the school's live calendar hasn't synced on this device yet."
+			],
+			[
+				'how many assembly days are left',
+				'2027-06-05T16:00:00-07:00',
+				"No assembly days left this school year. That's only what the built-in calendar lists — the school's live calendar hasn't synced on this device yet."
+			],
+			[
+				'how many finals days are left',
+				'2027-06-02T10:00:00-07:00',
+				'2 finals days left this school year: Wednesday, June 2; and Thursday, June 3.'
+			]
+		]);
+	});
+
+	it('a message of many short sentences is handed off, and quickly', () => {
+		loadFeed(HS_FEED);
+		expectRows([
+			['m\n'.repeat(150), '2026-11-16T10:00:00-08:00', null],
+			['a. '.repeat(100), '2026-11-16T10:00:00-08:00', null],
+			['x?'.repeat(140), '2026-11-16T10:00:00-08:00', null],
+			['hi.\n'.repeat(70), '2026-11-16T10:00:00-08:00', null]
+		]);
+		// Each sentence of a message used to be prepared (and the whole calendar sorted for it) before the cap on
+		// how many there may be was applied: a calendar loaded made it a hundred times slower than none.
+		const when = at('2026-11-16T10:00:00-08:00');
+		for (const q of ['m\n'.repeat(150), 'a. '.repeat(100), 'x?'.repeat(140), 'a; '.repeat(100)]) {
+			let best = Infinity;
+			for (let i = 0; i < 3; i++) {
+				const t0 = performance.now();
+				askEngine(q.slice(0, 299), when);
+				best = Math.min(best, performance.now() - t0);
+			}
+			expect(best, JSON.stringify(q.slice(0, 12))).toBeLessThan(100);
+		}
+	});
+
+	it('names the dates a title is listed on once, whichever day it is asked from', () => {
+		// The titles a question may type out whole are worked out once per feed and day, not once per sentence.
+		loadFeed(HS_FEED);
+		for (const day of ['2026-11-02', '2026-11-03', '2026-11-02'])
+			expect(text('when is the turkey bowl', `${day}T10:00:00-08:00`), day).toBe(
+				'Turkey Bowl! is Friday, November 20 at 8:30 AM.'
+			);
+		// ...and a feed that is replaced is read again.
+		loadFeed(feedOf({ '12/01/2026': [ev('Turkey Bowl!', { time: '9 AM' })] }));
+		expect(text('when is the turkey bowl', '2026-11-02T10:00:00-08:00')).toBe(
+			'Turkey Bowl! is Tuesday, December 1 at 9 AM.'
+		);
+	});
+});
+
+describe('regressions from the fourth round of adversarial testing, pass B', () => {
+	/** @param {Record<string,string>} names @param {Record<string,{room?:string,teacher?:string}>} [meta] */
+	const withNames = (names, meta = {}) => {
+		clearNames();
+		Object.assign(customNames, names);
+		Object.assign(customMeta, meta);
+	};
+	/**
+	 * A feed made title by title: add('Title', ['01/29/2027'], { time }) puts the title on each of the dates.
+	 * @param {(add: (t: string, ds: string[], x?: object) => void) => void} fill @param {Record<string, string>} [overrides]
+	 * @param {Record<string, string>} [notes]
+	 */
+	const feedWith = (fill, overrides = {}, notes = {}) => {
+		/** @type {Record<string, any[]>} */
+		const E = {};
+		fill((t, ds, x = {}) => ds.forEach((d) => (E[d] ||= []).push(ev(t, x))));
+		loadFeed({ ...feedOf(E, overrides), notes });
+	};
+	beforeEach(() => {
+		fixtures();
+		clearNames();
+	});
+
+	it('a named lunch on a kind of day, a break, an event or a stretch of days is for the model, not today', () => {
+		const q = '2026-11-16T09:00:00-08:00';
+		expectRows([
+			['what time is second lunch on assembly days', q, null],
+			['when is late lunch on a block day', q, null],
+			['when is the other lunch on a block day', q, null],
+			['how long is early lunch on a minimum day', q, null],
+			['what time is early lunch on a finals day', q, null],
+			['when is early lunch on the last day of school', q, null],
+			['when is early lunch on the first day of school', q, null],
+			['when is early lunch during finals', q, null],
+			['when is early lunch during fall break', q, null],
+			['when is early lunch at the winter formal', q, null],
+			['when is early lunch every day', q, null],
+			// A date is still a date: that day's own lunch.
+			[
+				'when is second lunch on friday january 22',
+				q,
+				'Late lunch is 12:57 PM to 1:27 PM on Friday, January 22.'
+			],
+			['when is early lunch', q, 'Early lunch is 11:40 AM to 12:10 PM.']
+		]);
+		loadFeed(HS_FEED);
+		expectRows([
+			['what time is second lunch on assembly days', q, null],
+			['when is early lunch at the winter formal', q, null],
+			['when is early lunch on the last day of school', q, null]
+		]);
+	});
+
+	it('"how many minutes until early lunch" counts down like "how long until" does', () => {
+		const q = '2026-11-16T10:00:00-08:00';
+		for (const grade of /** @type {const} */ (['highSchool', 'middleSchool'])) {
+			settings.grade = grade;
+			expectRows([
+				['how many minutes until early lunch', q, 'Early lunch at 11:40 AM.'],
+				['how many minutes till early lunch', q, 'Early lunch at 11:40 AM.'],
+				['how many minutes until first lunch', q, 'Early lunch at 11:40 AM.'],
+				['how many minutes until second lunch', q, 'Late lunch at 12:42 PM.'],
+				['how many minutes until late lunch', q, 'Late lunch at 12:42 PM.'],
+				[
+					'how many minutes until early lunch',
+					'2026-11-16T11:00:00-08:00',
+					'40 minutes until early lunch.'
+				],
+				[
+					'how many minutes until early lunch',
+					'2026-11-16T12:00:00-08:00',
+					'Early lunch is on now — it ends at 12:10 PM.'
+				],
+				// Another question about a number of minutes is still not this one.
+				['how many minutes are left in early lunch', '2026-11-16T12:00:00-08:00', null]
+			]);
+		}
+	});
+
+	it('"&" and "+" join questions as "and" does', () => {
+		const q = '2026-11-17T10:10:20-08:00';
+		expectRows([
+			[
+				'how long left & am i late',
+				q,
+				'19 minutes left in Period 2. Yes — Period 2 started 38 minutes ago.'
+			],
+			[
+				'how long left + am i late',
+				q,
+				'19 minutes left in Period 2. Yes — Period 2 started 38 minutes ago.'
+			],
+			[
+				'is it passing period & how long left',
+				q,
+				"No, you're in Period 2 until 10:29 AM. 19 minutes left in Period 2."
+			],
+			[
+				'is it lunch now & what is the schedule today',
+				q,
+				'Not yet — lunch starts at 12:42 PM. Today is a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'am i late & whats next',
+				q,
+				'Yes — Period 2 started 38 minutes ago. Break at 10:29 AM, in 18:40.'
+			]
+		]);
+	});
+
+	it("a lunch clause beside another question is read on its own, not by the other one's words", () => {
+		const q = '2026-11-17T10:10:20-08:00';
+		expectRows([
+			[
+				'what time does school end and when is early lunch',
+				q,
+				'School gets out at 3:15 PM today. Early lunch is 11:40 AM to 12:10 PM.'
+			],
+			[
+				'when is school over and when is first lunch',
+				q,
+				'School gets out at 3:15 PM today. Early lunch is 11:40 AM to 12:10 PM.'
+			],
+			[
+				'what time does school end and when does second lunch start',
+				q,
+				'School gets out at 3:15 PM today. Late lunch starts at 12:42 PM.'
+			],
+			[
+				'when does school start and when does early lunch end',
+				q,
+				'First bell is 8:30 AM today. Early lunch ends at 12:10 PM.'
+			],
+			[
+				'when is the other lunch and what time does school end',
+				q,
+				'Early lunch is 11:40 AM to 12:10 PM. School gets out at 3:15 PM today.'
+			],
+			[
+				'how long until school ends and how long until early lunch',
+				q,
+				"School's out at 3:15 PM. 90 minutes until early lunch."
+			]
+		]);
+	});
+
+	it('an event on the weekend of "this week" or "next week" is in that week', () => {
+		feedWith((add) => {
+			add('Saturday School', ['11/14/2026'], { time: '8:30 AM', loc: 'IRC' });
+			add('Winter Formal', ['01/23/2027'], { time: '7 PM' });
+			add('Prom', ['05/15/2027'], { time: '7 PM' });
+			add('Serv-a-Thon', ['03/20/2027']);
+		});
+		expectRows([
+			[
+				'is there saturday school this week',
+				'2026-11-14T09:00:00-08:00',
+				'Saturday School is Saturday, November 14 at 8:30 AM, IRC.'
+			],
+			[
+				'is there saturday school this week',
+				'2026-11-09T10:00:00-08:00',
+				'Saturday School is Saturday, November 14 at 8:30 AM, IRC.'
+			],
+			[
+				'is there winter formal this week',
+				'2027-01-19T09:00:00-08:00',
+				'Winter Formal is Saturday, January 23 at 7 PM.'
+			],
+			['is there prom this week', '2027-05-10T10:00:00-07:00', 'Prom is Saturday, May 15 at 7 PM.'],
+			['is there prom this week', '2027-05-14T10:00:00-07:00', 'Prom is Saturday, May 15 at 7 PM.'],
+			['is there prom next week', '2027-05-07T10:00:00-07:00', 'Prom is Saturday, May 15 at 7 PM.'],
+			[
+				'is there serv-a-thon this week',
+				'2027-03-15T10:00:00-07:00',
+				'Serv-a-Thon is Saturday, March 20.'
+			],
+			// The week before it is still the week before it.
+			[
+				'is there prom this week',
+				'2027-05-05T10:00:00-07:00',
+				"No — I don't see Prom on the school calendar this week; the next one listed is Prom on Saturday, May 15."
+			],
+			[
+				'is there prom next week',
+				'2027-05-14T10:00:00-07:00',
+				"No — I don't see Prom on the school calendar next week; the next one listed is Prom on Saturday, May 15."
+			]
+		]);
+	});
+
+	it("the other grade band's event is no answer for a day or a week, either way", () => {
+		feedWith((add) => {
+			add('7/8 Turkey Bowl', ['11/20/2026']);
+			add('Turkey Bowl!', ['11/20/2026'], { time: '8:30 AM' });
+			add('8th Grade Promotion', ['06/02/2027'], { time: '9 AM' });
+		});
+		expectRows([
+			['is there 7/8 turkey bowl this week', '2026-11-16T10:00:00-08:00', null],
+			['is there 7/8 turkey bowl on friday', '2026-11-16T10:00:00-08:00', null],
+			['is there 8th grade promotion this week', '2027-05-31T10:00:00-07:00', null],
+			['is there 8th grade promotion next week', '2027-05-26T10:00:00-07:00', null],
+			// The title that is this student's own is still answered.
+			[
+				'is there turkey bowl this week',
+				'2026-11-16T10:00:00-08:00',
+				'Turkey Bowl! is Friday, November 20 at 8:30 AM.'
+			]
+		]);
+	});
+
+	it('a surname that is also a word is not a person unless a title stands before it', () => {
+		withNames(
+			{ PERIOD_1: 'Algebra', PERIOD_2: 'Biology', PERIOD_5: 'PE' },
+			{
+				PERIOD_2: { teacher: 'Ms. Fair', room: '102' },
+				PERIOD_5: { teacher: 'Ms. Hall', room: '105' }
+			}
+		);
+		feedWith((add) =>
+			add('LCHS Science Fair', ['01/29/2027'], { time: '5 PM', loc: 'LCHS Cafeteria' })
+		);
+		const q = '2026-11-16T10:36:00-08:00';
+		expectRows([
+			[
+				'when is the science fair',
+				q,
+				'LCHS Science Fair is Friday, January 29 at 5 PM, LCHS Cafeteria.'
+			],
+			[
+				'what time is the science fair',
+				q,
+				'LCHS Science Fair is Friday, January 29 at 5 PM, LCHS Cafeteria.'
+			],
+			['when is the career fair', q, null],
+			['is there a ball', q, null],
+			['when is the winter ball', q, null],
+			['where is the hall', q, null],
+			// With a title before it, it is the teacher.
+			['where is ms hall', q, 'PE is in 105.'],
+			['what room is ms fair', q, 'Biology is in 102.']
+		]);
+	});
+
+	it('a title that shares one word with the question is not the event asked for', () => {
+		feedWith((add) => {
+			add('Student Build-A-Thon', ['01/14/2027'], { time: '3:30 PM' });
+			add('Concert Choir Retreat', ['01/10/2027', '01/11/2027']);
+			add('Pops Concert', ['02/04/2027']);
+			add('Spring Concert', ['04/01/2027']);
+			add('AP Tests - Week #1', [
+				'05/03/2027',
+				'05/04/2027',
+				'05/05/2027',
+				'05/06/2027',
+				'05/07/2027'
+			]);
+		});
+		const q = '2027-01-08T08:54:00-08:00';
+		expectRows([
+			['is there student of the month', q, null],
+			['when is student of the month', q, null],
+			['is there student of the month next week', q, null],
+			// "A concert" is not a "retreat": the retreat is listed, not described as the concert.
+			[
+				'is there concert next week',
+				q,
+				'The school calendar has Concert Choir Retreat (Monday, January 11) next week.'
+			],
+			// A kind of event with only one title in the window is that title.
+			[
+				'any tests next week',
+				'2027-04-28T10:00:00-07:00',
+				'AP Tests - Week #1 runs Monday, May 3 through Friday, May 7.'
+			]
+		]);
+	});
+
+	it('"8th only" is a grade, and a word with a slash is two words', () => {
+		settings.grade = 'middleSchool';
+		const q = '2027-05-16T12:10:49-07:00';
+		// With no calendar synced, the title is unknown: the model gets it, not the 8th of June.
+		expectRows([
+			["when's fun day (8th only)", q, null],
+			['is fun day (8th only) this week', q, null],
+			['is 8th grade registration/picture day tomorrow', q, null],
+			["when's fun day (8th only)", '2026-11-11T12:10:49-08:00', null],
+			// A date is still a date.
+			[
+				'is there school on the 8th',
+				q,
+				'Tuesday, June 8 is part of Summer Break. Classes are back Thursday, August 12.'
+			]
+		]);
+		feedWith((add) => add('Fun Day (8th Only)', ['06/01/2027']));
+		expectRows([["when's fun day (8th only)", q, 'Fun Day (8th Only) is Tuesday, June 1.']]);
+	});
+
+	it('a trip, a drive or a week with a word the calendar does not have is not another event', () => {
+		feedWith((add) => {
+			add('Marching Band - Clovis Trip', ['11/20/2026']);
+			add('Senior Trip - Disneyland', ['02/08/2027']);
+			add('World Kindness Week', [
+				'11/09/2026',
+				'11/10/2026',
+				'11/11/2026',
+				'11/12/2026',
+				'11/13/2026'
+			]);
+		});
+		const q = '2026-11-14T11:00:00-08:00';
+		expectRows([
+			['when is the dc trip', q, null],
+			[
+				'when is the senior trip',
+				q,
+				'The school calendar has Senior Trip - Disneyland (Monday, February 8).'
+			],
+			['when is the food drive', q, null]
+		]);
+		// "world" names a saved class; the rest of the question is not about it, and no day is what is missing.
+		withNames({ PERIOD_3: 'World History' });
+		expectRows([['when is world kindness week', q, null]]);
+		expectRows([
+			['when do i eat', '2026-11-16T10:50:00-08:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			['what time do we eat lunch', '2026-11-16T10:50:00-08:00', 'Lunch is 12:42 PM to 1:12 PM.'],
+			['what is on the menu', q, { kind: 'refuse' }]
+		]);
+	});
+
+	it('the last day before a break holds for the holiday inside it, and a break that is over is said in the past', () => {
+		loadFeed(HS_FEED);
+		const q = '2026-11-17T10:10:20-08:00';
+		const W =
+			'Your last day before Winter Break is Friday, December 18, and you get out at 1:03 PM.';
+		const D20 =
+			'The school calendar says "Dismissal 11:40 AM" for Friday, November 20, but the Minimum Day bell schedule I have ends at 1:03 PM — check with the school before you count on a time.';
+		expectRows([
+			['when is the last day of school before christmas', q, W],
+			["what's the last school day before christmas", q, W],
+			['when is the last day of school before new years', q, W],
+			['when is the last day of school before the new year', q, W],
+			['what time does school end before christmas', q, W],
+			['do we get out early before christmas', q, W],
+			['when is the last day of school before winter break', q, W],
+			['when is the last day of school before thanksgiving', q, D20],
+			['what time do we get out before thanksgiving', '2026-11-14T10:00:00-08:00', D20],
+			// The last of some other stretch, or a day that is not a break: for the model.
+			['when is the last day of school in december', q, null],
+			['when is the last day of school this month', q, null],
+			['when is the last day of school this week', q, null],
+			// A question about the year's last day keeps its answer.
+			[
+				'when is the last day of school',
+				q,
+				'The last day of school is Thursday, June 3, and you get out at 1:03 PM.'
+			],
+			// Before a break named as a word: which one?
+			['when is the last day of school before break', q, { kind: 'clarify' }],
+			['when is the last day of school after thanksgiving', q, null],
+			['what time does school end after thanksgiving', q, null],
+			['is there school before new years', '2026-12-02T11:40:00-08:00', null],
+			['is there school before christmas', '2026-12-02T11:40:00-08:00', null],
+			['what is the schedule before new years', '2026-12-02T11:40:00-08:00', null],
+			// Tense: a break behind us ran, and the day back from it was.
+			[
+				'when is the last day of fall break',
+				'2026-12-02T11:40:00-08:00',
+				'Fall Break ran through Friday, November 27 — you were back Monday, November 30.'
+			],
+			[
+				'when is the last day of winter break',
+				'2027-01-07T10:36:47-08:00',
+				'Winter Break ran through Friday, January 1 — you were back Tuesday, January 5.'
+			],
+			[
+				'when is the last day of fall break',
+				q,
+				"Fall Break runs through Friday, November 27 — you're back Monday, November 30."
+			],
+			[
+				'when is the last day before winter break',
+				'2027-03-24T10:00:00-07:00',
+				'Your last day before Winter Break was Friday, December 18, and you got out at 1:03 PM.'
+			],
+			[
+				'when is the first day back from winter break',
+				'2027-03-24T10:00:00-07:00',
+				'You were back Tuesday, January 5.'
+			]
+		]);
+		// No feed: the tables alone answer.
+		loadFeed({ events: {}, overrides: {}, notes: {} });
+		expectRows([
+			[
+				'when is the last day of school before thanksgiving',
+				q,
+				'Your last day before Fall Break is Friday, November 20, and you get out at 3:15 PM.'
+			],
+			['when is the last day of school before christmas', q, W],
+			// The count to Christmas is still a count to the 25th.
+			['how many days before christmas', q, null]
+		]);
+	});
+
+	it('"the last day of school before break" and "before summer break" are not the Break period', () => {
+		const q = '2026-11-16T10:50:00-08:00';
+		expectRows([
+			['when is the last day of school before break', q, { kind: 'clarify' }],
+			['when is the last day before break', q, { kind: 'clarify' }],
+			[
+				'when is the last day before summer break',
+				q,
+				'Your last day before Summer Break is Thursday, June 3, and you get out at 1:03 PM.'
+			],
+			[
+				'when is the last day of school before summer break',
+				q,
+				'Your last day before Summer Break is Thursday, June 3, and you get out at 1:03 PM.'
+			]
+		]);
+	});
+
+	it('"first day of christmas break" and a typo in "day" are the break\'s start, not the day back', () => {
+		const q = '2026-11-17T10:10:20-08:00';
+		expectRows([
+			['when is the first day of christmas break', q, 'Winter Break starts Monday, December 21.'],
+			[
+				'when is the first day of christmas vacation',
+				q,
+				'Winter Break starts Monday, December 21.'
+			],
+			[
+				'when is the first day of the christmas break',
+				q,
+				'Winter Break starts Monday, December 21.'
+			],
+			['when is first day of christmas break', q, 'Winter Break starts Monday, December 21.'],
+			['when is the first day of xmas break', q, 'Winter Break starts Monday, December 21.'],
+			['when is the first dayy of winter break', q, 'Winter Break starts Monday, December 21.'],
+			['when is the first daay of fall break', q, 'Fall Break starts Monday, November 23.'],
+			['when is the first dday of spring break', q, 'Spring Break starts Monday, March 29.'],
+			['when is the first dayy of thanksgiving break', q, 'Fall Break starts Monday, November 23.'],
+			[
+				'when is the last day of christmas break',
+				q,
+				"Winter Break runs through Friday, January 1 — you're back Tuesday, January 5."
+			]
+		]);
+	});
+
+	it('before or after a day is a range, not that day', () => {
+		const q = '2026-11-17T10:10:20-08:00';
+		expectRows([
+			['is there school after tomorrow', q, null],
+			['is there school before yesterday', q, null],
+			['what time does school end after tomorrow', q, null],
+			['is there school after thursday', q, null],
+			['is there school before friday', '2026-11-14T10:00:00-08:00', null],
+			['is there school before the 20th', q, null],
+			['what type of day is the say after tomorrow', q, null],
+			// "The day after tomorrow" is a day, and a period is not a date.
+			[
+				'is there school the day after tomorrow',
+				q,
+				'Yes, Thursday is a Block (odd) day, 8:30 AM to 3:13 PM. You have Period 1, Period 3, and Period 5.'
+			],
+			['is there school the dday after tomorrow', q, /^Yes, Thursday is a Block \(odd\) day/],
+			['whats after 3rd period', q, 'Period 4 at 11:46 AM.']
+		]);
+	});
+
+	it('a break named beside a question about a day is not a question about today', () => {
+		const q = '2026-11-17T10:00:00-08:00';
+		expectRows([
+			['what is the schedule after winter break', q, null],
+			['what kind of day is it after spring break', q, null],
+			['what kind of day is it after thanksgiving', '2026-11-14T10:00:00-08:00', null],
+			// The break's own questions keep their answers.
+			['when does winter break start', q, 'Winter Break starts Monday, December 21.'],
+			[
+				'how many days until winter break',
+				'2027-03-24T10:00:00-07:00',
+				/^Winter Break already happened/
+			]
+		]);
+	});
+
+	it('a mistyped number, ordinal or clock is not skipped: the question is not about this minute', () => {
+		loadFeed(HS_FEED);
+		const q = '2026-11-17T10:10:20-08:00';
+		expectRows([
+			['is 6tth period started yet', q, null],
+			['is the 3dr period started yet', q, null],
+			['how long until 6tth period starts', q, null],
+			['what comes before the 4rh period', q, null],
+			['what time does 3r period begin', q, null],
+			['when does 3rdd period start', q, null],
+			['when does 3x period start', q, null],
+			['is there school on the 20ht', '2026-11-14T09:00:00-08:00', null],
+			['is there school on the 20tj', '2026-11-14T09:00:00-08:00', null],
+			['is there school on the 20h', '2026-11-14T09:00:00-08:00', null],
+			['is there school on the 2Oth', '2026-11-14T09:00:00-08:00', null],
+			['are we off on the 19t', '2026-11-14T09:00:00-08:00', null],
+			['what time does school end on the 20ht', q, null],
+			['is there school on 12/16h', '2026-11-14T09:00:00-08:00', null],
+			['what class is it at 2:3', q, null],
+			['what period is it a t11:25 am', q, null],
+			['what class is it at 1:30ppm', q, null],
+			// The same questions spelled right are answered.
+			['is 6th period started yet', q, 'Not yet, Period 6 starts at 2:19 PM.'],
+			['what class is it at 2:30', q, 'You have Period 6 at 2:30 PM — it runs 2:19 PM to 3:15 PM.']
+		]);
+	});
+
+	it('"in an hour" and "in a minute" are a time later than now, which no answer here is', () => {
+		const q = '2026-11-17T10:10:20-08:00';
+		expectRows([
+			['what period is it in an hour', q, null],
+			['what period is it in one hour', q, null],
+			['what period is it in 1h', q, null],
+			['what period is it in a minute', q, null],
+			['how long left in an hour', q, null],
+			['am i late in an hour', q, null],
+			['whats next in an hour', q, null],
+			['what period will it be in an hour', q, null],
+			['am i in class in an hour', q, null],
+			['am i free in an hour', q, null],
+			['what period is it in 30 minutes', q, null],
+			['is there school in 3.5 days', '2026-11-18T10:00:00-08:00', null],
+			['what is the schedule in 3.5 days', '2026-11-18T10:00:00-08:00', null],
+			// The question without the shift is about now.
+			['what period is it', q, 'Period 2 until 10:29 AM.'],
+			['how long left', q, '19 minutes left in Period 2.']
+		]);
+	});
+
+	it('a middle-school assembly day has six classes: Period 2 is one of the two "Period 2 / Assembly" blocks', () => {
+		settings.grade = 'middleSchool';
+		withNames(
+			{
+				PERIOD_1: 'AP Calculus',
+				PERIOD_4: 'Chemistry',
+				PERIOD_5: 'English 10',
+				PERIOD_6: 'Spanish 2'
+			},
+			{ PERIOD_2: { room: 'Rm 112' } }
+		);
+		expectRows([
+			[
+				'how many periods do we have today',
+				'2027-03-05T07:00:00-08:00',
+				'You have 6 periods today: AP Calculus, Period 2, Period 3, Chemistry, English 10, and Spanish 2.'
+			],
+			[
+				'how many classes do i have today',
+				'2027-03-05T07:00:00-08:00',
+				'You have 6 classes today: AP Calculus, Period 2, Period 3, Chemistry, English 10, and Spanish 2.'
+			],
+			[
+				'how many classes do i have tomorrow',
+				'2027-03-04T10:00:00-08:00',
+				'You have 6 classes tomorrow: AP Calculus, Period 2, Period 3, Chemistry, English 10, and Spanish 2.'
+			],
+			// Which block is the student's depends on their grade, and so does what is next: the model gets it.
+			['what room is my next class', '2027-03-05T08:40:00-08:00', null],
+			['who teaches my next class', '2027-03-05T08:40:00-08:00', null]
+		]);
+		clearNames();
+		expectRows([
+			[
+				'what classes do i have today',
+				'2027-01-22T09:00:00-08:00',
+				'Today is an Assembly day, 8:30 AM to 3:15 PM. You have Period 1, Period 2, Period 3, Period 4, Period 5, and Period 6.'
+			],
+			// Nothing saved for Period 2: the block that is next is still no room or teacher.
+			[
+				'what room is my next class',
+				'2027-03-05T08:40:00-08:00',
+				"Period 2 / Assembly is next, at 9:24 AM — there's no room or teacher saved for it."
+			]
+		]);
+	});
+
+	it('Period 0 is a class when it is shown, so it is counted', () => {
+		settings.showP0 = true;
+		settings.lunchSlot = 'early';
+		withNames({ PERIOD_1: 'AP Calculus' });
+		expectRows([
+			[
+				'how many periods do we have today',
+				'2026-11-16T07:00:00-08:00',
+				'You have 7 periods today: Period 0, AP Calculus, Period 2, Period 3, Period 4, Period 5, and Period 6.'
+			],
+			[
+				'how many classes do i have today',
+				'2026-11-19T07:00:00-08:00',
+				'You have 4 classes today: Period 0, AP Calculus, Period 3, and Period 5.'
+			]
+		]);
+		settings.showP0 = false;
+		expectRows([
+			[
+				'how many periods do we have today',
+				'2026-11-16T07:00:00-08:00',
+				'You have 6 periods today: AP Calculus, Period 2, Period 3, Period 4, Period 5, and Period 6.'
+			]
+		]);
+	});
+
+	it('"how many more classes" counts what is still to come, and the ones behind are not counted', () => {
+		expectRows([
+			[
+				'how many more classes do i have today',
+				'2026-11-16T10:50:00-08:00',
+				'3 more classes after Period 3, which is on now: Period 4 at 11:46 AM, Period 5 at 1:17 PM, and Period 6 at 2:19 PM.'
+			],
+			[
+				'how many more periods',
+				'2026-11-16T10:50:00-08:00',
+				'3 more periods after Period 3, which is on now: Period 4 at 11:46 AM, Period 5 at 1:17 PM, and Period 6 at 2:19 PM.'
+			],
+			[
+				'how many classes left today',
+				'2026-11-16T10:50:00-08:00',
+				'3 more classes after Period 3, which is on now: Period 4 at 11:46 AM, Period 5 at 1:17 PM, and Period 6 at 2:19 PM.'
+			],
+			[
+				'how many classes do i have left',
+				'2026-11-16T14:30:00-08:00',
+				'Period 6 is your last class today — it ends at 3:15 PM.'
+			],
+			[
+				'how many classes do i have left',
+				'2026-11-16T15:30:00-08:00',
+				"You're out for the day — school ended at 3:15 PM."
+			],
+			[
+				'how many classes do i have left',
+				'2026-11-16T07:30:00-08:00',
+				'6 classes left today: Period 1 at 8:30 AM, Period 2 at 9:32 AM, Period 3 at 10:44 AM, Period 4 at 11:46 AM, Period 5 at 1:17 PM, and Period 6 at 2:19 PM.'
+			],
+			['how many classes have i had today', '2026-11-16T10:50:00-08:00', null],
+			['how many classes have i had so far', '2026-11-16T10:50:00-08:00', null],
+			['how many classes left tomorrow', '2026-11-16T10:50:00-08:00', null]
+		]);
+	});
+
+	it('"how many classes after lunch" is a count, not the next period', () => {
+		const q = '2026-11-17T10:10:20-08:00';
+		expectRows([
+			[
+				'how many classes do i have after lunch',
+				q,
+				'You have 2 classes after lunch today: Period 5 and Period 6.'
+			],
+			[
+				'how many periods before lunch',
+				q,
+				'You have 4 periods before lunch today: Period 1, Period 2, Period 3, and Period 4.'
+			],
+			[
+				'how many classes before lunch',
+				q,
+				'You have 4 classes before lunch today: Period 1, Period 2, Period 3, and Period 4.'
+			]
+		]);
+		settings.lunchSlot = 'early';
+		expectRows([
+			[
+				'how many classes do i have after lunch',
+				q,
+				'You have 3 classes after lunch today: Period 4, Period 5, and Period 6.'
+			]
+		]);
+		// During lunch is neither side.
+		expectRows([['how many classes do i have during lunch', q, null]]);
+	});
+
+	it('"what periods do i have" and "list my classes" are the day\'s classes', () => {
+		const q = '2026-11-16T10:50:00-08:00';
+		const T =
+			'Today is a Regular day, 8:30 AM to 3:15 PM. You have Period 1, Period 2, Period 3, Period 4, Period 5, and Period 6.';
+		expectRows([
+			['what periods do i have today', q, T],
+			['what are my classes', q, T],
+			['list my classes', q, T],
+			[
+				'show my periods tmrw',
+				q,
+				'Tomorrow is a Regular day, 8:30 AM to 3:15 PM. You have Period 1, Period 2, Period 3, Period 4, Period 5, and Period 6.'
+			]
+		]);
+	});
+
+	it('a compound ordinal is the day it says: "the twenty fifth", not "the fifth"', () => {
+		const q = '2027-06-10T10:00:00-07:00';
+		const off = (/** @type {string} */ d) =>
+			`I only have this school year's calendar, through August 11, 2027 — I can't tell you about ${d}.`;
+		expectRows([
+			['is there school the twenty fifth of december', q, off('December 25, 2027')],
+			['is there school the thirty first of december', q, off('December 31, 2027')],
+			['is there school the twenty first of september', q, off('September 21, 2027')],
+			['what time does school end the twenty fifth of december', q, off('December 25, 2027')],
+			[
+				'is there school the twenty fifth of december',
+				'2026-11-17T10:00:00-08:00',
+				'Friday, December 25 is part of Winter Break. Classes are back Tuesday, January 5.'
+			],
+			[
+				'is there school the twenty first of november',
+				'2026-11-17T10:00:00-08:00',
+				"There's no school Saturday, November 21. Classes are back Monday, November 30."
+			],
+			[
+				'is there school the twenty second of november',
+				'2026-11-17T10:00:00-08:00',
+				"There's no school Sunday, November 22. Classes are back Monday, November 30."
+			]
+		]);
+	});
+
+	it('"the 3rd of last month" is that month\'s 3rd, not the next 3rd to come round', () => {
+		loadFeed(HS_FEED);
+		expectRows([
+			[
+				'what time does school end on the 3rd of this month',
+				'2026-11-29T10:00:00-08:00',
+				'School got out at 3:15 PM on Tuesday, November 3.'
+			],
+			[
+				'is there school on the 3rd of this month',
+				'2026-11-29T10:00:00-08:00',
+				'Yes, Tuesday, November 3 was a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'is there school on the 3rd of last month',
+				'2026-11-29T10:00:00-08:00',
+				'There was no school Saturday, October 3.'
+			],
+			[
+				'was there school on the 3rd of last month',
+				'2026-11-29T10:00:00-08:00',
+				'There was no school Saturday, October 3.'
+			],
+			[
+				'is there school the 25th last month',
+				'2026-11-29T10:00:00-08:00',
+				'There was no school Sunday, October 25.'
+			],
+			[
+				'is there school on the 25th of last month',
+				'2026-12-30T10:00:00-08:00',
+				'Wednesday, November 25 was part of Fall Break.'
+			],
+			[
+				'was there school on the 3rd of last month',
+				'2027-02-25T10:00:00-08:00',
+				'There was no school Sunday, January 3.'
+			],
+			[
+				'is there school the 25th last month',
+				'2027-02-25T10:00:00-08:00',
+				'Yes, Monday, January 25 was a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'is there school on the 10th of this month',
+				'2026-11-14T09:00:00-08:00',
+				'Yes, Tuesday, November 10 was a Block (odd) day, 8:30 AM to 3:13 PM. You have Period 1, Period 3, and Period 5.'
+			]
+		]);
+	});
+
+	it('a possessive on a day or a period is the day or the period', () => {
+		const q = '2026-11-17T10:10:20-08:00';
+		expectRows([
+			["what is the 17th's schedule", q, 'Today is a Regular day, 8:30 AM to 3:15 PM.'],
+			["what's the 20th's schedule", q, 'Friday is a Regular day, 8:30 AM to 3:15 PM.'],
+			["whats 11/20's schedule", q, 'Friday is a Regular day, 8:30 AM to 3:15 PM.'],
+			[
+				"what is 12/16's schedule",
+				q,
+				'Wednesday, December 16 is a Finals Week day, 8:30 AM to 1:03 PM.'
+			],
+			[
+				"what's wednesday's bell schedule",
+				q,
+				'Tomorrow is a Block (even) day, 8:30 AM to 3:13 PM. You have Period 2, Period 4, and Period 6.'
+			],
+			["what's friday's schedule", q, 'Friday is a Regular day, 8:30 AM to 3:15 PM.'],
+			['fridays schedule', q, 'Friday is a Regular day, 8:30 AM to 3:15 PM.'],
+			["what's period 3's room", q, "You haven't saved a room for Period 3."],
+			["what's period 4's start time", q, 'Period 4 starts at 11:46 AM.']
+		]);
+		loadFeed(HS_FEED);
+		expectRows([["what's the 20th's schedule", q, { kind: 'refuse' }]]);
+	});
+
+	it('"are we done with the 3rd" and "is the 3rd over" are the third period, not a date', () => {
+		const q = '2026-11-16T10:36:47-08:00';
+		expectRows([
+			['are we done with the 3rd', q, 'Not yet, Period 3 starts at 10:44 AM.'],
+			['are we done with 3rd period', q, 'Not yet, Period 3 starts at 10:44 AM.'],
+			['are we done with period three', q, 'Not yet, Period 3 starts at 10:44 AM.'],
+			['is the 3rd over', q, 'Not yet, Period 3 starts at 10:44 AM.'],
+			[
+				'are we done with the 3rd',
+				'2026-11-16T11:50:00-08:00',
+				'Yes — Period 3 already ended, at 11:40 AM.'
+			]
+		]);
+	});
+
+	it('"what\'s on" a date is what is happening that day', () => {
+		feedWith((add) => {
+			add('A Christmas Carol Dress Rehearsal', ['12/05/2026'], { time: '8 AM' });
+			add('Montrose Christmas Parade', ['12/05/2026'], { time: '6 PM' });
+		});
+		const q = '2026-11-18T10:00:00-08:00';
+		const day =
+			"There's no school Saturday, December 5. Classes are back Monday, December 7. On the school calendar: A Christmas Carol Dress Rehearsal at 8 AM; Montrose Christmas Parade at 6 PM.";
+		for (const d of ['dec 5', 'december 5th', 'the 5th', '12/5'])
+			expect(text("what's on " + d, q), d).toBe(day);
+		expect(text("what's happening on dec 5", q)).toBe(day);
+		expect(text("what's on dec 3", q)).toBe(
+			'Thursday, December 3 is a Block (odd) day, 8:30 AM to 3:13 PM. Nothing else is on the school calendar that day.'
+		);
+	});
+
+	it('a weekday "of this week" asked on a weekend is for the model: it is either week', () => {
+		loadFeed(HS_FEED);
+		const q = '2026-11-15T10:00:00-08:00';
+		expectRows([
+			['is there school wednesday of this week', q, null],
+			['what time does school end friday this week', q, null],
+			['do i have chemistry on thursday this week', q, null],
+			// On a school day it is that week.
+			[
+				'is there school wednesday of this week',
+				'2026-11-16T10:00:00-08:00',
+				'Yes, Wednesday is a Block (even) day, 8:30 AM to 3:13 PM. You have Period 2, Period 4, and Period 6.'
+			]
+		]);
+	});
+
+	it('a day said after the last of two questions in one sentence is said of both', () => {
+		const q = '2026-11-17T10:50:00-08:00';
+		const T = 'Lunch is 12:54 PM to 1:24 PM tomorrow. School gets out at 3:13 PM tomorrow.';
+		expectRows([
+			['when is lunch and when do we get out tmrw', q, T],
+			['tmrw when is lunch and when do we get out', q, T],
+			['when is lunch tmrw and when do we get out', q, T],
+			['what time is lunch and what time does school end tomorrow', q, T],
+			['lunch and dismissal tmrw', q, T],
+			['lunch & dismissal tmrw', q, T],
+			[
+				'lunch and first bell tmrw',
+				q,
+				'Lunch is 12:54 PM to 1:24 PM tomorrow. First bell is 8:30 AM tomorrow.'
+			],
+			[
+				'what time is lunch and last period tmrw',
+				q,
+				'Lunch is 12:54 PM to 1:24 PM tomorrow. Period 6 is your last class tomorrow — 1:29 PM to 3:13 PM.'
+			],
+			[
+				'how long left and when do we get out tomorrow',
+				q,
+				'50 minutes left in Period 3. School gets out at 3:13 PM tomorrow.'
+			],
+			// Two sentences have a day each, and the same question twice about the same thing is two days to compare.
+			[
+				'when is lunch. when do we get out friday?',
+				'2026-11-04T12:30:00-08:00',
+				'Lunch is 12:54 PM to 1:24 PM. School gets out at 3:15 PM on Friday.'
+			],
+			[
+				'what time is lunch and what time is lunch tomorrow',
+				q,
+				'Lunch is 12:42 PM to 1:12 PM. Lunch is 12:54 PM to 1:24 PM tomorrow.'
+			],
+			[
+				'when does school end and when does school end tomorrow',
+				q,
+				'School gets out at 3:15 PM today. School gets out at 3:13 PM tomorrow.'
+			]
+		]);
+		settings.grade = 'middleSchool';
+		expectRows([
+			[
+				'when is lunch and when do we get out tmrw',
+				q,
+				'Lunch is 12:13 PM to 12:43 PM tomorrow. School gets out at 3:13 PM tomorrow.'
+			]
+		]);
+	});
+
+	it('"right now" and "today" after a count of days or a next day off say when it is asked, not what to count to', () => {
+		const q = '2026-11-17T10:10:20-08:00';
+		for (const w of ['right now', 'today', 'rn'])
+			expect(ask('how many school days are left ' + w, q), w).toEqual({
+				text: 'Until your next day off, or until the last day of school?',
+				kind: 'clarify'
+			});
+		for (const t of [
+			"when's the next day off",
+			'when is the next day off',
+			'when is the next holiday'
+		]) {
+			const want = 'Your next day off, Monday, November 23, is in 6 days.';
+			for (const w of ['', ' right now', ' today', ' rn']) expect(text(t + w, q), t + w).toBe(want);
+		}
+	});
+
+	it('lunch and break are not classes, and "before break" may be the vacation', () => {
+		const q = '2026-11-16T10:50:00-08:00';
+		expectRows([
+			['do i have class during lunch', q, null],
+			['do i have class during break', q, null],
+			['do i have class after lunch', q, null],
+			['do i have class before lunch', q, null],
+			['do we get out early before break', q, { kind: 'clarify' }],
+			// A named period is still a yes.
+			['do i have period 4 today', q, 'Yes, Period 4 is at 11:46 AM.']
+		]);
+	});
+
+	it('the days of school behind us are not counted as the days left, and a count of one kind of day to a break is not the days to it', () => {
+		loadFeed(HS_FEED);
+		const q = '2026-11-16T10:50:00-08:00';
+		expectRows([
+			['how many days of school have we had', q, null],
+			['how many days of school are done', q, null],
+			['how many days into the year are we', q, null],
+			['how many days of school have we finished', q, null],
+			['how many block days till winter break', q, null],
+			['how many days till winter break', q, /^Winter Break starts Mon, Dec 21, 35 days from now\./]
+		]);
+		expect(text('how many days of school left', q)).toMatch(
+			/school days left — the last day of school is Thursday, June 3\.$/
+		);
+	});
+
+	it('the class after the next one, and the next block, are two steps ahead or another thing: for the model', () => {
+		const q = '2026-11-16T10:50:00-08:00';
+		expectRows([
+			['what class do i have after the next one', q, null],
+			['what do i have the period after next', q, null],
+			['what class do i have after next', q, null],
+			['when does the next block end', q, null],
+			['when does the next block start', q, null],
+			['what class do i have after this one', q, 'Period 4 at 11:46 AM.']
+		]);
+	});
+
+	it('"3rd block", "block 3", "hour 3" and "p 3" are the third period', () => {
+		const q = '2026-11-16T10:50:00-08:00';
+		const T = 'Period 3 runs 10:44 AM to 11:40 AM.';
+		expectRows([
+			['when is the 3rd block', q, T],
+			['what time is block 3', q, T],
+			['what time is hour 3', q, T],
+			['what time is p 3', q, T],
+			['what time is per 3', q, T],
+			['when does 3rd block start', q, 'Period 3 started at 10:44 AM today.'],
+			['when does 3rd block end', q, 'Period 3 ends at 11:40 AM.'],
+			['when does 6th hr end', q, 'Period 6 ends at 3:15 PM.'],
+			['what time is 2nd hr', q, 'Period 2 was 9:32 AM to 10:29 AM today.'],
+			// The feed's "Block 1,3,5" is the odd block day, and a list of periods is still not one.
+			['is today a 1-3-5 day', q, 'No, today is a Regular day, 8:30 AM to 3:15 PM.'],
+			['is tmrw a 2-4-6 day', q, 'No, tomorrow is a Regular day, 8:30 AM to 3:15 PM.'],
+			[
+				'is thursday 1 3 5',
+				q,
+				'Yes, Thursday is a Block (odd) day, 8:30 AM to 3:13 PM. You have Period 1, Period 3, and Period 5.'
+			],
+			['do i have periods 2, 4, 6 today', q, null]
+		]);
+	});
+
+	it('the bells of a kind of day, asked without a yes or a no, are not a yes or a no about today', () => {
+		const q = '2026-11-16T10:50:00-08:00';
+		expectRows([
+			['minimum day schedule', q, null],
+			['block day schedule', q, null],
+			['block schedule', q, null],
+			['min day times', q, null],
+			['assembly schedule', q, null],
+			['times for a block day', q, null],
+			['assembly times', q, null],
+			['what are the times for assembly days', q, null],
+			['what is the minimum day schedule', q, null],
+			// "When is" one is a date, and "is it" one is a yes or a no.
+			['is it a minimum day', q, /^No, today is a Regular day/]
+		]);
+	});
+
+	it('"when did school start" asks for a time, and not for the first day of the year', () => {
+		const q = '2026-11-16T10:50:00-08:00';
+		expectRows([
+			['when did school start', q, 'School started at 8:30 AM today.'],
+			['what time did school start', q, 'School started at 8:30 AM today.'],
+			['what time did class start', q, 'Period 3 started at 10:44 AM and ends at 11:40 AM.'],
+			['when did school start this year', q, null],
+			['did school start', q, 'Yes — school started at 8:30 AM.']
+		]);
+	});
+
+	it('how long classes are on a kind of day, and how much of the day is done, are not about today', () => {
+		expectRows([
+			['how long are classes on block days', '2026-11-14T11:00:00-08:00', null],
+			['how long are classes on block days', '2026-11-16T10:50:00-08:00', null],
+			['what percent of the day is done', '2026-11-16T10:50:00-08:00', null],
+			['what percent of school is done', '2026-11-16T10:50:00-08:00', null],
+			// "How much of the day is left" counts to the end of school, not of the period.
+			['how much of the day is left', '2026-11-16T10:50:00-08:00', "School's out at 3:15 PM."],
+			['time left in school', '2026-11-16T10:50:00-08:00', "School's out at 3:15 PM."],
+			['how much school is left', '2026-11-16T14:00:00-08:00', "75 minutes until school's out."],
+			[
+				'how long is the rest of the day',
+				'2026-11-16T14:00:00-08:00',
+				"75 minutes until school's out."
+			],
+			['how long left', '2026-11-16T10:50:00-08:00', '50 minutes left in Period 3.']
+		]);
+	});
+
+	it('"what are the period times" is every bell of the day', () => {
+		const q = '2026-11-16T10:50:00-08:00';
+		const T =
+			'Today is a Regular day: Period 1 8:30 AM to 9:26 AM; Period 2 9:32 AM to 10:29 AM; Break 10:29 AM to 10:39 AM; Period 3 10:44 AM to 11:40 AM; Period 4 11:46 AM to 12:42 PM; Lunch 12:42 PM to 1:12 PM; Period 5 1:17 PM to 2:13 PM; Period 6 2:19 PM to 3:15 PM.';
+		expectRows([
+			['what are the period times', q, T],
+			['what are the class times', q, T],
+			['what are the bell times', q, T]
+		]);
+	});
+
+	it('a request to change the grade is not a period, and a word near "next" is not a class that is not saved', () => {
+		const q = '2026-11-16T10:50:00-08:00';
+		expectRows([
+			['change my grade to 7th', q, { kind: 'refuse' }],
+			['set my grade to 8th grade', q, { kind: 'refuse' }],
+			['change my grade to 8th', q, { kind: 'refuse' }]
+		]);
+		withNames({ PERIOD_1: 'AP Calc', PERIOD_3: 'World History', PERIOD_4: 'Chem' });
+		expectRows([
+			['what room is my next class in', q, "You haven't saved a room for Chem."],
+			// A typo of "next" that is mended is the same question; one that is not is the model's, and is never blamed on
+			// the class names.
+			['what room is my nxet class in', q, "You haven't saved a room for Chem."],
+			['what room is my netx class in', q, "You haven't saved a room for Chem."],
+			['what room is my ext class in', q, null],
+			['what room is my enxt class in', q, null],
+			['what room is my nex class in', q, null],
+			['what room is my lass in', q, null],
+			// A class that is not saved is still named as one that is not.
+			['what room is my biology in', q, { kind: 'refuse' }]
+		]);
+	});
+
+	it('on a break there is no Break period to mean', () => {
+		withNames({ PERIOD_1: 'AP Calc' });
+		loadFeed(HS_FEED);
+		expectRows([
+			[
+				'how long is left of break',
+				'2026-12-23T10:00:00-08:00',
+				'Winter Break runs Monday, December 21 through Friday, January 1, and classes start again Tuesday, January 5.'
+			],
+			[
+				'how long until break is over',
+				'2026-12-23T10:00:00-08:00',
+				"You're on Winter Break now — you're back Tuesday, January 5."
+			],
+			['how long is left of break', '2026-11-17T10:10:20-08:00', { kind: 'clarify' }]
+		]);
+	});
+
+	it('where to go next is the room of the next class, and "rn" does not make it the class in progress', () => {
+		withNames({ PERIOD_1: 'AP Calc', PERIOD_4: 'Chem' }, { PERIOD_4: { room: 'Rm 204' } });
+		expectRows([
+			['where do i go next', '2026-11-17T10:10:20-08:00', "You haven't saved a room for Period 3."],
+			[
+				'where do i go next rn',
+				'2026-11-17T10:10:20-08:00',
+				"You haven't saved a room for Period 3."
+			],
+			['where do i need to be next', '2026-11-17T11:42:00-08:00', 'Chem is in Rm 204.'],
+			[
+				'where do i have to go after this',
+				'2026-11-17T11:50:00-08:00',
+				"You haven't saved a room for Period 5."
+			]
+		]);
+	});
+
+	it('the ways of saying when school is out, and the openers that are not part of the question', () => {
+		const q = '2026-11-16T10:50:00-08:00';
+		expectRows([
+			['when are we out tmrw', q, 'School gets out at 3:15 PM tomorrow.'],
+			['what time are we out friday', q, 'School gets out at 3:15 PM on Friday.'],
+			['when am i done tmrw', q, 'School gets out at 3:15 PM tomorrow.'],
+			['when am i out', q, 'School gets out at 3:15 PM today.'],
+			['what time do we leave', q, 'School gets out at 3:15 PM today.'],
+			['what time do i leave', q, 'School gets out at 3:15 PM today.'],
+			['when is the bell', q, 'Period 3 ends at 11:40 AM, in 50:00; Period 4 starts at 11:46 AM.'],
+			['quick question when is lunch', q, 'Lunch is 12:42 PM to 1:12 PM.'],
+			['random but when is lunch', q, 'Lunch is 12:42 PM to 1:12 PM.'],
+			['but when is lunch', q, 'Lunch is 12:42 PM to 1:12 PM.'],
+			['tbh when is lunch', q, 'Lunch is 12:42 PM to 1:12 PM.'],
+			['just wondering when is lunch', q, 'Lunch is 12:42 PM to 1:12 PM.'],
+			['im curious when is lunch', q, 'Lunch is 12:42 PM to 1:12 PM.'],
+			[
+				'do we have school monday or nah',
+				'2026-11-14T11:00:00-08:00',
+				'Yes, Monday is a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'is there school tmrw or nah',
+				'2026-11-14T11:00:00-08:00',
+				"There's no school Sunday, November 15. Classes are back Monday, November 16."
+			]
+		]);
+	});
+
+	it('is there school next week: from the tables, for the whole week', () => {
+		loadFeed(HS_FEED);
+		expectRows([
+			[
+				'is there school next week',
+				'2026-11-16T10:50:00-08:00',
+				"No — there's no school next week (Fall Break). Classes are back Monday, November 30."
+			],
+			[
+				'do we have school next week',
+				'2026-11-16T10:50:00-08:00',
+				"No — there's no school next week (Fall Break). Classes are back Monday, November 30."
+			],
+			[
+				'is there school next week',
+				'2026-11-14T10:50:00-08:00',
+				"Yes — there's school every day next week."
+			],
+			// Tuesday: Monday is over, so "this week" is answered for the days that are left, and says so.
+			[
+				'is there school this week',
+				'2026-11-10T10:50:00-08:00',
+				"For the rest of this week, there's school Tuesday, Thursday, and Friday, but not Wednesday."
+			],
+			// On a weekend "this week" is either, and a negation reads either way.
+			['is there school this week', '2026-11-14T10:50:00-08:00', null],
+			['is there no school next week', '2026-11-16T10:50:00-08:00', null]
+		]);
+	});
+
+	it('"how long till my next class" is what is next', () => {
+		withNames({ PERIOD_4: 'Chem' });
+		const q = '2026-11-16T10:50:00-08:00';
+		for (const t of [
+			'how long till my next class',
+			'how long until the next class',
+			'how long before the next class',
+			'how much time till next class'
+		])
+			expect(text(t, q), t).toBe('Chem at 11:46 AM, in 56:00.');
+		expectRows([['how long until the next class ends', q, null]]);
+	});
+
+	it('a normal day is a regular one, "is it odd" is the block, and "what day is it" is the weekday', () => {
+		const q = '2026-11-16T10:50:00-08:00';
+		expectRows([
+			['is it a normal day', q, 'Yes, today is a Regular day, 8:30 AM to 3:15 PM.'],
+			['is today a normal day', q, 'Yes, today is a Regular day, 8:30 AM to 3:15 PM.'],
+			['is it a normal day tmrw', q, 'Yes, tomorrow is a Regular day, 8:30 AM to 3:15 PM.'],
+			['is it odd', q, "Today isn't a block day — it's a Regular day."],
+			['is it even', q, "Today isn't a block day — it's a Regular day."],
+			['what day is it', q, 'Today is Monday, November 16.']
+		]);
+	});
+
+	it('"i have p3 rn right" is a claim to check against the bells', () => {
+		const q = '2026-11-16T10:50:00-08:00';
+		expectRows([
+			['i have p3 rn right', q, 'Yes — Period 3 is on now, until 11:40 AM.'],
+			['its 4th period right', q, 'Not yet — Period 4 starts at 11:46 AM.'],
+			['im in 3rd right', q, 'Yes — Period 3 is on now, until 11:40 AM.'],
+			['i have 4th rn right', q, 'Not yet — Period 4 starts at 11:46 AM.'],
+			[
+				'i have p3 rn right',
+				'2026-11-16T13:00:00-08:00',
+				'No — Period 3 is over; it ended at 11:40 AM.'
+			]
+		]);
+	});
+
+	it('a bell that has rung is in the past: "when did lunch end", "when was lunch"', () => {
+		withNames({ PERIOD_1: 'AP Calculus' });
+		expectRows([
+			['when did lunch end', '2026-11-16T15:30:00-08:00', 'Lunch ended at 1:12 PM today.'],
+			['when was lunch today', '2026-11-16T14:00:00-08:00', 'Lunch was 12:42 PM to 1:12 PM today.'],
+			[
+				'when was period 3 today',
+				'2026-11-16T14:00:00-08:00',
+				'Period 3 was 10:44 AM to 11:40 AM today.'
+			],
+			[
+				'when was lunch yesterday',
+				'2026-11-17T14:00:00-08:00',
+				'Lunch was 12:42 PM to 1:12 PM yesterday.'
+			],
+			['how long since the bell', '2026-11-16T15:30:00-08:00', null],
+			['how long since lunch', '2026-11-16T15:30:00-08:00', null],
+			// Days since are still a count the engine does not do.
+			['how many days since the last day off', '2026-11-16T15:30:00-08:00', { kind: 'refuse' }]
+		]);
+	});
+
+	it('bells of a day that is over are said in the past tense', () => {
+		const q = '2026-11-14T10:00:00-08:00';
+		expectRows([
+			['when is lunch yesterday', q, 'Lunch was 12:42 PM to 1:12 PM yesterday.'],
+			['when does period 3 start yesterday', q, 'Period 3 started at 10:44 AM yesterday.'],
+			[
+				'what time does school start last monday',
+				q,
+				'First bell was 8:30 AM on Monday, November 9.'
+			],
+			[
+				'how long is lunch last monday',
+				q,
+				'Lunch was 30 minutes on Monday, November 9, 12:42 PM to 1:12 PM.'
+			],
+			[
+				'what time does school start august 13',
+				q,
+				'First bell was 8:30 AM on Thursday, August 13.'
+			],
+			[
+				'when is lunch tomorrow',
+				q,
+				"There's no school Sunday, November 15. Classes are back Monday, November 16. Lunch is 12:42 PM to 1:12 PM on Monday."
+			]
+		]);
+	});
+
+	it('a holiday the calendar names is a day for a period or a lunch asked about on it', () => {
+		loadFeed(HS_FEED);
+		withNames({ PERIOD_4: 'Chemistry' });
+		const q = '2026-10-30T10:00:00-07:00';
+		const off = "There's no school Wednesday, November 11. Classes are back Thursday, November 12.";
+		expectRows([
+			['do i have chemistry on veterans day', q, off],
+			['when does period 3 start on veterans day', q, { kind: 'refuse' }],
+			[
+				'when is lunch on veterans day',
+				q,
+				off + ' Lunch is 12:54 PM to 1:24 PM on Thursday, November 12.'
+			],
+			[
+				'is there school on veterans day',
+				q,
+				'Veterans Day Holiday is Wednesday, November 11, 12 days from now — no school that day.'
+			]
+		]);
+	});
+
+	it('a next meeting on a day whose bells are in doubt is not named', () => {
+		withNames({ PERIOD_4: 'Chemistry' });
+		feedWith(
+			(add) => {
+				add('7/8 Minimum Day (11:40am)', ['11/20/2026']);
+			},
+			{ '11/20/2026': 'MINIMUM' },
+			{ '11/20/2026': 'Dismissal 11:40 AM' }
+		);
+		const q = '2026-11-19T10:00:00-08:00';
+		expectRows([
+			['when is chemistry', q, "There's no Chemistry today — it's a Block (odd) day."],
+			[
+				'do i have chemistry today',
+				q,
+				"No, today is a Block (odd) day, so Chemistry doesn't meet."
+			],
+			['when does period 4 start', q, "There's no Chemistry today — it's a Block (odd) day."]
+		]);
+		clearNames();
+		loadFeed({ events: {}, overrides: {}, notes: {} });
+		withNames({ PERIOD_4: 'Chemistry' });
+		expectRows([
+			[
+				'when is chemistry',
+				q,
+				"There's no Chemistry today — it's a Block (odd) day. The next one is tomorrow at 11:46 AM."
+			]
+		]);
+	});
+
+	it('morning and afternoon are hours of the day, which a yes or a no about a period would answer wrongly', () => {
+		loadFeed(HS_FEED);
+		withNames({ PERIOD_1: 'AP Calculus', PERIOD_5: 'English 10', PERIOD_6: 'Spanish 2' });
+		const q = '2026-11-16T09:00:00-08:00';
+		expectRows([
+			['do i have english 10 this morning', q, null],
+			['do i have english 10 tomorrow morning', q, null],
+			['do i have ap calculus this afternoon', q, null],
+			['do i have ap calculus tomorrow afternoon', q, null],
+			['do i have spanish 2 tomorrow morning', q, null],
+			['is there lunch this morning', q, null],
+			['is there break this afternoon', q, null],
+			['is first period in the afternoon', q, null],
+			['is period 6 in the afternoon', q, null],
+			['is there school at 4 pm tomorrow', q, null],
+			[
+				'is there class at 4pm tomorrow',
+				q,
+				"School's already out by 4:00 PM tomorrow — it ends at 3:15 PM."
+			],
+			[
+				'what class do i have at 2 in the afternoon',
+				q,
+				'You have English 10 at 2:00 PM — it runs 1:17 PM to 2:13 PM.'
+			]
+		]);
+	});
+
+	it("two classes named in a question are a comparison of them, and a grade's finals are not the finals", () => {
+		withNames({ PERIOD_1: 'Game Design', PERIOD_2: 'Law and Justice' });
+		loadFeed(HS_FEED);
+		const q = '2026-11-18T09:40:00-08:00';
+		expectRows([
+			['which is first game design or law and justice', q, null],
+			['what is first game design or law and justice', q, null],
+			['which final do i have first', q, /Final Exam/]
+		]);
+		clearNames();
+		settings.grade = 'middleSchool';
+		loadFeed(MS_FEED);
+		for (const t of [
+			'when is 8th grade finals',
+			'when are the 8th grade finals',
+			'when are 7th grade finals',
+			'how many days until 8th grade fianls'
+		])
+			expect(ask(t, '2027-03-19T09:18:14-07:00'), t).toBeNull();
+		expect(text('when are finals', '2027-03-19T09:18:14-07:00')).toMatch(/^Finals are /);
+	});
+
+	it('"any assemblies coming up" is when the next one is', () => {
+		loadFeed(HS_FEED);
+		expect(text('any assemblies coming up', '2026-11-14T11:00:00-08:00')).toMatch(
+			/^Friday, January 22 is an Assembly day/
+		);
+	});
+
+	it('"sched", "when do we get a day off" and "when do we go back" are the schedule, the next day off and the day back', () => {
+		const q = '2026-11-16T10:50:00-08:00';
+		expectRows([
+			['whats my sched tmrw', q, 'Tomorrow is a Regular day, 8:30 AM to 3:15 PM.'],
+			['can u tell me my sched', q, 'Today is a Regular day, 8:30 AM to 3:15 PM.'],
+			['sched', q, 'Today is a Regular day, 8:30 AM to 3:15 PM.'],
+			['when do we get a day off', q, 'Your next day off, Monday, November 23, is in 7 days.'],
+			['when is the day off', q, 'Your next day off, Monday, November 23, is in 7 days.'],
+			['when do we have no school', q, 'Your next day off, Monday, November 23, is in 7 days.'],
+			[
+				'when is the next day we dont have school',
+				q,
+				'Your next day off, Monday, November 23, is in 7 days.'
+			],
+			[
+				'when do we go back',
+				'2026-12-23T10:00:00-08:00',
+				'Your next school day is Tuesday, January 5: a Regular day, 8:30 AM to 3:15 PM.'
+			],
+			[
+				'when are we back',
+				'2026-12-23T10:00:00-08:00',
+				'Your next school day is Tuesday, January 5: a Regular day, 8:30 AM to 3:15 PM.'
+			]
+		]);
+	});
+
+	it('"what\'s different about this week" is what each day of it is', () => {
+		expectRows([
+			[
+				"What's different about this week?",
+				'2026-11-16T10:50:00-08:00',
+				'This week: Mon Regular, Tue Regular, Wed Block (even), Thu Block (odd), Fri Regular.'
+			],
+			[
+				'is this week weird',
+				'2026-11-16T10:50:00-08:00',
+				'This week: Mon Regular, Tue Regular, Wed Block (even), Thu Block (odd), Fri Regular.'
+			],
+			[
+				'whats different next week',
+				'2026-11-16T10:50:00-08:00',
+				'Next week: Mon no school, Tue no school, Wed no school, Thu no school, Fri no school.'
+			],
+			["What's different about this week?", '2026-11-14T10:50:00-08:00', null]
+		]);
+		loadFeed(HS_FEED);
+		expect(text("What's different about this week?", '2026-11-16T10:50:00-08:00')).toBe(
+			'This week: Mon Regular, Tue Regular, Wed Block (even), Thu Block (odd), Fri (check with the school: the calendar and the bell schedule disagree).'
+		);
+	});
+
+	it('a pair of class names in the order a person writes them and a trailing "this week" on a weekday', () => {
+		// "what is the schedule on a weekday this week" on a school day is that week's.
+		expectRows([
+			[
+				'is there school wednesday of this week',
+				'2026-11-16T10:00:00-08:00',
+				'Yes, Wednesday is a Block (even) day, 8:30 AM to 3:13 PM. You have Period 2, Period 4, and Period 6.'
+			]
+		]);
+	});
+
+	it('a typo in a word a question is made of is mended, and the question answered is the question typed', () => {
+		loadFeed(HS_FEED);
+		const q = '2026-11-16T10:50:00-08:00';
+		expectRows([
+			['wahts next', q, 'Period 4 at 11:46 AM, in 56:00.'],
+			['whts next', q, 'Period 4 at 11:46 AM, in 56:00.'],
+			['is it a minmum day', q, 'No, today is a Regular day, 8:30 AM to 3:15 PM.'],
+			['is it a minimun day', q, 'No, today is a Regular day, 8:30 AM to 3:15 PM.'],
+			['is it a minimium day', q, 'No, today is a Regular day, 8:30 AM to 3:15 PM.'],
+			['wehn is lunch', q, 'Lunch is 12:42 PM to 1:12 PM.'],
+			['hwo long left', q, '50 minutes left in Period 3.'],
+			// A real word one letter from one of them is not mended.
+			['when is prom', q, "I don't see prom on the school calendar."]
+		]);
+	});
+
+	it('a typo in "days" does not make the question another one, and "first period" with a day after the last question is for that day', () => {
+		loadFeed(HS_FEED);
+		const q = '2026-11-17T10:10:20-08:00';
+		expectRows([
+			[
+				'how many school days left in january',
+				q,
+				'18 school days left in January, not counting today.'
+			],
+			[
+				'how many school dayss left in january',
+				q,
+				'18 school days left in January, not counting today.'
+			],
+			['how many school dayss left in july', q, '0 school days left in July, not counting today.'],
+			['when is the first dayy of thanksgiving break', q, 'Fall Break starts Monday, November 23.']
+		]);
+		clearNames();
+		loadFeed({ events: {}, overrides: {}, notes: {} });
+		withNames({ PERIOD_1: 'AP Calc', PERIOD_2: 'Biology', PERIOD_6: 'PE' });
+		expectRows([
+			[
+				'whats my first class and my last class tomorrow',
+				'2026-11-17T10:50:00-08:00',
+				'Biology at 8:30 AM tomorrow. PE is your last class tomorrow — 1:29 PM to 3:13 PM.'
+			],
+			[
+				'what time is first period and last period tmrw',
+				'2026-11-17T10:50:00-08:00',
+				"There's no AP Calc tomorrow — it's a Block (even) day. The next one is Thursday at 8:30 AM. PE is your last class tomorrow — 1:29 PM to 3:13 PM."
+			]
+		]);
+	});
+
+	it('the bells of the last day of school are not today\'s, and "how long is this class" is the class in progress', () => {
+		const q = '2026-11-16T10:50:00-08:00';
+		expectRows([
+			['when is lunch on the last day of school', q, null],
+			['when does period 3 start on the last day of school', q, null]
+		]);
+		withNames({ PERIOD_3: 'World History' });
+		expectRows([
+			['how long is this class', q, 'World History is 56 minutes, 10:44 AM to 11:40 AM.'],
+			['how long is lunch', q, 'Lunch is 30 minutes, 12:42 PM to 1:12 PM.']
+		]);
+	});
+
+	it('"when do we go back" is asked on a day off: on a school day, back from what is not said', () => {
+		loadFeed(HS_FEED);
+		expectRows([
+			['when do we go back', '2026-11-16T10:50:00-08:00', null],
+			['when are we back', '2026-11-16T10:50:00-08:00', null],
+			[
+				'when do we go back',
+				'2026-11-14T10:50:00-08:00',
+				'Your next school day is Monday, November 16: a Regular day, 8:30 AM to 3:15 PM.'
+			]
+		]);
+	});
+
+	it('every question the Ask box suggests is answered here', () => {
+		const q = '2026-11-16T10:50:00-08:00';
+		for (const chip of [
+			"What's my next class?",
+			'When does lunch end?',
+			"When's the next day off?",
+			"What's different about this week?"
+		])
+			expect(ask(chip, q)?.kind, chip).toBe('answer');
+		withNames({ PERIOD_4: 'Chemistry' });
+		expect(ask('Do I have Chemistry tomorrow?', q)?.kind).toBe('answer');
+	});
+	// END PASS B
+});
+
+/* ---------- regressions from the fourth round, regression audit ---------- */
+
+describe('regressions from the fourth round, regression audit', () => {
+	/** @param {Record<string,string>} names */
+	const withNames = (names) => {
+		clearNames();
+		Object.assign(customNames, names);
+	};
+	beforeEach(() => {
+		fixtures();
+		clearNames();
+	});
+	// Monday, November 30, 2026, 11:20 AM: a Regular day, in the middle of the break between Period 3's neighbours.
+	const M30 = '2026-11-30T11:20:00-08:00';
+	const NO_P3 = "There's no Period 3 on a Finals Week day.";
+	const NO_LUNCH = "There's no lunch on a Finals Week day.";
+
+	it('"from and to" is the two ends of one range, not two questions, so a kind of day after it is read', () => {
+		// Each was answered with today's bells next to the finals dates: "Period 3 runs 10:44 AM to 11:40 AM. Finals are ...".
+		for (const feed of [false, true]) {
+			if (feed) loadFeed(HS_FEED);
+			expectRows([
+				['when is period 3 from and to on finals day', M30, NO_P3],
+				['what time is period 3 from and to on finals day', M30, NO_P3],
+				['when is hour 3 from and to on finals day', M30, NO_P3],
+				['when is third period from and to on finals day', M30, NO_P3],
+				['when is period 3 from and until on finals day', M30, NO_P3],
+				['when is period 3 from and till on finals day', M30, NO_P3],
+				['when is lunch from and to on finals day', M30, NO_LUNCH],
+				['when is lunch from and through on finals day', M30, NO_LUNCH],
+				['what time is lunch from and to on finals day', M30, NO_LUNCH],
+				[
+					'when is 6th hr from and to on finals day',
+					M30,
+					"There's no Period 6 on a Finals Week day."
+				],
+				['when is jazz band from and to on finals day', M30, null]
+			]);
+		}
+		// (The feed is the school's own; the rows below are the built-in calendar's.)
+		fixtures();
+		withNames({ PERIOD_1: 'AP Calculus' });
+		expectRows([
+			[
+				'when is first period from and to on finals day',
+				M30,
+				"There's no AP Calculus on a Finals Week day."
+			]
+		]);
+		// The same frame about other kinds of day and other days reads that day.
+		clearNames();
+		expectRows([
+			[
+				'when is period 3 from and to on a minimum day',
+				M30,
+				'Period 3 runs 10:00 AM to 10:38 AM on a Minimum Day (the next one is Friday, April 9).' +
+					UNSYNCED
+			],
+			[
+				'when is lunch from and to on a block day',
+				M30,
+				'Lunch is 12:54 PM to 1:24 PM on a Block (even) day (the next one is Wednesday, December 2).'
+			],
+			[
+				'when is lunch from and to on an assembly day',
+				M30,
+				'Lunch is 12:57 PM to 1:27 PM on an Assembly day (the next one is Friday, January 22).' +
+					UNSYNCED
+			],
+			[
+				'when is period 3 from and to tomorrow',
+				M30,
+				'Period 3 runs 10:44 AM to 11:40 AM tomorrow.'
+			],
+			[
+				'when is period 3 from and to on friday',
+				M30,
+				'Period 3 runs 10:44 AM to 11:40 AM on Friday.'
+			],
+			[
+				'when is period 3 from and to on dec 17',
+				M30,
+				"There's no Period 3 on Thursday, December 17 — it's a Finals Week day. The next one is Tuesday, January 5 at 10:44 AM."
+			],
+			// With no day said, it is today's.
+			['when is lunch from and to', M30, 'Lunch is 12:42 PM to 1:12 PM.'],
+			['when is period 3 from and to', M30, 'Period 3 runs 10:44 AM to 11:40 AM.'],
+			['when is period 3 from and until', M30, 'Period 3 runs 10:44 AM to 11:40 AM.']
+		]);
+		// 7th and 8th grade: the same day of finals, and its lunch is at another hour, which is no reason for one now.
+		Object.assign(settings, { grade: 'middleSchool' });
+		expectRows([
+			['when is period 3 from and to on finals day', M30, NO_P3],
+			['when is lunch from and to on finals day', M30, NO_LUNCH],
+			['when is lunch from and to', M30, 'Lunch is 11:40 AM to 12:10 PM.']
+		]);
+	});
+
+	it('a kind of day said after the last of two questions is said of both, as a date is', () => {
+		expectRows([
+			['when is period 3 and lunch on finals day', M30, NO_P3 + ' ' + NO_LUNCH],
+			['when is period 3 and lunch during finals', M30, NO_P3 + ' ' + NO_LUNCH],
+			['when is period 3 and lunch for finals', M30, NO_P3 + ' ' + NO_LUNCH],
+			[
+				'when is period 3 and lunch on a minimum day',
+				M30,
+				'Period 3 runs 10:00 AM to 10:38 AM on a Minimum Day (the next one is Friday, April 9).' +
+					UNSYNCED +
+					" There's no lunch on a Minimum Day."
+			],
+			[
+				'what time do we get out and when is lunch on a block day',
+				M30,
+				'School gets out at 3:13 PM on a Block (even) day (the next one is Wednesday, December 2). Lunch is 12:54 PM to 1:24 PM on a Block (even) day (the next one is Wednesday, December 2).'
+			],
+			[
+				'when is period 3 and lunch on an even day',
+				M30,
+				"There's no Period 3 on a Block (even) day. Lunch is 12:54 PM to 1:24 PM on a Block (even) day (the next one is Wednesday, December 2)."
+			],
+			// A question that has no slot for a kind of day, or one that asks for "the next" of a kind, is for the model:
+			// answering the first for today would answer a different question.
+			['how long is the school day and when is lunch on a minimum day', M30, null],
+			['when is period 3 and lunch on the next minimum day', M30, null],
+			['when is period 3 and lunch on the next finals day', M30, null],
+			// A date said last still reaches both, and a question about this minute keeps its own meaning.
+			[
+				'when is period 3 and lunch on friday',
+				M30,
+				'Period 3 runs 10:44 AM to 11:40 AM on Friday. Lunch is 12:42 PM to 1:12 PM on Friday.'
+			],
+			[
+				'what is next and when is lunch on a block day',
+				M30,
+				/^Period 4 at 11:46 AM, in 26:00\. Lunch is 12:54 PM to 1:24 PM on a Block \(even\) day/
+			],
+			[
+				'when is lunch and when is the next minimum day',
+				M30,
+				'Lunch is 12:42 PM to 1:12 PM. Friday, April 9 is a Minimum Day, out at 1:03 PM.' + UNSYNCED
+			],
+			[
+				'is today a block day and when is lunch',
+				M30,
+				'No, today is a Regular day, 8:30 AM to 3:15 PM. Lunch is 12:42 PM to 1:12 PM.'
+			]
+		]);
+	});
+
+	it('a question about this minute is not answered for today when it names a kind of day', () => {
+		// "82 minutes until Lunch", "No — it ends at 11:40 AM": today's, said to a question about a block day.
+		expectRows([
+			['how long until lunch on a block day', M30, null],
+			['how long until lunch on finals day', M30, null],
+			['how long until lunch on a minimum day', M30, null],
+			['is period 3 over on a block day', M30, null],
+			['is lunch over on a block day', M30, null],
+			['how long until school ends on a minimum day', M30, null],
+			['what comes after lunch on a block day', M30, null],
+			['what is after period 3 on a block day', M30, null],
+			// Without the kind of day they are about now, and are answered.
+			['how long until lunch', M30, '82 minutes until Lunch.'],
+			['is period 3 over', M30, 'No — it ends at 11:40 AM.'],
+			['what comes after lunch', M30, 'Period 5 at 1:17 PM.']
+		]);
+		// A room does not depend on the day it is asked about.
+		withNames({ PERIOD_4: 'Chemistry' });
+		expectRows([
+			['where is chemistry on a block day', M30, "You haven't saved a room for Chemistry."]
+		]);
+	});
+
+	it('"get out" said of nutrition or the break is the Break period, not the vacation', () => {
+		// Break on April 9, a Minimum Day, is 10:38 to 10:48; it was a "which break" question.
+		const D = 'Break is 10:38 AM to 10:48 AM on Friday, April 9.';
+		expectRows([
+			[
+				'what time does nutrition get out on april 9',
+				'2027-06-04T12:30:00-07:00',
+				'Break was 10:38 AM to 10:48 AM on Friday, April 9.'
+			],
+			[
+				'when does break get out on april 9',
+				'2027-06-04T12:30:00-07:00',
+				'Break was 10:38 AM to 10:48 AM on Friday, April 9.'
+			],
+			['what time does nutrition get out on april 9', '2026-11-16T09:00:00-08:00', D],
+			['when does break get out on april 9', '2026-11-16T09:00:00-08:00', D],
+			['when does break let out on april 9', '2026-11-16T09:00:00-08:00', D],
+			['what time does brunch get out on april 9', '2026-11-16T09:00:00-08:00', D],
+			['what time do we get out for nutrition on april 9', '2026-11-16T09:00:00-08:00', D],
+			[
+				'what time does nutrition get out tomorrow',
+				'2026-11-16T09:00:00-08:00',
+				'Break is 10:29 AM to 10:39 AM tomorrow.'
+			],
+			[
+				'when does nutrition get out on friday',
+				'2026-11-16T09:00:00-08:00',
+				'Break is 10:29 AM to 10:39 AM on Friday.'
+			],
+			[
+				'what time does nutrition get out',
+				'2026-11-16T09:00:00-08:00',
+				'Break is 10:29 AM to 10:39 AM.'
+			],
+			[
+				'when do we get out for nutrition',
+				'2026-11-16T09:00:00-08:00',
+				'Break is 10:29 AM to 10:39 AM.'
+			],
+			// On a day with no school there is no Break period.
+			[
+				'what time does nutrition get out',
+				'2027-06-04T12:30:00-07:00',
+				"There's no school today. Classes are back Thursday, August 12."
+			],
+			// Getting out for the break, the vacation, is still a question of which one.
+			['do we get out early before break', '2026-11-16T10:50:00-08:00', { kind: 'clarify' }],
+			['when do we get out for break', '2026-11-16T09:00:00-08:00', { kind: 'clarify' }],
+			['when do we get out before break', '2026-11-16T09:00:00-08:00', { kind: 'clarify' }]
+		]);
+	});
+});
+
+describe('regressions from the fourth round, final regression pass', () => {
+	// The corpus fixtures: Period 1, 4, 5 and 6 are named, so the answers say AP Calculus, Chemistry, English 10, Spanish 2.
+	beforeEach(fixtures);
+	// Every refusal for a day the calendar does not hold: it runs 06/05/2026 through 08/11/2027.
+	const OUT = (/** @type {string} */ what) =>
+		`I only have this school year's calendar, through August 11, 2027 — I can't tell you about ${what}.`;
+	const HZ =
+		/^I only have this school year's calendar, through August 11, 2027 — I can't tell you about /;
+	// The lunch tables below are LUNCH_PATTERNS: early 11:40 AM to 12:10 PM and late 12:42 PM to 1:12 PM on a Regular day,
+	// 12:03 PM to 12:33 PM and 12:57 PM to 1:27 PM on an Assembly day (Friday, January 22, 2027 is one).
+	const MON = '2026-11-02T08:05:00-08:00';
+
+	it('a named lunch on a day outside the calendar is refused, as "when is lunch on november 19" is', () => {
+		expectRows([
+			[
+				'when does early lunch start on november 19',
+				'2027-01-07T09:00:00-08:00',
+				OUT('November 19, 2027')
+			],
+			[
+				'what time does early lunch start on november 19',
+				'2027-01-07T09:00:00-08:00',
+				OUT('November 19, 2027')
+			],
+			['when is late lunch on november 19', '2027-01-07T09:00:00-08:00', OUT('November 19, 2027')],
+			['when is lunch on november 19', '2027-01-07T09:00:00-08:00', OUT('November 19, 2027')],
+			['what time is late lunch on august 20', '2027-03-01T09:00:00-08:00', OUT('August 20, 2027')],
+			[
+				'how long till early lunch on august 20',
+				'2027-03-01T09:00:00-08:00',
+				OUT('August 20, 2027')
+			],
+			[
+				'what time is the other lunch on march 6',
+				'2028-03-13T09:00:00-08:00',
+				OUT('March 6, 2029')
+			],
+			['when does first lunch end on 11/19/2027', MON, OUT('November 19, 2027')],
+			['when is second lunch on june 1 2026', MON, OUT('June 1, 2026')],
+			// A year said on its own, and tomorrow when tomorrow is past the last day.
+			['when is second lunch in 2028', MON, OUT('2028')],
+			['what time is first lunch tomorrow in 2028', MON, OUT('2028')],
+			['is early lunch over tomorrow', '2027-08-11T10:50:00-07:00', OUT('August 12, 2027')],
+			// Nothing said: the day meant is today, and today is outside the calendar too.
+			['is the other lunch over rn', '2027-09-07T10:14:00-07:00', OUT('September 7, 2027')],
+			['when is early lunch', '2027-08-13T10:50:00-07:00', OUT('August 13, 2027')],
+			['when are we done with late lunch', '2027-08-13T10:50:00-07:00', OUT('August 13, 2027')],
+			['when is early lunch', '2026-06-04T10:00:00-07:00', OUT('June 4, 2026')],
+			// Inside the calendar they still answer.
+			['when is early lunch', '2026-11-02T10:50:00-08:00', 'Early lunch is 11:40 AM to 12:10 PM.'],
+			[
+				'when is early lunch on november 20',
+				'2026-11-02T10:50:00-08:00',
+				'Early lunch is 11:40 AM to 12:10 PM on Friday, November 20.'
+			],
+			[
+				'when is late lunch on november 20',
+				'2026-11-02T10:50:00-08:00',
+				'Late lunch is 12:42 PM to 1:12 PM on Friday, November 20.'
+			]
+		]);
+	});
+
+	it('"the 3rd", "the 4th" read as a period, and "how many periods are left", are refused for a day outside the calendar', () => {
+		expectRows([
+			['what time does the 4th end', '2027-08-13T10:50:00-07:00', OUT('August 13, 2027')],
+			['is the 3rd over', '2027-08-13T15:40:00-07:00', OUT('August 13, 2027')],
+			['has the 4th started', '2027-08-13T10:50:00-07:00', OUT('August 13, 2027')],
+			['did the 3rd end', '2027-08-13T15:40:00-07:00', OUT('August 13, 2027')],
+			['when does the 6th start', '2027-09-07T10:14:00-07:00', OUT('September 7, 2027')],
+			['when does the 3rd start', '2026-06-04T10:50:00-07:00', OUT('June 4, 2026')],
+			['how many periods are left', '2027-08-12T13:05:00-07:00', OUT('August 12, 2027')],
+			['how many classes are left', '2027-08-13T10:50:00-07:00', OUT('August 13, 2027')],
+			['how many periods are there', '2027-08-13T10:50:00-07:00', OUT('August 13, 2027')],
+			[
+				'how many periods are there after lunch',
+				'2027-08-13T10:50:00-07:00',
+				OUT('August 13, 2027')
+			],
+			['how many periods are left', '2026-06-04T13:05:00-07:00', OUT('June 4, 2026')],
+			[
+				'how many periods are left on november 19',
+				'2027-01-07T13:05:00-08:00',
+				OUT('November 19, 2027')
+			],
+			// Inside the calendar they answer, from the same tables.
+			['what time does the 4th end', '2026-11-02T10:50:00-08:00', 'Chemistry ends at 12:42 PM.'],
+			[
+				'is the 3rd over',
+				'2026-11-02T15:40:00-08:00',
+				'Yes — Period 3 already ended, at 11:40 AM.'
+			],
+			[
+				'how many periods are left',
+				'2026-11-02T13:05:00-08:00',
+				'2 periods left today: English 10 at 1:17 PM and Spanish 2 at 2:19 PM.'
+			],
+			[
+				'how many periods are there after lunch',
+				'2026-11-02T10:50:00-08:00',
+				'You have 2 periods after lunch today: English 10 and Spanish 2.'
+			]
+		]);
+	});
+
+	it('no phrasing of a named lunch, an ordinal period or a count states a time for a day outside the calendar', () => {
+		const lunches = ['early lunch', 'late lunch', 'first lunch', 'second lunch', 'the other lunch'];
+		const lunchFrames = [
+			'when is {S}',
+			'what time is {S}',
+			'when does {S} start',
+			'what time does {S} end',
+			'when does {S} begin',
+			'is {S} over',
+			'is {S} done',
+			'has {S} started',
+			'how long is {S}',
+			'how long till {S}',
+			'how long until {S} ends',
+			'when are we done with {S}',
+			'when is {S} over',
+			'what time are we done with {S}',
+			'does {S} meet',
+			'will {S} be over'
+		];
+		const other = [
+			'what time does the 4th end',
+			'is the 3rd over',
+			'when does the 3rd start',
+			'has the 4th started',
+			'did the 3rd end',
+			'when are we done with the 3rd',
+			'how many periods are left',
+			'how many classes left',
+			'how many periods do i have left',
+			'how many periods are there'
+		];
+		// A day that is only meant: today, once the year is over or before it began.
+		for (const iso of [
+			'2027-08-13T10:50:00-07:00',
+			'2027-09-07T10:14:00-07:00',
+			'2028-03-13T09:00:00-08:00',
+			'2026-06-04T13:05:00-07:00'
+		]) {
+			for (const f of lunchFrames)
+				for (const l of lunches) {
+					const q = f.replace('{S}', l);
+					expect(text(q, iso), q + ' @' + iso).toMatch(HZ);
+				}
+			for (const q of other) expect(text(q, iso), q + ' @' + iso).toMatch(HZ);
+		}
+		// A day that is said.
+		for (const [iso, d] of /** @type {[string,string][]} */ ([
+			['2027-01-07T09:00:00-08:00', 'on november 19'],
+			['2027-03-01T09:00:00-08:00', 'on august 20'],
+			['2026-11-02T10:50:00-08:00', 'on june 1 2026'],
+			['2026-11-02T10:50:00-08:00', 'in 2028']
+		]))
+			for (const f of lunchFrames)
+				for (const l of lunches) {
+					const q = f.replace('{S}', l) + ' ' + d;
+					expect(text(q, iso), q + ' @' + iso).toMatch(HZ);
+				}
+	});
+
+	it('"before christmas" or "before thanksgiving" is the next break, or last year\'s, never this year\'s as if it were that one', () => {
+		const NEXT_WINTER = OUT("next school year's Winter Break");
+		const NEXT_FALL = OUT("next school year's Fall Break");
+		expectRows([
+			// Once the last day before the break is behind us, a present-tense question is about the next one.
+			['do we get out early before christmas', '2027-01-07T12:20:00-08:00', NEXT_WINTER],
+			['what time do we get out before christmas', '2027-03-07T12:20:00-08:00', NEXT_WINTER],
+			['when does school end before christmas', '2027-01-29T12:20:00-08:00', NEXT_WINTER],
+			['what time do we get out before xmas', '2027-03-07T12:20:00-08:00', NEXT_WINTER],
+			['what time do we get out before new years', '2027-03-07T12:20:00-08:00', NEXT_WINTER],
+			['what time do we get out before the holidays', '2027-03-07T12:20:00-08:00', NEXT_WINTER],
+			['last day of school before thanksgiving', '2027-06-10T12:20:00-07:00', NEXT_FALL],
+			['what time do we get out before thanksgiving', '2026-12-03T11:45:00-08:00', NEXT_FALL],
+			[
+				'when is the last day of school before thanksgiving',
+				'2027-01-07T12:20:00-08:00',
+				NEXT_FALL
+			],
+			// A question that plainly looks back is about the break that has gone by, in the past tense.
+			[
+				'what time did we get out before christmas',
+				'2027-03-07T12:20:00-08:00',
+				'Your last day before Winter Break was Friday, December 18, and you got out at 1:03 PM.'
+			],
+			[
+				'what time did we get out before thanksgiving',
+				'2026-12-03T11:45:00-08:00',
+				'Your last day before Fall Break was Friday, November 20, and you got out at 3:15 PM.'
+			],
+			// Asked in the past before that break has come, it is last year's, which this calendar does not begin early enough to hold.
+			[
+				'what time did we get out before thanksgiving',
+				'2026-11-02T10:50:00-08:00',
+				OUT("last school year's Fall Break")
+			],
+			[
+				'what time did we get out before christmas',
+				'2026-11-02T10:50:00-08:00',
+				OUT("last school year's Winter Break")
+			],
+			// "After" the break is the first day back: the last day before it is not what was asked.
+			['what time do we get out after thanksgiving', '2026-11-02T10:50:00-08:00', null],
+			['what time do we get out after christmas', '2026-11-02T10:50:00-08:00', null],
+			// While the break is on or has just begun, a present-tense question is neither: the model is asked.
+			['what time do we get out before thanksgiving', '2026-11-25T09:45:00-08:00', null],
+			['what time do we get out before christmas', '2026-12-23T09:45:00-08:00', null],
+			// Before the break, it is this year's, in the present tense.
+			[
+				'what time do we get out before christmas',
+				'2026-12-03T09:45:00-08:00',
+				'Your last day before Winter Break is Friday, December 18, and you get out at 1:03 PM.'
+			],
+			[
+				'what time do we get out before thanksgiving',
+				'2026-11-12T11:45:00-08:00',
+				'Your last day before Fall Break is Friday, November 20, and you get out at 3:15 PM.'
+			],
+			// The break named by its name is the one the calendar has: its past is said as the past.
+			[
+				'what time do we get out before winter break',
+				'2027-03-07T12:20:00-08:00',
+				'Your last day before Winter Break was Friday, December 18, and you got out at 1:03 PM.'
+			],
+			[
+				'what time do we get out before christmas break',
+				'2027-03-07T12:20:00-08:00',
+				'Your last day before Winter Break was Friday, December 18, and you got out at 1:03 PM.'
+			]
+		]);
+	});
+
+	it('a day whose bells the feed disputes is "check with the school" while it is ahead, and not once it is over', () => {
+		const dispute = {
+			events: { '11/20/2026': [ev('Minimum Day')], '12/18/2026': [ev('Finals Week')] },
+			overrides: { '11/20/2026': 'MINIMUM' },
+			notes: { '11/20/2026': 'Dismissal 11:40 AM', '12/18/2026': 'Dismissal 11:40 AM' }
+		};
+		loadFeed(dispute);
+		expectRows([
+			[
+				'what time do we get out before thanksgiving',
+				'2026-11-12T11:45:00-08:00',
+				'The school calendar says "Dismissal 11:40 AM" for Friday, November 20, but the Minimum Day bell schedule I have ends at 1:03 PM — check with the school before you count on a time.'
+			],
+			// Two weeks later the same question is about the next break; telling the student to check a date that is gone is no answer.
+			[
+				'what time do we get out before thanksgiving',
+				'2026-12-03T11:45:00-08:00',
+				OUT("next school year's Fall Break")
+			],
+			[
+				'what time do we get out before christmas',
+				'2027-03-07T12:20:00-08:00',
+				OUT("next school year's Winter Break")
+			],
+			// Asked of a day that is over, in the past tense, a time in doubt is not given: the model is asked.
+			['what time did we get out before thanksgiving', '2026-12-03T11:45:00-08:00', null],
+			['what time did we get out before christmas', '2027-03-07T12:20:00-08:00', null],
+			['what time do we get out before winter break', '2027-03-07T12:20:00-08:00', null]
+		]);
+	});
+
+	it('a number no bell table holds is never printed as its internal key', () => {
+		const NONE = "There's no 8th period — the bell schedule only goes up to Period 6.";
+		const THROUGH = (/** @type {number} */ n) =>
+			`Your day runs through Period 6 — there's no ${n}th period.`;
+		// On a finals day the next day has no numbered class to say the day runs through.
+		for (const feed of [false, true]) {
+			if (feed) loadFeed(HS_FEED);
+			expectRows([
+				['is it period 8 right now', '2027-06-03T09:00:00-07:00', NONE],
+				['who teaches period 8', '2027-06-03T09:00:00-07:00', NONE],
+				['what room is 8th period in', '2027-06-03T09:00:00-07:00', NONE],
+				['is it period 8 right now', '2026-12-16T09:00:00-08:00', NONE],
+				// Any other day names the last period the day does have.
+				['what room is period 7 in', '2027-06-10T09:00:00-07:00', THROUGH(7)],
+				['who teaches period 7', '2027-06-10T09:00:00-07:00', THROUGH(7)],
+				['what time does 7th period begin on january 7', '2027-06-05T15:20:00-07:00', THROUGH(7)],
+				['does 7th period meet on may 28', '2027-06-05T15:20:00-07:00', THROUGH(7)],
+				['what time is ninth period', '2027-06-10T09:00:00-07:00', THROUGH(9)],
+				['is it period 8 right now', '2026-11-02T09:00:00-08:00', THROUGH(8)]
+			]);
+		}
+		// Whatever is asked, the key itself never reaches a student: not as a class, a room, a teacher or a day.
+		const subjects = [
+			'period 7',
+			'7th period',
+			'period 8',
+			'8th period',
+			'eighth period',
+			'period 9',
+			'ninth period',
+			'the 7th period'
+		];
+		const frames = [
+			'who teaches {S}',
+			'what room is {S} in',
+			'where is {S}',
+			'what time is {S}',
+			'when does {S} start',
+			'when does {S} end',
+			'is it {S} right now',
+			'is {S} over',
+			'how long is {S}',
+			'what is after {S}',
+			'does {S} meet on friday',
+			'is there {S} tomorrow',
+			'do i have {S}',
+			'am i free during {S}',
+			'what teacher do i have for {S}'
+		];
+		const nows = [
+			'2026-11-02T10:50:00-08:00',
+			'2026-12-16T09:00:00-08:00',
+			'2026-12-23T10:00:00-08:00',
+			'2027-01-22T11:05:00-08:00',
+			'2027-06-03T09:00:00-07:00',
+			'2027-06-05T15:20:00-07:00',
+			'2027-07-15T09:00:00-07:00',
+			'2027-08-11T09:00:00-07:00'
+		];
+		for (const grade of /** @type {const} */ (['highSchool', 'middleSchool'])) {
+			settings.grade = grade;
+			loadFeed(grade === 'middleSchool' ? MS_FEED : HS_FEED);
+			for (const iso of nows)
+				for (const f of frames)
+					for (const s of subjects) {
+						const q = f.replace('{S}', s);
+						expect(text(q, iso) ?? '', q + ' @' + iso).not.toMatch(
+							/\bPERIOD_\d|\b[A-Z]{2,}_[A-Z0-9_]+\b/
+						);
+					}
+		}
+	});
+
+	it('"is there school this week" is worded for the days it looked at: the rest of the week once it has begun', () => {
+		expectRows([
+			// Monday: the whole week is looked at.
+			[
+				'is there school this week',
+				'2026-11-02T10:50:00-08:00',
+				"Yes — there's school every day this week."
+			],
+			[
+				'is there school next week',
+				'2026-11-12T12:05:00-08:00',
+				"Yes — there's school every day next week."
+			],
+			[
+				'is there school this week',
+				'2026-11-23T12:05:00-08:00',
+				"No — there's no school this week (Fall Break). Classes are back Monday, November 30."
+			],
+			// Veterans Day (Wednesday, November 11) is already behind us: "every day this week" would be false.
+			[
+				'is there school this week',
+				'2026-11-12T10:50:00-08:00',
+				"Yes — there's school every day for the rest of this week."
+			],
+			[
+				'is there school all week',
+				'2026-11-12T10:50:00-08:00',
+				"Yes — there's school every day for the rest of this week."
+			],
+			[
+				'do we have school this week',
+				'2026-11-12T10:50:00-08:00',
+				"Yes — there's school every day for the rest of this week."
+			],
+			[
+				'is there school this week',
+				'2026-11-10T10:50:00-08:00',
+				"For the rest of this week, there's school Tuesday, Thursday, and Friday, but not Wednesday."
+			],
+			// Only Friday is left of the week: that is what is said, and said of today.
+			[
+				'is there school this week',
+				'2026-10-23T10:50:00-07:00',
+				"Yes — there's school today, the last day of this week."
+			],
+			[
+				'is there school this week',
+				'2027-01-22T10:50:00-08:00',
+				"Yes — there's school today, the last day of this week."
+			],
+			// A Friday off, after a week of school: it is not "no school this week".
+			[
+				'is there school all week',
+				'2027-02-12T12:05:00-08:00',
+				"No — there's no school today, the last day of this week. Classes are back Tuesday, February 16."
+			],
+			[
+				'is there school this week',
+				'2026-11-25T12:05:00-08:00',
+				"No — there's no school for the rest of this week (Fall Break). Classes are back Monday, November 30."
+			],
+			// The summary of a week that has begun names the part it lists.
+			[
+				"what's different about this week",
+				'2026-11-18T10:50:00-08:00',
+				'The rest of this week: Wed Block (even), Thu Block (odd), Fri Regular.'
+			],
+			[
+				"what's different about this week",
+				'2026-11-16T10:50:00-08:00',
+				'This week: Mon Regular, Tue Regular, Wed Block (even), Thu Block (odd), Fri Regular.'
+			]
+		]);
+	});
+
+	it('"when are we done with early lunch" asks when it ends, for every named lunch', () => {
+		expectRows([
+			['when are we done with early lunch', MON, 'Early lunch ends at 12:10 PM.'],
+			['when are we done with late lunch', MON, 'Late lunch ends at 1:12 PM.'],
+			['when are we done with first lunch', MON, 'Early lunch ends at 12:10 PM.'],
+			['when are we done with second lunch', MON, 'Late lunch ends at 1:12 PM.'],
+			['when are we done with 1st lunch', MON, 'Early lunch ends at 12:10 PM.'],
+			['what time are we done with early lunch', MON, 'Early lunch ends at 12:10 PM.'],
+			['when is early lunch over', MON, 'Early lunch ends at 12:10 PM.'],
+			['when is late lunch done', MON, 'Late lunch ends at 1:12 PM.'],
+			['what time is early lunch done', MON, 'Early lunch ends at 12:10 PM.'],
+			['when is second lunch finished', '2026-11-02T13:05:00-08:00', 'Late lunch ends at 1:12 PM.'],
+			// The other lunch than the student's: a high schooler's is late, so the other is early.
+			['when are we done with the other lunch', MON, 'Early lunch ends at 12:10 PM.'],
+			// During it, the answer is still when it ends, not whether it has.
+			[
+				'when are we done with early lunch',
+				'2026-11-02T11:50:00-08:00',
+				'Early lunch ends at 12:10 PM.'
+			],
+			['when is early lunch over', '2026-11-02T11:50:00-08:00', 'Early lunch ends at 12:10 PM.'],
+			// After it, it is said as it was.
+			[
+				'when are we done with early lunch',
+				'2026-11-02T12:50:00-08:00',
+				'Early lunch ended at 12:10 PM today.'
+			],
+			[
+				'when are we done with late lunch',
+				'2026-11-02T15:40:00-08:00',
+				'Late lunch ended at 1:12 PM today.'
+			],
+			// Another day, and an Assembly day's own hours.
+			['when are we done with early lunch tomorrow', MON, 'Early lunch ends at 12:10 PM tomorrow.'],
+			[
+				'when are we done with early lunch on friday',
+				MON,
+				'Early lunch ends at 12:10 PM on Friday.'
+			],
+			[
+				'when are we done with early lunch on january 22',
+				MON,
+				'Early lunch ends at 12:33 PM on Friday, January 22.'
+			],
+			[
+				'when are we done with late lunch on january 22',
+				MON,
+				'Late lunch ends at 1:27 PM on Friday, January 22.'
+			],
+			// A block day has no named lunch in these tables: the model is asked.
+			['when are we done with early lunch', '2026-11-04T08:05:00-08:00', null],
+			// The kinds of lunch that were already right stay right.
+			['when are we done with lunch', MON, 'Lunch ends at 1:12 PM.'],
+			['when are we done with period 3', MON, 'Period 3 ends at 11:40 AM.']
+		]);
+		// A middle schooler's own lunch is early (unless set to late), so the other one is late, and the other way round.
+		Object.assign(settings, { grade: 'middleSchool' });
+		expectRows([['when are we done with the other lunch', MON, 'Late lunch ends at 1:12 PM.']]);
+		Object.assign(settings, { grade: 'middleSchool', lunchSlot: 'late' });
+		expectRows([['when are we done with the other lunch', MON, 'Early lunch ends at 12:10 PM.']]);
+	});
+
+	it('"is early lunch over" is still a yes or no, and a started lunch is said as it began', () => {
+		expectRows([
+			['is early lunch over', MON, 'No — early lunch starts at 11:40 AM.'],
+			['is early lunch over', '2026-11-02T11:50:00-08:00', 'No — early lunch ends at 12:10 PM.'],
+			[
+				'are we done with early lunch',
+				'2026-11-02T11:50:00-08:00',
+				'No — early lunch ends at 12:10 PM.'
+			],
+			['is the other lunch over', MON, 'No — early lunch starts at 11:40 AM.'],
+			['has early lunch started', MON, 'Not yet — early lunch starts at 11:40 AM.'],
+			['when does early lunch start', MON, 'Early lunch starts at 11:40 AM.'],
+			[
+				'when does early lunch start',
+				'2026-11-02T11:50:00-08:00',
+				'Early lunch started at 11:40 AM today.'
+			]
+		]);
+	});
+});
+
+describe('regressions from the fourth round, final regression pass, verifier findings', () => {
+	// The corpus fixtures name Period 1, 4, 5 and 6; these rows are about the plain bells, so the names are cleared where a class is said.
+	beforeEach(() => {
+		fixtures();
+		clearNames();
+	});
+	const OUT = (/** @type {string} */ what) =>
+		`I only have this school year's calendar, through August 11, 2027 — I can't tell you about ${what}.`;
+	const HZ =
+		/^I only have this school year's calendar, through August 11, 2027 — I can't tell you about /;
+	// Monday, November 2, 2026, 10:50 AM: a Regular day, inside Period 3 (10:44-11:40). Early lunch is 11:40 AM to 12:10 PM and late
+	// lunch is 12:42 PM to 1:12 PM (LUNCH_PATTERNS), and a high schooler's own is late, a middle schooler's early.
+	const MON = '2026-11-02T10:50:00-08:00';
+	const NEXT_WINTER = OUT("next school year's Winter Break");
+	const NEXT_FALL = OUT("next school year's Fall Break");
+
+	it('"it" in a second question is the lunch the first one named, not the student\'s own', () => {
+		expectRows([
+			[
+				'when does early lunch start and when does it end',
+				MON,
+				'Early lunch starts at 11:40 AM. Early lunch ends at 12:10 PM.'
+			],
+			[
+				'how long is early lunch and when does it start',
+				MON,
+				'Early lunch is 30 minutes, 11:40 AM to 12:10 PM. Early lunch starts at 11:40 AM.'
+			],
+			[
+				'when is early lunch and when is it over',
+				MON,
+				'Early lunch is 11:40 AM to 12:10 PM. Early lunch ends at 12:10 PM.'
+			],
+			[
+				'is early lunch over and when does it end',
+				MON,
+				'No — early lunch starts at 11:40 AM. Early lunch ends at 12:10 PM.'
+			],
+			[
+				'when is early lunch and how long until it starts',
+				MON,
+				'Early lunch is 11:40 AM to 12:10 PM. 50 minutes until early lunch.'
+			],
+			[
+				'early lunch. when does it end',
+				MON,
+				'Early lunch is 11:40 AM to 12:10 PM. Early lunch ends at 12:10 PM.'
+			],
+			// A high schooler's own lunch is late, so the other one is early.
+			[
+				'when is the other lunch and when does it end',
+				MON,
+				'Early lunch is 11:40 AM to 12:10 PM. Early lunch ends at 12:10 PM.'
+			],
+			[
+				'when does late lunch start and when does it end',
+				'2026-11-02T12:30:00-08:00',
+				'Late lunch starts at 12:42 PM. Late lunch ends at 1:12 PM.'
+			],
+			// The day goes with it.
+			[
+				'when is early lunch tomorrow and when does it end',
+				MON,
+				'Early lunch is 11:40 AM to 12:10 PM tomorrow. Early lunch ends at 12:10 PM tomorrow.'
+			],
+			[
+				'when is early lunch on friday and when does it end',
+				MON,
+				'Early lunch is 11:40 AM to 12:10 PM on Friday. Early lunch ends at 12:10 PM on Friday.'
+			],
+			// A day said after the last of two questions is said of both: the first is not answered for today alone.
+			[
+				'when is early lunch and when do we get out tomorrow',
+				MON,
+				'Early lunch is 11:40 AM to 12:10 PM tomorrow. School gets out at 3:15 PM tomorrow.'
+			],
+			// ...and tomorrow is a Block (odd) day, which has one lunch for everyone: neither half is answered with today's table.
+			['when is early lunch and when do we get out tomorrow', '2026-11-03T10:50:00-08:00', null],
+			['when is early lunch and when is late lunch tomorrow', '2026-11-03T10:50:00-08:00', null],
+			['when is early lunch on a block day and when does it end', MON, null],
+			// What cannot be told from the early lunch's hours is not answered from the student's.
+			['when is early lunch and whats after', MON, null],
+			['when is early lunch and what comes after it', MON, null],
+			['when is early lunch and do i have it', MON, null],
+			// A question that does not point back keeps its own subject.
+			[
+				'when is early lunch and when does school end',
+				MON,
+				'Early lunch is 11:40 AM to 12:10 PM. School gets out at 3:15 PM today.'
+			],
+			[
+				'when is lunch and when does it end',
+				MON,
+				'Lunch is 12:42 PM to 1:12 PM. Lunch ends at 1:12 PM.'
+			],
+			[
+				'when is period 3 and when does it end',
+				MON,
+				'Period 3 runs 10:44 AM to 11:40 AM. Period 3 ends at 11:40 AM.'
+			],
+			['when does it end', MON, { kind: 'clarify' }],
+			// The refusal beside an out-of-scope question does not hang the student's own lunch on the early one.
+			[
+				'when does early lunch start and what is the weather',
+				MON,
+				"I don't have weather — only the bell schedule and school events."
+			],
+			[
+				'when is late lunch and what is the weather',
+				MON,
+				"I don't have weather — only the bell schedule and school events."
+			],
+			// With no named lunch the fact beside it is still given.
+			[
+				'when is the weather and what time is lunch',
+				MON,
+				"I don't have weather — only the bell schedule and school events. Lunch is 12:42 PM to 1:12 PM today."
+			]
+		]);
+		// A middle schooler's own lunch is early: "it" is still the late one that was named.
+		Object.assign(settings, { grade: 'middleSchool' });
+		expectRows([
+			[
+				'when does late lunch start and when does it end',
+				MON,
+				'Late lunch starts at 12:42 PM. Late lunch ends at 1:12 PM.'
+			],
+			[
+				'how long is late lunch and when does it start',
+				MON,
+				'Late lunch is 30 minutes, 12:42 PM to 1:12 PM. Late lunch starts at 12:42 PM.'
+			]
+		]);
+	});
+
+	it('"how many classes do i still have" and the like count part of the day, which the total does not answer', () => {
+		for (const q of [
+			'how many classes do i still have',
+			'how many periods do i have to go',
+			'how many classes to go',
+			'how many classes do i have after this',
+			'how many periods after this one',
+			'how many periods are over',
+			'how many classes do i have next',
+			'how many classes do i have yet',
+			'how many periods do i have today still',
+			'how many classes do i have right now',
+			'how many classes do i have the rest of the day',
+			'how many classes do i have to go to today',
+			'how many more classes after lunch',
+			// The same at a time when one class is left.
+			'how many classes do i still have'
+		])
+			for (const iso of [MON, '2026-11-02T15:13:00-08:00', '2026-11-02T07:50:00-08:00'])
+				expect(text(q, iso), q + ' @' + iso).toBeNull();
+		expectRows([
+			// Where the question is a total, it is one.
+			[
+				'how many classes do i have',
+				MON,
+				'You have 6 classes today: Period 1, Period 2, Period 3, Period 4, Period 5, and Period 6.'
+			],
+			[
+				'how many periods do we have today',
+				MON,
+				'You have 6 periods today: Period 1, Period 2, Period 3, Period 4, Period 5, and Period 6.'
+			],
+			[
+				'how many periods are there',
+				MON,
+				'You have 6 periods today: Period 1, Period 2, Period 3, Period 4, Period 5, and Period 6.'
+			],
+			[
+				'how many classes do i have tomorrow',
+				MON,
+				'You have 6 classes tomorrow: Period 1, Period 2, Period 3, Period 4, Period 5, and Period 6.'
+			],
+			[
+				'how many periods do we have friday',
+				MON,
+				'You have 6 periods on Friday: Period 1, Period 2, Period 3, Period 4, Period 5, and Period 6.'
+			],
+			// Wednesday, November 4 is a Block (odd) day: Periods 1, 3 and 5 (a day within the week is named by its weekday).
+			[
+				'how many classes do i have on november 4',
+				MON,
+				'You have 3 classes on Wednesday: Period 1, Period 3, and Period 5.'
+			],
+			// What is left is counted by the question that asks for it.
+			[
+				'how many classes do i have left',
+				MON,
+				'3 more classes after Period 3, which is on now: Period 4 at 11:46 AM, Period 5 at 1:17 PM, and Period 6 at 2:19 PM.'
+			],
+			[
+				'how many classes left today',
+				'2026-11-02T15:13:00-08:00',
+				'Period 6 is your last class today — it ends at 3:15 PM.'
+			],
+			[
+				'how many classes do i have after lunch',
+				MON,
+				'You have 2 classes after lunch today: Period 5 and Period 6.'
+			]
+		]);
+	});
+
+	it('"other lunch" without "the", and "lunch one", name a lunch as "the other lunch" does', () => {
+		expectRows([
+			['when is other lunch', MON, 'Early lunch is 11:40 AM to 12:10 PM.'],
+			['when is the other lunch', MON, 'Early lunch is 11:40 AM to 12:10 PM.'],
+			['what time does other lunch end', MON, 'Early lunch ends at 12:10 PM.'],
+			['is other lunch over', MON, 'No — early lunch starts at 11:40 AM.'],
+			['how long till other lunch', MON, '50 minutes until early lunch.'],
+			['when is my other lunch', MON, 'Early lunch is 11:40 AM to 12:10 PM.'],
+			['what time is lunch one', MON, 'Early lunch is 11:40 AM to 12:10 PM.'],
+			['what time is lunch 1', MON, 'Early lunch is 11:40 AM to 12:10 PM.'],
+			['when is lunch two', MON, 'Late lunch is 12:42 PM to 1:12 PM.'],
+			['when is lunch 2', MON, 'Late lunch is 12:42 PM to 1:12 PM.'],
+			// An Assembly day has its own hours (LUNCH_PATTERNS.ASSEMBLY: early 12:03 PM to 12:33 PM).
+			[
+				'when is other lunch on january 22',
+				MON,
+				'Early lunch is 12:03 PM to 12:33 PM on Friday, January 22.'
+			],
+			// A number that begins something else is not a lunch.
+			['is lunch one hour long', MON, null],
+			['is lunch 1 hr', MON, null],
+			// Which lunch a student has is still about the student.
+			['do i have other lunch', MON, null],
+			['which lunch do i have', MON, 'You have late lunch this year.'],
+			// Out of the calendar it is refused like every other lunch.
+			['when is other lunch', '2027-08-13T10:50:00-07:00', HZ],
+			['what time is lunch one', '2027-08-13T10:50:00-07:00', HZ]
+		]);
+		// A middle schooler's own lunch is early, so the other one is late.
+		Object.assign(settings, { grade: 'middleSchool' });
+		expectRows([
+			['when is other lunch', MON, 'Late lunch is 12:42 PM to 1:12 PM.'],
+			['what time does other lunch end', MON, 'Late lunch ends at 1:12 PM.'],
+			['is other lunch over', MON, 'No — late lunch starts at 12:42 PM.'],
+			['what time is lunch one', MON, 'Early lunch is 11:40 AM to 12:10 PM.']
+		]);
+	});
+
+	it('"do i have class during early lunch" is not "which lunch do i have"', () => {
+		expectRows([
+			['do i have class during early lunch', MON, null],
+			['do i have class during first lunch', MON, null],
+			['do i have a class at early lunch', MON, null],
+			['do i have classes during first lunch', MON, null],
+			['do i have school during early lunch', MON, null],
+			['do i have period 4 during early lunch', MON, null],
+			['do i have class during the other lunch', MON, null],
+			['what class is during early lunch', MON, null],
+			['am i in class during early lunch', MON, null],
+			// Which lunch the student has is still answered, for today.
+			['do i have early lunch', MON, "No, you're late lunch, 12:42 PM."],
+			['do i have late lunch', MON, "Yes — you're late lunch, 12:42 PM."],
+			['do i have first lunch', MON, "No, you're late lunch, 12:42 PM."],
+			['do i have early lunch today', MON, "No, you're late lunch, 12:42 PM."],
+			['am i early or late lunch', MON, 'You have late lunch this year.'],
+			['which lunch do i have on wednesday', MON, 'You have late lunch this year.'],
+			// The time it says is today's: another day, or a kind of day, has hours of its own.
+			['do i have early lunch on wednesday', MON, null],
+			['do i have early lunch tomorrow', MON, null],
+			['do i have early lunch on a block day', MON, null]
+		]);
+	});
+
+	it('"is period 3 over yet" about a day other than today is not an assembly question', () => {
+		const SUN = '2026-11-15T20:00:00-08:00';
+		expectRows([
+			['is period 3 over yet on january 22', SUN, null],
+			['is lunch over yet on january 22', SUN, null],
+			['is period 4 over yet january 22', SUN, null],
+			['is it period 3 yet on january 22', SUN, null],
+			['is period 1 over yet on may 28', SUN, null],
+			['is period 1 over yet on november 17', SUN, null],
+			['is lunch over yet tomorrow', SUN, null],
+			['is period 3 done yet on january 22', SUN, null],
+			['is period 3 over yet tomorrow', SUN, null],
+			// Questions about the assembly are still answered, from the Assembly day's own bells (Period 3 is 11:15 AM to 12:03 PM).
+			[
+				'is there an assembly on january 22',
+				SUN,
+				'Yes — Friday, January 22 is an Assembly day; the assembly block is 10:12 AM to 11:00 AM.'
+			],
+			[
+				'is the assembly during period 3 on january 22',
+				SUN,
+				"Period 3 is 11:15 AM to 12:03 PM and the assembly block is 10:12 AM to 11:00 AM on Friday, January 22, so they don't overlap."
+			],
+			['is the assembly over yet on january 22', SUN, null]
+		]);
+	});
+
+	it('"the 3rd" that ends, starts or lets out is the period, in every phrasing', () => {
+		expectRows([
+			['is the 3rd already over', MON, 'No — it ends at 11:40 AM.'],
+			['is the 3rd over', MON, 'No — it ends at 11:40 AM.'],
+			['is the 3rd over yet', MON, 'No — it ends at 11:40 AM.'],
+			['is the 3rd done', MON, 'No — it ends at 11:40 AM.'],
+			['how long till the 3rd is over', MON, '50 minutes until Period 3 ends.'],
+			['how long until the 3rd is over', MON, '50 minutes until Period 3 ends.'],
+			['how long till the 3rd ends', MON, '50 minutes until Period 3 ends.'],
+			['when will the 3rd be over', MON, 'Period 3 ends at 11:40 AM.'],
+			['when does the 3rd end', MON, 'Period 3 ends at 11:40 AM.'],
+			['when do we get out of the 3rd', MON, 'Period 3 runs 10:44 AM to 11:40 AM.'],
+			['when does the 3rd let out', MON, 'Period 3 runs 10:44 AM to 11:40 AM.'],
+			['is the 3rd the last class', MON, 'Period 6 is your last class today — 2:19 PM to 3:15 PM.'],
+			['has the 3rd started', MON, 'Yes — Period 3 started at 10:44 AM and ends at 11:40 AM.'],
+			// Said of a date, it is the date (Tuesday, November 3 is tomorrow, a Regular day that ends at 3:15 PM).
+			['what time do we get out on the 3rd', MON, 'School gets out at 3:15 PM tomorrow.'],
+			['when do we get out on the 3rd', MON, 'School gets out at 3:15 PM tomorrow.'],
+			['what time is the 3rd dismissal', MON, 'School gets out at 3:15 PM tomorrow.'],
+			['is there school on the 3rd', MON, 'Yes, tomorrow is a Regular day, 8:30 AM to 3:15 PM.'],
+			['is the 3rd a block day', MON, 'No, tomorrow is a Regular day, 8:30 AM to 3:15 PM.'],
+			['is school over on the 3rd', MON, null],
+			// Out of the calendar, the period reading is refused like the others.
+			['is the 3rd already over', '2027-08-13T15:40:00-07:00', OUT('August 13, 2027')],
+			['how long till the 3rd is over', '2027-08-13T10:50:00-07:00', OUT('August 13, 2027')]
+		]);
+	});
+
+	it('no undated question states a bell or a kind of day once the calendar has ended or before it began', () => {
+		const frames = [
+			'what period is it',
+			'period 4 end',
+			'my first class',
+			'what classes do i have',
+			'what time does school end',
+			'when do we get out',
+			'when is lunch',
+			'how long till lunch',
+			'how long is lunch',
+			'what is my next class',
+			'whats next',
+			'am i in class',
+			'what do i have at 11:30',
+			'is it a block day',
+			'is it a minimum day',
+			'is it a half day',
+			'how many classes do i have',
+			'do i have early lunch',
+			'what room is my next class',
+			'who teaches my next class',
+			'where do i go next',
+			'how long left',
+			'is it passing period'
+		];
+		for (const grade of /** @type {const} */ (['highSchool', 'middleSchool'])) {
+			settings.grade = grade;
+			for (const iso of [
+				'2027-08-13T10:50:00-07:00',
+				'2027-08-12T10:50:00-07:00',
+				'2027-09-07T10:14:00-07:00',
+				'2028-03-13T09:00:00-07:00',
+				'2030-01-15T10:50:00-08:00',
+				'2026-06-04T10:50:00-07:00',
+				'2026-05-20T10:50:00-07:00'
+			])
+				for (const q of frames) expect(text(q, iso), q + ' @' + iso).toMatch(HZ);
+		}
+		settings.grade = 'highSchool';
+		expectRows([
+			['how long is passing', '2027-08-13T10:50:00-07:00', null],
+			// The last day the calendar holds, and the first, are still answered.
+			[
+				'what period is it',
+				'2027-08-11T10:50:00-07:00',
+				"No school today — it's Summer Break. Classes are back tomorrow."
+			],
+			['what period is it', MON, 'Period 3 until 11:40 AM.'],
+			['what time does school end', MON, 'School gets out at 3:15 PM today.'],
+			// A refusal of something else does not carry a bell time for a day the calendar does not hold.
+			['whats for lunch today', '2027-08-13T10:50:00-07:00', "I don't know the cafeteria menu."],
+			[
+				'whats for lunch today',
+				MON,
+				"I don't know the cafeteria menu. Lunch is 12:42 PM to 1:12 PM today."
+			]
+		]);
+	});
+
+	it('"before summer" and "for new years" are the last day before that break, as "before christmas" is', () => {
+		const SUMMER =
+			'Your last day before Summer Break is Thursday, June 3, and you get out at 1:03 PM.';
+		const WINTER =
+			'Your last day before Winter Break is Friday, December 18, and you get out at 1:03 PM.';
+		expectRows([
+			['what time do we get out before summer', MON, SUMMER],
+			['when does school end before summer', MON, SUMMER],
+			['what time do we get out before summer break', MON, SUMMER],
+			['when do we get out for new years', MON, WINTER],
+			['what time do we get out for new years', MON, WINTER],
+			['when does school end for new years', MON, WINTER],
+			['what time do we get out before new years', MON, WINTER],
+			['what time do we get out before winter', MON, WINTER],
+			[
+				'what time do we get out before spring',
+				MON,
+				'Your last day before Spring Break is Friday, March 26, and you get out at 3:15 PM.'
+			],
+			[
+				'what time do we get out before fall',
+				MON,
+				'Your last day before Fall Break is Friday, November 20, and you get out at 3:15 PM.'
+			],
+			[
+				'when do we get out for thanksgiving',
+				MON,
+				'Your last day before Fall Break is Friday, November 20, and you get out at 3:15 PM.'
+			],
+			// A season said with no "before" is not a break, and no bell is stated for it.
+			['what time do we get out in the summer', MON, null],
+			['what time does school end in winter', MON, null],
+			['when did school end before summer', MON, null],
+			// "On new years" is the day itself, which is a day off.
+			[
+				'what time do we get out on new years',
+				MON,
+				'Friday, January 1 is part of Winter Break. Classes are back Tuesday, January 5. School gets out at 3:15 PM on Tuesday, January 5.'
+			],
+			// Once the break is behind us it is the next one that was meant, which this calendar does not hold.
+			['when do we get out for new years', '2027-03-07T12:20:00-08:00', NEXT_WINTER],
+			['when do we get out for christmas', '2027-03-07T12:20:00-08:00', NEXT_WINTER],
+			['what time do we get out before winter', '2027-03-07T12:20:00-08:00', NEXT_WINTER],
+			['what time do we get out for thanksgiving', '2026-12-03T11:45:00-08:00', NEXT_FALL],
+			['when do we get out for christmas', '2026-12-03T11:45:00-08:00', WINTER],
+			// The last day before a break that opens the calendar (June 4, 2026) is not in it.
+			[
+				'what time do we get out before summer break',
+				'2026-06-01T10:50:00-07:00',
+				OUT('June 4, 2026')
+			],
+			['what time do we get out before summer', '2026-06-01T10:50:00-07:00', OUT('June 4, 2026')]
+		]);
+	});
+});
+
+describe('regressions from the fourth round, last pass', () => {
+	// The corpus fixtures name Period 1, 4, 5 and 6; these rows are about the plain bells unless a test says it names them.
+	beforeEach(() => {
+		fixtures();
+		clearNames();
+	});
+	const OUT = (/** @type {string} */ what) =>
+		`I only have this school year's calendar, through August 11, 2027 — I can't tell you about ${what}.`;
+	const GRADES = "I don't have grades — only the bell schedule and school events.";
+	const AFTER_FALL = (/** @type {string} */ hm) => `2026-11-02T${hm}:00-08:00`;
+	// Monday, November 2, 2026 is a Regular day. High school: Period 1 8:30-9:26, Period 2 9:32-10:29, Break 10:29-10:39,
+	// Period 3 10:44-11:40, Period 4 11:46-12:42, Lunch 12:42-1:12, Period 5 1:17-2:13, Period 6 2:19-3:15 (data.js).
+	const MON = AFTER_FALL('10:50');
+
+	it('a fact beside a refusal is never a day the calendar does not hold, a year ago, or gone by', () => {
+		fixtures(); // Chemistry is Period 4 and AP Calculus Period 1
+		for (const feed of [null, HS_FEED]) {
+			if (feed) loadFeed(feed);
+			expectRows([
+				// Tuesday, November 3, 2026: "november 4" said in the past tense is last year's, which is no day of this calendar.
+				['what did i get on the chem test on november 4', '2026-11-03T10:50:00-08:00', GRADES],
+				['what did i get on the chem test on november 4', '2026-11-02T10:50:00-08:00', GRADES],
+				// A year the calendar does not hold, and a year before it.
+				['whats my grade in AP Calc on march 6 2028', '2026-11-03T10:50:00-08:00', GRADES],
+				['whats my grade in AP Calc on march 6 2025', '2026-11-03T10:50:00-08:00', GRADES],
+				[
+					'does advisory count as a period for attendance on may 20 2026',
+					'2026-11-03T10:50:00-08:00',
+					"I don't have attendance rules — only the bell schedule and school events."
+				],
+				// A day that has gone by has no meeting still to come.
+				['what did i get on the chem test on november 4', '2026-11-05T10:50:00-08:00', GRADES],
+				['whats my grade in chem yesterday', '2026-11-03T14:50:00-08:00', GRADES],
+				// The year is over, or not begun.
+				['whats my grade in chem', '2027-06-04T10:50:00-07:00', GRADES],
+				['whats my grade in chem', '2027-08-11T10:50:00-07:00', GRADES],
+				['whats my grade in chem', '2026-06-04T10:50:00-07:00', GRADES]
+			]);
+		}
+		loadFeed(HS_FEED);
+		// What is still to come is stated: Tuesday, November 3 is Regular (Period 4 at 11:46 AM), Wednesday is Block (odd) with no
+		// Period 4, and Thursday, November 5 is Block (even), where Period 4 is 10:29 AM to 12:13 PM.
+		expectRows([
+			[
+				'whats my grade in chem',
+				'2026-11-03T10:50:00-08:00',
+				`${GRADES} Chemistry meets at 11:46 AM today.`
+			],
+			// ...and once today's has begun, it is Thursday's.
+			[
+				'whats my grade in chem',
+				'2026-11-03T14:50:00-08:00',
+				`${GRADES} Chemistry meets at 10:29 AM on Thursday.`
+			],
+			[
+				'whats my grade in chem',
+				'2026-11-03T12:00:00-08:00',
+				`${GRADES} Chemistry meets at 10:29 AM on Thursday.`
+			],
+			[
+				'whats my grade in chem on november 4',
+				'2026-11-03T10:50:00-08:00',
+				`${GRADES} Chemistry meets at 10:29 AM on Thursday.`
+			],
+			[
+				'what did i get on the chem test on november 4',
+				'2026-11-04T10:50:00-08:00',
+				`${GRADES} Chemistry meets at 10:29 AM tomorrow.`
+			],
+			// March 6, 2027 is a Saturday; the Monday after is Regular, and Period 1 starts at 8:30 AM.
+			[
+				'whats my grade in AP Calc on march 6 2027',
+				'2026-11-03T10:50:00-08:00',
+				`${GRADES} AP Calculus meets at 8:30 AM on Monday, March 8.`
+			]
+		]);
+	});
+
+	it('no bell time is stated for the day after the calendar ends', () => {
+		const SAT_BREAK = 'Saturday, June 5 is part of Summer Break.';
+		const AUG12 = OUT('August 12, 2027');
+		const FRIDAY = '2027-06-04T10:50:00-07:00'; // the Friday after the last final: no school
+		expectRows([
+			['whats for lunch today', FRIDAY, "I don't know the cafeteria menu."],
+			[
+				'whats the weather like monday',
+				FRIDAY,
+				"I don't have weather — only the bell schedule and school events."
+			],
+			[
+				'is it gonna rain at lunch',
+				FRIDAY,
+				"I don't have weather — only the bell schedule and school events."
+			],
+			['when does free period start', FRIDAY, AUG12],
+			['when am i free', FRIDAY, AUG12],
+			['when do i NOT have class tomorrow', FRIDAY, `${SAT_BREAK} ${AUG12}`],
+			[
+				'what time does school end today and tomorrow',
+				FRIDAY,
+				`There's no school today. ${SAT_BREAK} The next school day is Thursday, August 12.`
+			],
+			[
+				'what time does school end today and tomorrow',
+				'2027-08-10T10:50:00-07:00',
+				"No school today — it's Summer Break. Wednesday, August 11 is part of Summer Break. The next school day is Thursday, August 12."
+			],
+			// A Monday in the summer, and the last final (Thursday, June 3: out at 1:03 PM, and no school the Friday after).
+			['whats for lunch today', '2027-06-07T10:50:00-07:00', "I don't know the cafeteria menu."],
+			['when am i free', '2027-06-07T10:50:00-07:00', AUG12],
+			['whats for lunch today', '2027-06-03T10:50:00-07:00', "I don't know the cafeteria menu."],
+			[
+				'what time does school end today and tomorrow',
+				'2027-06-03T10:50:00-07:00',
+				"School gets out at 1:03 PM today. There's no school Friday, June 4."
+			],
+			// The last day the calendar holds: tomorrow is not one of them.
+			['whats for lunch today', '2027-08-11T10:50:00-07:00', "I don't know the cafeteria menu."],
+			['whats for lunch tomorrow', '2027-08-11T10:50:00-07:00', "I don't know the cafeteria menu."],
+			['when am i free tomorrow', '2027-08-11T10:50:00-07:00', AUG12],
+			['what time is lunch on august 12', '2027-08-11T10:50:00-07:00', AUG12],
+			['is there school august 12', '2027-08-11T10:50:00-07:00', AUG12],
+			// A day the calendar does hold is still answered.
+			[
+				'when am i free',
+				'2026-11-07T10:50:00-08:00',
+				"On Monday you're free during Break (10:29 AM) and Lunch (12:42 PM) — everything else is a class."
+			],
+			[
+				'when am i free on thursday',
+				MON,
+				"On Thursday you're free during Break (10:14 AM) and Lunch (12:54 PM) — everything else is a class."
+			],
+			[
+				'what time does school end today and tomorrow',
+				'2026-11-07T10:50:00-08:00',
+				"There's no school today — it's Saturday. There's no school Sunday, November 8. The next school day is Monday, November 9, out at 3:15 PM."
+			]
+		]);
+	});
+
+	it('no clock time is said for a day after the calendar, with any grade or feed', () => {
+		const questions = [
+			'whats for lunch today',
+			'whats for lunch tomorrow',
+			'whats the weather',
+			'is lunch free on friday',
+			'when does free period start',
+			'when am i free',
+			'who teaches free period',
+			'what time does school end today and tomorrow',
+			'when do i NOT have class tomorrow',
+			'is it gonna rain at lunch',
+			'do i have early lunch',
+			'do i have late lunch',
+			'what time is lunch on august 12'
+		];
+		const frames = [
+			'2027-06-04T10:50:00-07:00',
+			'2027-06-05T10:50:00-07:00',
+			'2027-06-07T10:50:00-07:00',
+			'2027-07-15T10:50:00-07:00',
+			'2027-08-07T10:50:00-07:00',
+			'2027-08-10T10:50:00-07:00',
+			'2027-08-11T10:50:00-07:00'
+		];
+		/** @type {[boolean, any][]} */
+		const setups = [
+			[false, null],
+			[false, HS_FEED],
+			[true, null],
+			[true, MS_FEED]
+		];
+		for (const [ms, feed] of setups) {
+			fixtures();
+			settings.grade = ms ? 'middleSchool' : 'highSchool';
+			if (feed) loadFeed(feed);
+			for (const iso of frames)
+				for (const q of questions)
+					expect(text(q, iso) ?? '', `${q} @${iso} ms=${ms} feed=${!!feed}`).not.toMatch(
+						/\d{1,2}:\d{2} [AP]M/
+					);
+		}
+	});
+
+	it('"the first" is the first period when it ends or is over, not the first bell', () => {
+		const MON9 = AFTER_FALL('09:00');
+		const OVER = 'No — it ends at 9:26 AM.';
+		expectRows([
+			['are we done with the first today', MON9, OVER],
+			['is the first over today', MON9, OVER],
+			['is first done today', MON9, OVER],
+			['is the first over', MON9, OVER],
+			['has the first ended', MON9, OVER],
+			['did the first end', MON9, OVER],
+			['are we finished with the first today', MON9, OVER],
+			['are we done with the 1st today', MON9, OVER],
+			['is the 1st today over', MON9, OVER],
+			['is the 1st over today', MON9, OVER],
+			['are we done with first period today', MON9, OVER],
+			['when are we done with the first tomorrow', MON9, 'Period 1 ends at 9:26 AM tomorrow.'],
+			['when is the first over tomorrow', MON9, 'Period 1 ends at 9:26 AM tomorrow.'],
+			['when is the first over on friday', MON9, 'Period 1 ends at 9:26 AM on Friday.'],
+			['when does the first end', MON9, 'Period 1 ends at 9:26 AM.'],
+			['when does first end', MON9, 'Period 1 ends at 9:26 AM.'],
+			['when is the first over', MON9, 'Period 1 ends at 9:26 AM.'],
+			['how long until the first is over', MON9, '26 minutes until Period 1 ends.'],
+			[
+				'are we done with the first today',
+				AFTER_FALL('11:00'),
+				'Yes — Period 1 already ended, at 9:26 AM.'
+			],
+			[
+				'are we done with the first today',
+				AFTER_FALL('07:50'),
+				'Not yet, Period 1 starts at 8:30 AM.'
+			],
+			// Tuesday, November 3, is Regular too.
+			['are we done with the first today', '2026-11-03T09:00:00-08:00', OVER],
+			// Finals have no Period 1, and a Saturday no school.
+			[
+				'is the first over today',
+				'2026-12-16T09:00:00-08:00',
+				"There's no Period 1 today — it's a Finals Week day. The next one is Tuesday, January 5 at 8:30 AM."
+			],
+			[
+				'are we done with the first today',
+				'2026-11-07T09:00:00-08:00',
+				"There's no school today — it's Saturday. Classes are back Monday, November 9."
+			],
+			// The first bell, the first class and the first day are still what they were.
+			['when does school start', MON9, 'First bell is 8:30 AM today.'],
+			['when is the first bell', MON9, 'First bell is 8:30 AM today.'],
+			['what time is the first class', MON9, 'Period 1 at 8:30 AM today.'],
+			['when does the first class end', MON9, 'Period 1 ends at 9:26 AM.'],
+			['when does the first bell ring', MON9, null],
+			['is the first day over', MON9, null],
+			// A day said in the middle that the sentence does not close on is not read.
+			['are we done with the first on wednesday', MON9, null]
+		]);
+		// With Period 0 turned on, "the first" is still Period 1, as "first period" is.
+		settings.showP0 = true;
+		expectRows([
+			['are we done with the first today', MON9, OVER],
+			['are we done with first period today', MON9, OVER],
+			['when does school start', MON9, 'First bell is 7:28 AM today.']
+		]);
+		// Middle school's Period 1 is the same 8:30-9:26 on a Regular day.
+		fixtures();
+		settings.grade = 'middleSchool';
+		expectRows([['are we done with the first today', '2026-11-03T09:00:00-08:00', OVER]]);
+		// A class that is named is named.
+		fixtures();
+		expectRows([
+			['when is the first over tomorrow', MON9, 'AP Calculus ends at 9:26 AM tomorrow.'],
+			['are we done with the first today', MON9, OVER]
+		]);
+	});
+
+	it('"what period is lunch after" asks what lunch comes after, not what comes after lunch', () => {
+		expectRows([
+			[
+				'what period is lunch after',
+				MON,
+				'Lunch comes right after Period 4 (11:46 AM to 12:42 PM).'
+			],
+			[
+				'what class is lunch after',
+				MON,
+				'Lunch comes right after Period 4 (11:46 AM to 12:42 PM).'
+			],
+			[
+				'what period is lunch before',
+				MON,
+				'Lunch comes right before Period 5 (1:17 PM to 2:13 PM).'
+			],
+			[
+				'what class is lunch before',
+				MON,
+				'Lunch comes right before Period 5 (1:17 PM to 2:13 PM).'
+			],
+			// Said the other way round, it is the one that follows or precedes.
+			['what is after lunch', MON, 'Period 5 at 1:17 PM.'],
+			['what comes after lunch', MON, 'Period 5 at 1:17 PM.'],
+			['what is before lunch', MON, 'Period 4 at 11:46 AM.'],
+			[
+				'what period is 4th after',
+				MON,
+				'Period 4 comes right after Period 3 (10:44 AM to 11:40 AM).'
+			],
+			[
+				'what period is 4th before',
+				MON,
+				'Period 4 comes right before Lunch (12:42 PM to 1:12 PM).'
+			],
+			[
+				'what period is break after',
+				MON,
+				'Break comes right after Period 2 (9:32 AM to 10:29 AM).'
+			],
+			[
+				'what period is break before',
+				MON,
+				'Break comes right before Period 3 (10:44 AM to 11:40 AM).'
+			],
+			['what period is 1st after', MON, 'Period 1 is first today, at 8:30 AM.'],
+			[
+				'what period is 6th before',
+				MON,
+				"Period 6 is the last thing today — school's out at 3:15 PM."
+			],
+			// Wednesday, November 4 is Block (odd): Period 3 10:29-12:13, Advisory 12:19-12:54, Lunch 12:54-1:24.
+			[
+				'what period is advisory after',
+				'2026-11-04T10:50:00-08:00',
+				'Advisory comes right after Period 3 (10:29 AM to 12:13 PM).'
+			],
+			[
+				'what period is advisory before',
+				'2026-11-04T10:50:00-08:00',
+				'Advisory comes right before Lunch (12:54 PM to 1:24 PM).'
+			],
+			// The word is still the last one when only a day, "again" or the "what" it asks for follows it.
+			[
+				'what period is lunch after anyway',
+				MON,
+				'Lunch comes right after Period 4 (11:46 AM to 12:42 PM).'
+			],
+			[
+				'what period is lunch after again',
+				MON,
+				'Lunch comes right after Period 4 (11:46 AM to 12:42 PM).'
+			],
+			[
+				'what period is lunch after on monday',
+				MON,
+				'Lunch comes right after Period 4 (11:46 AM to 12:42 PM).'
+			],
+			[
+				'what period is lunch after on wednesday',
+				MON,
+				'Lunch comes right after Advisory (12:19 PM to 12:54 PM) on Wednesday.'
+			],
+			['lunch is after what', MON, 'Lunch comes right after Period 4 (11:46 AM to 12:42 PM).'],
+			['lunch comes after what', MON, 'Lunch comes right after Period 4 (11:46 AM to 12:42 PM).'],
+			[
+				'lunch is before what period',
+				MON,
+				'Lunch comes right before Period 5 (1:17 PM to 2:13 PM).'
+			],
+			['what is lunch after', MON, 'Lunch comes right after Period 4 (11:46 AM to 12:42 PM).'],
+			[
+				'what do i have lunch after',
+				MON,
+				'Lunch comes right after Period 4 (11:46 AM to 12:42 PM).'
+			],
+			['what class do i have after lunch', MON, 'Period 5 at 1:17 PM.'],
+			['what class is right before lunch', MON, 'Period 4 at 11:46 AM.'],
+			['what class is right after 4th', MON, 'Lunch at 12:42 PM.']
+		]);
+		settings.grade = 'middleSchool';
+		expectRows([
+			[
+				'what period is lunch after',
+				MON,
+				'Lunch comes right after Period 3 (10:44 AM to 11:40 AM).'
+			],
+			[
+				'what period is lunch before',
+				MON,
+				'Lunch comes right before Period 4 (12:15 PM to 1:11 PM).'
+			]
+		]);
+		// A clause that carries its subject from the one before it does not name one of its own.
+		settings.grade = 'highSchool';
+		expectRows([
+			['when does lunch end and whats after', MON, 'Lunch ends at 1:12 PM. Period 5 at 1:17 PM.']
+		]);
+		// A named class is a period too.
+		fixtures();
+		expectRows([
+			[
+				'what period is lunch after',
+				MON,
+				'Lunch comes right after Chemistry (11:46 AM to 12:42 PM).'
+			],
+			[
+				'what class is chem before',
+				MON,
+				'Chemistry comes right before Lunch (12:42 PM to 1:12 PM).'
+			],
+			[
+				'what period is chem after',
+				MON,
+				'Chemistry comes right after Period 3 (10:44 AM to 11:40 AM).'
+			],
+			['what period is chem', MON, 'Chemistry is Period 4.']
+		]);
+	});
+
+	it('"the first class after lunch" and a count of periods are not answered with a time', () => {
+		fixtures();
+		expectRows([
+			['what is the first class after lunch', MON, null],
+			['what is my first class after lunch', MON, null],
+			['whats the first class before lunch', MON, null],
+			['is chem my first class', MON, 'No — your first class today is AP Calculus, at 8:30 AM.'],
+			['is calc my first class', MON, 'Yes — AP Calculus is your first class today, at 8:30 AM.'],
+			// "No —" answers a yes or a no: a question that asks for no such thing is not answered with one.
+			['what is chem first class', MON, null],
+			['chem my first class', MON, null],
+			['which class is my first class chem', MON, null],
+			// Whether the class in progress counts is not said, so the number is not either.
+			['how many periods till lunch', MON, null],
+			['how many more classes until lunch', MON, null],
+			['how many classes until lunch', AFTER_FALL('08:50'), null],
+			['how many periods till break', AFTER_FALL('08:50'), null],
+			['how many periods until 4th', MON, null],
+			['how many periods till i get out', AFTER_FALL('08:50'), null],
+			// A count of minutes is still the countdown, and a count of classes on one side of lunch is still a count.
+			['how many minutes until lunch', MON, 'Lunch at 12:42 PM.'],
+			[
+				'how many classes do i have after lunch',
+				MON,
+				'You have 2 classes after lunch today: English 10 and Spanish 2.'
+			],
+			// A question about the order of two periods is not "what comes after": it is not answered.
+			['is lunch after 3rd', MON, null],
+			['what period is chem after lunch', MON, null]
+		]);
+	});
+
+	describe('which lunch', () => {
+		const NOLUNCH = "There's no lunch today — it's a Finals Week day.";
+		const SLOTS = [
+			'do i have early lunch',
+			'do i have late lunch',
+			'which lunch do i have',
+			'do i have first lunch',
+			'am i early or late lunch'
+		];
+		// The built-in calendar starts on June 5, 2026; the school's feed lists June 4 as a day with no lunch.
+		const JUNE = feedOf({ '06/04/2026': [ev('Last Day of School')] }, { '06/04/2026': 'MINIMUM' });
+
+		it('is refused before the calendar, with the feed saved as without it', () => {
+			for (const [ms, feed] of /** @type {[boolean, any][]} */ ([
+				[false, null],
+				[false, JUNE],
+				[false, HS_FEED],
+				[true, null],
+				[true, MS_FEED]
+			])) {
+				fixtures();
+				settings.grade = ms ? 'middleSchool' : 'highSchool';
+				if (feed) loadFeed(feed);
+				for (const q of SLOTS) {
+					expect(text(q, '2026-06-04T10:50:00-07:00'), q).toBe(OUT('June 4, 2026'));
+					expect(text(q, '2026-05-20T10:50:00-07:00'), q).toBe(OUT('May 20, 2026'));
+				}
+			}
+		});
+
+		it('is not a lunch time on a day with no school, or after the last final', () => {
+			for (const feed of [null, HS_FEED]) {
+				fixtures();
+				if (feed) loadFeed(feed);
+				for (const q of ['do i have early lunch', 'do i have late lunch', 'do i have 1st lunch']) {
+					expect(ask(q, '2027-06-04T10:50:00-07:00'), q).toEqual({
+						text: "There's no school today. Classes are back Thursday, August 12.",
+						kind: 'refuse'
+					});
+					expect(text(q, '2027-06-05T10:50:00-07:00'), q).toBe(
+						"No school today — it's Summer Break. Classes are back Thursday, August 12."
+					);
+					expect(text(q, '2027-08-11T10:50:00-07:00'), q).toBe(
+						"No school today — it's Summer Break. Classes are back tomorrow."
+					);
+				}
+				// Only the lunch slot is a fact about the student: it is said without a time.
+				expect(text('which lunch do i have', '2027-06-04T10:50:00-07:00')).toBe(
+					'You have late lunch this year.'
+				);
+			}
+		});
+
+		it('says there is no lunch on a school day that has none', () => {
+			for (const iso of ['2027-06-03T10:50:00-07:00', '2027-06-01T10:50:00-07:00']) {
+				expect(text('do i have early lunch', iso), iso).toBe(NOLUNCH);
+				expect(text('do i have late lunch', iso), iso).toBe(NOLUNCH);
+			}
+			expect(text('do i have early lunch', '2026-12-16T10:50:00-08:00')).toBe(NOLUNCH);
+			// "When is lunch" says the same.
+			expect(text('when is lunch', '2027-06-03T10:50:00-07:00')).toBe(NOLUNCH);
+		});
+
+		it('names the day of a lunch that is not today', () => {
+			expectRows([
+				// Saturday, October 31, 2026: Monday is Regular, with late lunch at 12:42 PM.
+				[
+					'do i have early lunch',
+					'2026-10-31T11:00:00-07:00',
+					"No, you're late lunch, 12:42 PM on Monday."
+				],
+				[
+					'do i have late lunch',
+					'2026-10-31T11:00:00-07:00',
+					"Yes — you're late lunch, 12:42 PM on Monday."
+				],
+				// Winter break: the first day back is Tuesday, January 5, 2027, a Regular day.
+				[
+					'do i have early lunch',
+					'2026-12-22T10:50:00-08:00',
+					"No, you're late lunch, 12:42 PM on Tuesday, January 5."
+				],
+				// Today's own is today's.
+				['do i have early lunch', MON, "No, you're late lunch, 12:42 PM."],
+				['do i have late lunch', MON, "Yes — you're late lunch, 12:42 PM."],
+				// Veterans Day: tomorrow is Block (even), where everyone has the same lunch.
+				[
+					'do i have early lunch',
+					'2026-11-11T11:00:00-08:00',
+					'Tomorrow is a Block (even) day, and everyone has the same lunch then, 12:54 PM. On a regular day you have late lunch.'
+				]
+			]);
+			settings.grade = 'middleSchool';
+			expectRows([
+				[
+					'do i have early lunch',
+					'2026-10-31T11:00:00-07:00',
+					"Yes — you're early lunch, 11:40 AM on Monday."
+				]
+			]);
+		});
+
+		it('says "Tuesday is a Block (odd) day", not "On Tuesday is"', () => {
+			// Monday, November 9 is a day off here, so a Saturday's next school day is Tuesday, which is Block (odd).
+			loadFeed(feedOf({ '11/09/2026': [ev('Teacher Work Day')] }, { '11/09/2026': 'NONE' }));
+			expectRows([
+				[
+					'do i have early lunch',
+					'2026-11-07T10:50:00-08:00',
+					'Tuesday is a Block (odd) day, and everyone has the same lunch then, 12:54 PM. On a regular day you have late lunch.'
+				]
+			]);
+			// The other answers that open with the day as their subject say it the same way.
+			expectRows([
+				[
+					'what are the period times on friday',
+					MON,
+					'Friday is a Regular day: Period 1 8:30 AM to 9:26 AM; Period 2 9:32 AM to 10:29 AM; Break 10:29 AM to 10:39 AM; Period 3 10:44 AM to 11:40 AM; Period 4 11:46 AM to 12:42 PM; Lunch 12:42 PM to 1:12 PM; Period 5 1:17 PM to 2:13 PM; Period 6 2:19 PM to 3:15 PM.'
+				]
+			]);
+		});
+	});
+
+	describe('a lunch named in the question', () => {
+		const LATE = "No, you're late lunch, 12:42 PM.";
+		const IS_LATE = "Yes — you're late lunch, 12:42 PM.";
+		const EARLY = "No, you're early lunch, 11:40 AM.";
+		const IS_EARLY = "Yes — you're early lunch, 11:40 AM.";
+		const NOLUNCH = "There's no lunch today — it's a Finals Week day.";
+		const BLOCK =
+			'Today is a Block (odd) day, and everyone has the same lunch then, 12:54 PM. On a regular day you have late lunch.';
+		// Monday, November 2, 2026 is Regular: early lunch is 11:40 AM to 12:10 PM and late lunch 12:42 PM to 1:12 PM
+		// (LUNCH_PATTERNS.REGULAR). A high school student is on late lunch, a middle school student on early lunch.
+		const EARLY_HOURS = 'Early lunch is 11:40 AM to 12:10 PM.';
+		const LATE_HOURS = 'Late lunch is 12:42 PM to 1:12 PM.';
+
+		it('a "not" or a "me" in a question about a lunch is a question of which lunch, and is never the lunch\'s hours', () => {
+			const NOT = [
+				'do i not have early lunch',
+				'do i not have late lunch',
+				'do i not have first lunch',
+				'do i not have second lunch',
+				'i dont have early lunch right',
+				'i dont have late lunch right',
+				"don't i have late lunch",
+				'dont i have early lunch',
+				'is it not early lunch',
+				'is it not late lunch',
+				'arent i early lunch',
+				'arent i late lunch',
+				'am i not early lunch',
+				'am i not late lunch',
+				'do i not go to early lunch',
+				'do i not get late lunch',
+				'can i not go to late lunch'
+			];
+			const ME = [
+				'is it early lunch for me',
+				'is it late lunch for me',
+				'is it my early lunch',
+				'is it first lunch for me',
+				'early lunch for me',
+				'late lunch for me',
+				'is early lunch for me',
+				'is late lunch for me',
+				'is early lunch mine',
+				'is late lunch ours'
+			];
+			for (const grade of /** @type {('highSchool'|'middleSchool')[]} */ ([
+				'highSchool',
+				'middleSchool'
+			])) {
+				fixtures();
+				settings.grade = grade;
+				// The mirrored students: a question about either lunch is none of the hours of the one named.
+				for (const q of [...NOT, ...ME]) expect(ask(q, MON), `${grade}: ${q}`).toBeNull();
+			}
+			fixtures();
+			// The plain question, and the "not" put to lunch itself, are as they were.
+			expectRows([
+				['do i not have lunch', MON, 'You do have it — Lunch is at 12:42 PM.'],
+				['do i have late lunch', MON, IS_LATE],
+				['do i have early lunch', MON, LATE]
+			]);
+			// A day the calendar does not hold is refused, as every other question about it is.
+			expectRows([
+				['do i not have early lunch', '2027-08-13T10:50:00-07:00', OUT('August 13, 2027')],
+				['is it early lunch for me', '2026-06-04T13:05:00-07:00', OUT('June 4, 2026')]
+			]);
+		});
+
+		it('"do i get" and "do i go to" a lunch are which lunch the student has, with a yes or a no', () => {
+			expectRows([
+				['do i get early lunch', MON, LATE],
+				['do i get late lunch', MON, IS_LATE],
+				['do i go to early lunch', MON, LATE],
+				['do i go to late lunch', MON, IS_LATE],
+				['do i go to first lunch', MON, LATE],
+				['do i go to second lunch', MON, IS_LATE],
+				['do we go to early lunch', MON, LATE],
+				['do we get late lunch', MON, IS_LATE],
+				['am i in early lunch', MON, LATE],
+				['am i in late lunch', MON, IS_LATE],
+				// "Can I" and "do I have to" ask to, and are not "which lunch do I have".
+				['can i go to early lunch', MON, null],
+				['can i go to late lunch', MON, null],
+				['can i get early lunch', MON, null],
+				['can i switch to early lunch', MON, null],
+				['do i get to go to early lunch', MON, null],
+				['do i have to go to early lunch', MON, null],
+				// Whose lunch it is is the student's, which is the question.
+				['do i get early lunch', '2026-12-16T10:50:00-08:00', NOLUNCH],
+				['do i go to early lunch', '2026-11-04T10:50:00-08:00', BLOCK],
+				[
+					'do i get early lunch',
+					'2026-10-31T11:00:00-07:00',
+					"No, you're late lunch, 12:42 PM on Monday."
+				]
+			]);
+			settings.grade = 'middleSchool';
+			expectRows([
+				['do i get early lunch', MON, IS_EARLY],
+				['do i get late lunch', MON, EARLY],
+				['do i go to early lunch', MON, IS_EARLY],
+				['do i go to late lunch', MON, EARLY],
+				['do i go to first lunch', MON, IS_EARLY],
+				['do we get late lunch', MON, EARLY],
+				['can i go to late lunch', MON, null],
+				['can i go to early lunch', MON, null]
+			]);
+			// A lunch the student chose in Settings is theirs, whatever the grade.
+			settings.grade = 'highSchool';
+			settings.lunchSlot = 'early';
+			expectRows([
+				['do i get early lunch', MON, IS_EARLY],
+				['do i go to late lunch', MON, EARLY],
+				['do i have lunch late', MON, EARLY]
+			]);
+		});
+
+		it('"lunch early" and "lunch late" name the lunch as "early lunch" does, with the same yes or no', () => {
+			expectRows([
+				['do i have lunch early today', MON, LATE],
+				['do i have lunch early', MON, LATE],
+				['do i have lunch late', MON, IS_LATE],
+				['do i have lunch late today', MON, IS_LATE],
+				['do we have lunch early', MON, LATE],
+				['do we have lunch late', MON, IS_LATE],
+				['does anyone have lunch late', MON, null],
+				['do i get lunch early', MON, LATE],
+				['do i get lunch late', MON, IS_LATE],
+				['do i have lunch in early', MON, LATE],
+				['do i have lunch in the early slot', MON, LATE],
+				['do i have lunch today early', MON, LATE],
+				['am i lunch early', MON, LATE],
+				['am i lunch late', MON, IS_LATE],
+				['is my lunch early', MON, LATE],
+				['is my lunch late', MON, IS_LATE],
+				['do i have lunch early or late', MON, 'You have late lunch this year.'],
+				['do we have lunch late or early', MON, 'You have late lunch this year.'],
+				// The same questions on a day with a lunch of its own kind, with none, or outside the calendar.
+				['do i have lunch early today', '2026-11-04T10:50:00-08:00', BLOCK],
+				['do i have lunch late', '2026-11-04T10:50:00-08:00', BLOCK],
+				['do i have lunch early today', '2026-12-16T10:00:00-08:00', NOLUNCH],
+				['do i have lunch late', '2026-12-16T10:00:00-08:00', NOLUNCH],
+				[
+					'do i have lunch early today',
+					'2026-10-31T11:00:00-07:00',
+					"No, you're late lunch, 12:42 PM on Monday."
+				],
+				['do i have lunch early today', '2027-08-13T10:50:00-07:00', OUT('August 13, 2027')],
+				['do i have lunch late', '2026-06-04T13:05:00-07:00', OUT('June 4, 2026')]
+			]);
+			settings.grade = 'middleSchool';
+			expectRows([
+				['do i have lunch early today', MON, IS_EARLY],
+				['do i have lunch early', MON, IS_EARLY],
+				['do i have lunch late', MON, EARLY],
+				['do i have lunch late today', MON, EARLY],
+				['do we have lunch late', MON, EARLY],
+				['do we have lunch early', MON, IS_EARLY],
+				['do i get lunch late', MON, EARLY],
+				['is my lunch late', MON, EARLY],
+				['is my lunch early', MON, IS_EARLY]
+			]);
+		});
+
+		it('a "first" or "second" after lunch, another day, or a question that is not which lunch, is not a slot to answer', () => {
+			// "Lunch first" is the first lunch or lunch before something, and the day is said of the lunch asked about.
+			for (const q of [
+				'do i have lunch first',
+				'do i have lunch first tomorrow',
+				'do i have lunch second',
+				'do i get lunch first',
+				'do we have lunch second',
+				'is lunch first today',
+				'is lunch second today',
+				'lunch first',
+				'lunch second',
+				'do i have lunch early tomorrow',
+				'do i have lunch late tomorrow',
+				'do i have lunch early on monday',
+				'do i have lunch early on a block day',
+				'do we get lunch late tomorrow',
+				// A slot word that is not in a "which lunch" question at all.
+				'do i have lunch at early',
+				'do i have lunch during early',
+				'do i have lunch for early',
+				'do i have lunch early and then class',
+				'do i have lunch at the early time',
+				'is lunch late today',
+				'is lunch early today',
+				'is lunch early',
+				'lunch early',
+				'lunch late',
+				'does lunch start late',
+				'does lunch run late today',
+				'is school early after lunch',
+				'when is lunch early',
+				'when is lunch late',
+				'what time is lunch late',
+				'how long until lunch late',
+				'how long until lunch early'
+			])
+				for (const grade of /** @type {('highSchool'|'middleSchool')[]} */ ([
+					'highSchool',
+					'middleSchool'
+				])) {
+					fixtures();
+					settings.grade = grade;
+					expect(ask(q, MON), `${grade}: ${q}`).toBeNull();
+				}
+		});
+
+		it('the hours of a lunch are still the answer to a question about its hours', () => {
+			expectRows([
+				['when is early lunch', MON, EARLY_HOURS],
+				['when is late lunch', MON, LATE_HOURS],
+				['does early lunch meet', MON, EARLY_HOURS],
+				['is it early lunch yet', MON, 'Not yet — early lunch starts at 11:40 AM.'],
+				['has early lunch started', MON, 'Not yet — early lunch starts at 11:40 AM.'],
+				['how long until early lunch', MON, '50 minutes until early lunch.'],
+				['when is the other lunch', MON, EARLY_HOURS],
+				// The student's own lunch, in the first person, is theirs.
+				['when is my late lunch', MON, LATE_HOURS],
+				['how long is my late lunch', MON, 'Late lunch is 30 minutes, 12:42 PM to 1:12 PM.'],
+				// The one the student does not have is not "my" lunch: no hours that would read as theirs.
+				['when is my early lunch', MON, null],
+				['how long until my early lunch', MON, null],
+				['has my early lunch started', MON, null],
+				['how long is my early lunch', MON, null],
+				['when do i go to early lunch', MON, null],
+				['what time do i go to late lunch', MON, null],
+				['when do i have early lunch', MON, null],
+				// Another group's lunch is not asked of the lunch tables.
+				['do juniors have early lunch', MON, null],
+				['do 9th graders have early lunch', MON, null],
+				['when do juniors have early lunch', MON, null],
+				['which lunch do i not have', MON, null],
+				['which lunch dont i have', MON, null],
+				// The other lunch is the one the student does not have, said "my" or not; who goes to it is not asked.
+				['when is my other lunch', MON, EARLY_HOURS],
+				['do i go to the other lunch', MON, null],
+				['can i go to the other lunch', MON, null],
+				['is the other lunch for me', MON, null]
+			]);
+			settings.grade = 'middleSchool';
+			expectRows([
+				['when is my early lunch', MON, EARLY_HOURS],
+				['when is my late lunch', MON, null],
+				['when is my other lunch', MON, LATE_HOURS],
+				['do i go to the other lunch', MON, null]
+			]);
+		});
+
+		it("is the same with the school's calendar saved", () => {
+			for (const feed of [HS_FEED, MS_FEED]) {
+				fixtures();
+				loadFeed(feed);
+				expectRows([
+					['do i get early lunch', MON, LATE],
+					['do i go to late lunch', MON, IS_LATE],
+					['do i have lunch early today', MON, LATE],
+					['do i have lunch late', MON, IS_LATE],
+					['do i have lunch first tomorrow', MON, null],
+					['do i not have early lunch', MON, null],
+					['is it early lunch for me', MON, null],
+					['when is my early lunch', MON, null],
+					['when is early lunch', MON, EARLY_HOURS],
+					['do i get early lunch', '2027-08-13T10:50:00-07:00', OUT('August 13, 2027')],
+					['do i have lunch late', '2026-06-04T13:05:00-07:00', OUT('June 4, 2026')]
+				]);
+			}
+		});
+
+		it('a lunch named in one of two questions is read as it is on its own', () => {
+			expectRows([
+				[
+					'do i have lunch early and when do we get out',
+					MON,
+					`${LATE} School gets out at 3:15 PM today.`
+				],
+				['do i not have early lunch and when do we get out', MON, null],
+				['when is early lunch and when is late lunch', MON, `${EARLY_HOURS} ${LATE_HOURS}`],
+				['do i get early lunch and do i get late lunch', MON, `${LATE} ${IS_LATE}`]
+			]);
+		});
+	});
+});
+
+describe('regressions from the fourth round, final cleanups', () => {
+	beforeEach(() => {
+		fixtures();
+		clearNames();
+	});
+	// Monday, November 2, 2026 (Regular day). Its next day off is Wednesday, November 11 (data.js), 9 days on.
+	const MON = '2026-11-02T10:50:00-08:00';
+	const text = (/** @type {string} */ q, /** @type {string} */ when) => ask(q, when)?.text ?? null;
+
+	it('"the first minimum day" is the first of them, never the 1st of the month', () => {
+		for (const feed of [null, HS_FEED]) {
+			fixtures();
+			if (feed) loadFeed(feed);
+			expectRows([
+				['when is the first minimum day', MON, null],
+				['when is the first no school day', MON, null],
+				// Which one of the year it is is a count this does not keep: hand off, never the next one said as the second.
+				['when is the second minimum day', MON, null],
+				['when is the third minimum day', MON, null],
+				['is the fifth minimum day', MON, null],
+				['when is the second assembly', MON, null]
+			]);
+			// The first of them is the next one, and the answer is that day's own date (Friday, January 22 is an Assembly day).
+			expect(text('when is the first assembly', MON)).toMatch(
+				/^Friday, January 22 is an Assembly day\./
+			);
+			expect(text('whens the first day off', MON)).toMatch(
+				/^Your next day off, Wednesday, November 11, is in 9 days\./
+			);
+			expect(text('when is the first block day in january', MON)).toMatch(
+				/^Wednesday, January 6, Thursday, January 7,/
+			);
+			expect(text('when is the first block day in january', MON)).not.toMatch(/December 1/);
+		}
+	});
+
+	it('a day of the month is still a day of the month beside "a" or at the end', () => {
+		expectRows([
+			['is the 3rd a minimum day', MON, /^No, tomorrow is a Regular day, 8:30 AM to 3:15 PM\./],
+			['is there school the third', MON, /^Yes, tomorrow is a Regular day/],
+			['what day is the fifth', MON, /^Thursday is a Block \(even\) day, 8:30 AM to 3:13 PM\./]
+		]);
+	});
+
+	it('"for 7th and 8th" is two grades, not a grade and the 8th of the month', () => {
+		const GRADE = {
+			kind: 'clarify'
+		};
+		expectRows([
+			['is early lunch for 7th and 8th', MON, GRADE],
+			['what time is early lunch for 7th and 8th', MON, GRADE],
+			['early lunch is for 7th and 8th right', MON, GRADE],
+			['when is lunch for 7th and 8th', MON, GRADE]
+		]);
+		// A 7/8 student asked the same is not told about a Sunday that was never asked.
+		settings.grade = 'middleSchool';
+		for (const q of [
+			'is early lunch for 7th and 8th',
+			'what time is early lunch for 7th and 8th',
+			'when is lunch for 7th and 8th'
+		])
+			expect(text(q, MON) ?? '', q).not.toMatch(/Sunday|November 8|no school/i);
+		// Two days of the month are still two days of the month.
+		settings.grade = 'highSchool';
+		expect(text('is there school on the 7th and 8th', MON)).toMatch(/November 7|Saturday/);
+	});
+
+	it('"what time does the first get out" is Period 1, as "the 1st" is', () => {
+		const P1 = 'Period 1 was 8:30 AM to 9:26 AM today.';
+		expectRows([
+			['what time does the first get out', MON, P1],
+			['what time does the first let out', MON, P1],
+			['what time does first get out', MON, P1],
+			['what time does the 1st get out', MON, P1],
+			// The last one is the day's, which is when school gets out.
+			['what time does the last get out', MON, 'School gets out at 3:15 PM today.']
+		]);
+	});
+
+	it('a day whose name already ends in "Day" is not said with "day" twice', () => {
+		// Friday, April 9, 2027 is a Minimum Day: 8:30 AM to 1:03 PM (data.js).
+		const FRI = '2027-04-09T09:00:00-07:00';
+		expectRows([
+			[
+				'when is late start lab',
+				FRI,
+				'There are no late-start days in the schedule. Today is a Minimum Day starting 8:30 AM.'
+			],
+			[
+				'which is the minimum day this week, wednesday or friday',
+				FRI,
+				'Today (Friday) is the minimum day, out at 1:03 PM.'
+			]
+		]);
+		// Tomorrow, from Thursday, April 8: a Minimum Day, said once.
+		expect(text('is tomorrow a regular day', '2027-04-08T10:00:00-07:00') ?? '').not.toMatch(
+			/Day day/
+		);
+		for (const q of ['when is late start lab', 'what kind of day is tomorrow'])
+			expect(text(q, '2027-04-08T10:00:00-07:00') ?? '', q).not.toMatch(/day day/i);
 	});
 });

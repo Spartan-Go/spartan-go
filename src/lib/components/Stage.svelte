@@ -1,10 +1,11 @@
 <script>
 	import { untrack } from 'svelte';
-	import { fmtDate, clockParts, longCountdown } from '#lib/schedule/time.js';
+	import { fmtDate } from '#lib/schedule/time.js';
 	import { fmtTime, typeLabel, typeColor, segColor } from '#lib/schedule/engine.js';
-	import { stageMeta, greeting, railSegments } from '#lib/schedule/home.js';
+	import { stageMeta, greeting, railSegments, clockModel } from '#lib/schedule/home.js';
 	import WeekStrip from './WeekStrip.svelte';
 	import Facts from './Facts.svelte';
+	import StageClock from './StageClock.svelte';
 	import { wallpaper } from '#lib/state/wallpaper.svelte.js';
 
 	/** @type {{ M: import('#lib/schedule/home.js').StageModel, today: {y:number,m:number,d:number} }} */
@@ -23,22 +24,16 @@
 		fmtDate(M.p.y, M.p.m, M.p.d, { weekday: 'long', month: 'long', day: 'numeric' })
 	);
 
-	// The big clock: mm:ss to the next bell, or days/hours to the next first bell.
-	const clock = $derived.by(() => {
-		if (M.target === null) {
-			if (M.away == null) return null;
-			const c = longCountdown(M.away);
-			return { main: c.main, tail: ' ' + c.tail, urgent: false };
-		}
-		const left = M.target - M.nowMin;
-		const c = clockParts(left);
-		return { main: c.main, tail: ':' + c.sec, urgent: left <= 1 };
-	});
-
-	// The countdown as plain text for assistive tech: "12:34 until the bell" is what the digits say.
-	// One element carries it (role="timer"), so it can be restyled, glass digits included, without
-	// touching how it is read.
-	const clockText = $derived(clock ? `${clock.main}${clock.tail} ${M.label}`.trim() : '');
+	// The big clock counts down in whole minutes (rounded up, never seconds). clockModel gives strings and a
+	// boolean, so nothing downstream runs (or touches the DOM) until the text really changes, once a minute.
+	const clock = $derived(clockModel(M));
+	const main = $derived(clock.main);
+	const tail = $derived(clock.tail);
+	// "12 minutes", spelled out for assistive tech: the digits say "12 min", the timer says the same thing in words.
+	const spoken = $derived(clock.spoken);
+	// The last minute: the tail breathes, calmly (the digits already say "1 min").
+	const urgent = $derived(clock.urgent);
+	const hasClock = $derived(clock.hasClock);
 
 	// The day bar shows today, or on a day off, the shape of the day you're waiting for.
 	const rail = $derived.by(() => {
@@ -65,48 +60,58 @@
 	});
 </script>
 
-<div class="stage-main">
-	<!-- With a wallpaper on, the hero (everything that would sit bare on the photo) is one big Regular glass
-	     card: the glass cards of the design system, copy in --text-primary. Without one it is not a card at
-	     all, just the same column on the flat ground. Facts is a solid card and stays outside it. -->
-	<div class="stage-plate plate" class:glass={wallpaper.src}>
-		<!-- One caption line: the greeting, the date and the day type. -->
-		<div class="stage-eyebrow">
-			<span>{greeting(M.p.hour)} &middot; {eyebrowDate}</span>
-			<span class="swatch" style:background={typeColor(M.type)}></span>
-			<span>{typeLabel(M.type)}</span>
-		</div>
-		<div class="stage-head">
-			<div class="stage-state">{M.state}</div>
-			{#key M.title}<h1 class="stage-title" class:enter={titleChanged}>{M.title}</h1>{/key}
-			{#if meta}<div class="stage-meta">{meta}</div>{/if}
-			<!-- No countdown after the last bell: the label sits with the title,
-		     not in an empty clock-sized gap. -->
-			{#if !clock && M.label}<div class="stage-meta">{M.label}</div>{/if}
-		</div>
-		{#if clock}
-			<div class="stage-time">
-				<div class="stage-clock" class:urgent={clock.urgent} role="timer" aria-label={clockText}>
-					{clock.main}<span class="sec">{clock.tail}</span>
-				</div>
-				<div class="stage-clock-label">{M.label}</div>
-			</div>
-		{/if}
-		{#if rail}
-			<div>
-				<div class="stage-rail">
-					{#each rail.segs as s, i (i)}
-						<i class={s.cls} style:flex-basis="{s.basis}%" style:background={segColor(s.p)}></i>
-					{/each}
-					{#if rail.mark !== null}<span class="nowmark" style:left="{rail.mark}%"></span>{/if}
-				</div>
-				<div class="stage-ends">
-					<span>{fmtTime(rail.start)}</span><span>{fmtTime(rail.end)}</span>
-				</div>
-			</div>
-		{/if}
-		<WeekStrip {today} />
+{#snippet head()}
+	<!-- One caption line: the greeting, the date and the day type. -->
+	<div class="stage-eyebrow">
+		<span>{greeting(M.p.hour)} &middot; {eyebrowDate}</span>
+		<span class="swatch" style:background={typeColor(M.type)}></span>
+		<span>{typeLabel(M.type)}</span>
 	</div>
+	<div class="stage-head">
+		<div class="stage-state">{M.state}</div>
+		{#key M.title}<h1 class="stage-title" class:enter={titleChanged}>{M.title}</h1>{/key}
+		{#if meta}<div class="stage-meta">{meta}</div>{/if}
+		<!-- No countdown after the last bell: the label sits with the title,
+		     not in an empty clock-sized gap. -->
+		{#if !hasClock && M.label}<div class="stage-meta">{M.label}</div>{/if}
+	</div>
+{/snippet}
+
+{#snippet foot()}
+	{#if rail}
+		<div>
+			<div class="stage-rail">
+				{#each rail.segs as s, i (i)}
+					<i class={s.cls} style:flex-basis="{s.basis}%" style:background={segColor(s.p)}></i>
+				{/each}
+				{#if rail.mark !== null}<span class="nowmark" style:left="{rail.mark}%"></span>{/if}
+			</div>
+			<div class="stage-ends">
+				<span>{fmtTime(rail.start)}</span><span>{fmtTime(rail.end)}</span>
+			</div>
+		</div>
+	{/if}
+	<WeekStrip {today} />
+{/snippet}
+
+<div class="stage-main">
+	<!-- With a wallpaper on, the hero is Regular glass cards: the glass cards of the design system, copy in
+	     --text-primary. The countdown sits BETWEEN two of them, straight on the photo, because glass digits
+	     cannot sit inside glass (and a nested backdrop-filter could not see the photo): a card above it
+	     (eyebrow, state, title, meta) and a card below it (day bar, week). Reading order is unchanged.
+	     Without a wallpaper it is not a card at all, just one column on the flat ground. With a wallpaper
+	     but no countdown (after the last bell) it is one card. Facts is a solid card and stays outside. -->
+	{#if wallpaper.src && hasClock}
+		<div class="stage-plate plate glass">{@render head()}</div>
+		<StageClock {main} {tail} {urgent} label={M.label} {spoken} />
+		<div class="stage-plate plate glass">{@render foot()}</div>
+	{:else}
+		<div class="stage-plate plate" class:glass={wallpaper.src}>
+			{@render head()}
+			{#if hasClock}<StageClock {main} {tail} {urgent} label={M.label} {spoken} />{/if}
+			{@render foot()}
+		</div>
+	{/if}
 	<Facts {M} {today} />
 </div>
 
@@ -131,6 +136,18 @@
 	@media (max-width: 520px) {
 		.stage-plate:global(.glass) {
 			padding: var(--space-5);
+		}
+	}
+	/* A short screen (a 320x568 phone, a phone on its side): the hero is three blocks stacked (card, clock, card)
+	   and the Ask button floats over the bottom, so the label under the clock must not end up beneath it. Tighter
+	   gaps and card padding give back about 24px, which clears it on the smallest phones. */
+	@media (max-height: 640px) {
+		.stage-main,
+		.stage-plate {
+			gap: var(--space-4);
+		}
+		.stage-plate:global(.glass) {
+			padding: var(--space-4);
 		}
 	}
 	.stage-eyebrow {
@@ -174,29 +191,6 @@
 		font-size: var(--type-secondary);
 		line-height: var(--leading-relaxed);
 		color: var(--text-secondary);
-	}
-	.stage-clock {
-		font-size: var(--font-size-clock);
-		font-weight: var(--fw-tap);
-		letter-spacing: var(--tracking-tightest);
-		line-height: var(--leading-tight);
-		font-variant-numeric: tabular-nums;
-		min-height: 1em;
-	}
-	.stage-clock .sec {
-		color: var(--text-secondary);
-	}
-	.stage-clock.urgent {
-		color: var(--accent-text);
-	}
-	.stage-clock.urgent .sec {
-		animation: stageBreathe 1s var(--ease) infinite;
-	}
-	.stage-clock-label {
-		font-size: var(--type-fine);
-		font-weight: var(--fw-small);
-		color: var(--text-secondary);
-		margin-top: var(--space-2);
 	}
 	/* The day bar. Thick enough that the SHAPE of the day reads at a glance. */
 	.stage-rail {

@@ -3,7 +3,7 @@
 
 	/** @type {{ M: import('#lib/schedule/home.js').StageModel, today: {y:number,m:number,d:number} }} */
 	let { M, today } = $props();
-	// Recomputes every tick, so "in 3:12" counts down instead of freezing (BUG-HOME-03).
+	// Recomputes every tick, so "in 12 min" counts down instead of freezing (BUG-HOME-03).
 	const cells = $derived(facts(M, today));
 </script>
 
@@ -16,7 +16,12 @@
 				<div class="fcell">
 					<div class="k">{c.k}</div>
 					<div class="v">{c.v}</div>
-					<div class="w">{c.w}</div>
+					{#if c.ws}
+						<!-- The compact count ("1h 40m") is for the eye; a screen reader gets it spelled out. -->
+						<div class="w"><span aria-hidden="true">{c.w}</span><span class="sr">{c.ws}</span></div>
+					{:else}
+						<div class="w">{c.w}</div>
+					{/if}
 				</div>
 			{/each}
 		</div>
@@ -24,6 +29,14 @@
 {/if}
 
 <style>
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
 	.facts-wrap {
 		container-type: inline-size;
 	}

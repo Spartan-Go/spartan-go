@@ -92,11 +92,40 @@ which is Adaptive glass's rule (the smallest tint that reaches 4.5:1 against the
 the worst possible photo, so it never has to measure the image; (3) copy on glass is `--text-primary`
 (secondary and accent text are remapped to it inside these surfaces, as in dialogs), and (4) content cards
 stay solid and are never put on a plate. Dialogs keep their own 70% tint over the scrim, and the Ask composer
-sits on a solid card. The countdown is one element (`role="timer"`, its text in `aria-label`) so it can be
-restyled, glass digits included, without changing how it is read. Checked on near-white, near-black,
+sits on a solid card. **The Home countdown** counts whole minutes, rounded up, never seconds
+(`countdownParts` in `src/lib/schedule/time.js`: `12 min`, `1h 05m`, `1d 16h`; the text changes once a minute and
+the element is untouched on the other 59 ticks). It is one element (`role="timer"`, `aria-label` spelled out as
+"12 minutes until the bell", the painted glyphs hidden from assistive tech), shown in one of three looks chosen by
+`src/lib/clock-style.js` and exposed as `data-clock-style`: `solid` (no wallpaper), `glass` (the design system's
+glass digits, cut out of a 1.15x copy of the photo under a light tint, only at 96 px or larger and only where the
+photo behind the clock passes the legibility test in `src/lib/legibility.js`) and `plate` (ink on a Regular glass
+capsule: a busy or bright ground, a screen too narrow for 96 px, reduced transparency, more contrast, forced
+colors). The test reads a 64-cell grid and a 256 px copy of the photo, once per photo and in memory only (the blob: URL
+of the photo, and the analysis, are freed when the wallpaper is removed), over the part of the photo behind the
+digits at every scroll offset where the clock can be seen, and the worst reading decides; its numbers and the
+calibration over 192 real renders are in that file's comment. Glass digits are a **documented exception to the design
+system's "large text needs 3:1"**: a fill of the ground plus an 18 to 26% white tint cannot reach it (about 2.4:1 at
+best, 1.6 to 2.5:1 measured from the pixels as drawn), so they are chosen only where the outline demonstrably reads and
+the plate (6.75:1 or better) is the fallback everywhere else. This needs the owner's sign-off, or the alternative (glass
+opt-in, or a stronger edge than the reference's recipe). Checked on near-white, near-black,
 checker/stripe, wide-band and busy test photos in both themes at 1280 and 390 px, on Home, Settings and
-Calendar, by sampling the real pixels behind every text box: no text sits bare on a photo, and all text on
-glass holds at least 5:1 (large text needs 3:1).
+Calendar, by sampling the real pixels behind every text box: no text sits bare on a photo except the glass
+countdown digits (which are the photo, tinted), and all other text on glass holds at least 5:1, except the small label chip
+under the clock, which measures 4.46:1 at its worst (a near-black photo in the light theme; 4.5:1 is the target).
+**Tokens are never read back as text.** The production build respells them (`rgba(...)` becomes `#rrggbbaa`, `780ms`
+becomes `.78s`), so script resolves a colour or a length through the browser (`src/lib/tokens.js`) and parses a time in
+either unit; `scripts/clock-smoke.mjs` is the check that runs a real Chrome against the BUILT app
+(`npm run build && npx vite preview --port 4173`, then `node scripts/clock-smoke.mjs http://localhost:4173`).
+**The countdown's change animation** (`src/lib/clock-roll.js`, the numbers in `src/lib/clock-motion.js`, whether it plays
+in `src/lib/clock-gate.js`): it stays inside the design system's motion rule, `--ease-spring`, no overshoot, no highlight, one
+glyph in 0.35 s (`--clock-roll-ms`). When the text changes only the glyphs that changed move (the old one drops and
+melts, the new one arrives; glass digits get an SVG melt filter, ink digits a small stretch). Several glyphs at once, or
+a new frame (a new size or look: "1h 00m" to "59 min" on a phone), dissolve as a group instead, so two readable numbers are
+never on screen together, and the zone's height and the label are FLIPped so the card below does not jump. Glass digits are
+animated in Chromium only (they are painted with `background-clip: text`, which WebKit has mis-painted on an animated
+element, untested here): in Safari and Firefox they simply change. A page that has just loaded, a hidden tab and a tab
+just woken never animate, and reduced motion is a 150 ms cross-fade. It is all Web Animations, so to scrub it, pause and
+seek in DevTools: `document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 200; })` (0 to about 400 ms).
 The lens (`src/lib/glass-lens.js`, ported from the design system's Lens page) bends the page at the rim
 of the floating capsules only (the top bar, the Ask button, the composer; height 16, amount 34 from the
 `--glass-lens-*` tokens): Chromium only, off under reduced transparency or more contrast, and every other
@@ -109,7 +138,8 @@ words. To add one for a release, give its `CHANGELOG` entry in `src/lib/changelo
 `highlights` (`icon` from `icons.js`, a 3 to 6 word `title`, ONE short `text` sentence a 12 year old
 understands); `whatsnew.spec.js` fails if one is missing. Which update a phone is shown is
 `decideWhatsNew` in `src/lib/whatsnew.js` (pure, tested): a brand-new phone gets nothing and is recorded as
-up to date, a phone with data but no record gets the current update, a phone that skipped versions gets only
+up to date, a phone with data but no record gets the current update (when that is a small one it gets no card and is
+recorded as up to date, so a phone last opened before 2.2 never sees 2.2's card: a known edge), a phone that skipped versions gets only
 the newest medium or large one, and the same version is never shown twice. The decision is made in
 `+layout.svelte` before anything else writes to storage (a share-link import or the first calendar sync
 would make a new phone look like a returning one), the card waits about a second after the app is up, and it
@@ -229,14 +259,18 @@ Use the same `STATS_DEV_DIR` for the seed (`--dir`) and the dev server if you do
 
 ## AI keys
 
-The briefing and Ask use free tiers only (GLM first, then Gemini). Set these in
-Netlify under Site configuration → Environment variables, or in a local `.env`:
+Ask answers from the app's own offline engine first (see "Ask, offline" below). Only
+when the engine is not sure does the server call an online model, and the daily
+briefing uses it too. That model is GLM, on its free tier. Gemini was removed on
+2026-11-14: `GOOGLE_API_KEY` and `GEMINI_API_KEY` are ignored. Set this in Netlify
+under Site configuration → Environment variables, or in a local `.env`:
 
 - `ZHIPU_API_KEY` (GLM)
-- `GOOGLE_API_KEY` (Gemini)
 
-No paid model is ever called unless `LLM_ALLOW_PAID=1` is set. Keys stay on the
-server; none of them reach the browser bundle.
+With no key at all, `/api/ask` and `/api/summary` answer 503: the briefing is then
+written on the phone, and Ask says it could not reach the assistant. No paid model
+is ever called unless `LLM_ALLOW_PAID=1` is set. Keys stay on the server; none of
+them reach the browser bundle.
 
 ## Ask, offline
 

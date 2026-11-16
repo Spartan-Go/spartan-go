@@ -11,7 +11,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
-const KEY_NAMES = /^(ZHIPU|GLM|GOOGLE|GEMINI|XIAOMI|MOONSHOT|KIMI|DASHSCOPE|QWEN|LLM)_/;
+// Gemini was removed from the chain on 2026-11-14, so GOOGLE_* / GEMINI_* are not loaded.
+const KEY_NAMES = /^(ZHIPU|GLM|XIAOMI|MOONSHOT|KIMI|DASHSCOPE|QWEN|LLM)_/;
 const SOURCES = [
 	path.join(os.homedir(), 'ai-server/start.sh'),
 	path.join(import.meta.dirname, '.env')

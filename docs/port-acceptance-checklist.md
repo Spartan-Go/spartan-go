@@ -1,5 +1,7 @@
 # Spartan Go: SvelteKit port acceptance checklist
 
+> Historical checklist. Note, 2026-11-14: Gemini was removed from the AI chain by the owner's decision, so API-33, API-35 and API-36 no longer describe it (the free chain is GLM, plus an optional custom provider); BUG-API-03 is fixed in `src/lib/server/llm.js`.
+
 This list is the acceptance gate for the port. The port is not done until every item outside the LEGACY BUGS section passes. Each LEGACY BUG item needs an explicit decision (fix, keep as-is, or drop) recorded against its ID before sign-off. None may be dropped silently.
 
 Unless another file is named, every `src:` line number refers to `legacy/index.html` (1846 lines). Abbreviations: SW = `legacy/serviceWorker.js`, MF = `legacy/manifest.json`, NT = `legacy/netlify.toml`. Function files are under `legacy/netlify/functions/`: `calendar.js`, `summary.js`, `ask.js` and `_llm.js`.

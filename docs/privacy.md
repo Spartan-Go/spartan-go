@@ -250,11 +250,16 @@ In detail, checked against the code:
 - Ask first tries to answer from the schedule on the phone itself, with no network. Only when that cannot answer does the
   question go to the server (`/api/ask`). The server sends the question and a fact sheet to the AI provider: today's date and
   time, the grade group and lunch, today's schedule (with the class name, room and teacher the student saved, if any), the next
-  three weeks of day types and events, and the student's saved class names. It uses GLM (Zhipu) first and Google Gemini second, on
-  their free tiers.
+  three weeks of day types and events, and the student's saved class names. The provider is GLM, a model from Zhipu AI (also called
+  Z.ai), on its free tier. Google's Gemini was the second provider until 2026-11-14 and is not used any more: the server ignores any Google key.
+  If the site's owner sets up a provider of their own, the app tries that one before GLM. Paid providers are contacted only if the
+  owner switches them on. With no provider set up, nothing is sent, and Ask says it could not reach the assistant.
 - The daily briefing sends the day's schedule (period names and times, including saved class names), calendar events and the week
-  ahead.
-- There is no account and no ID in either. The app's own server does not store the question or the answer.
+  ahead, to the same provider.
+- When the server reads the school's public calendar, it can also send a few event titles its own rules cannot place (for example
+  "Homecoming Assembly") to the same provider, to sort them into day types. Those titles come from the school's calendar, not from
+  a student, and nothing from the phone goes with them.
+- There is no account and no ID in any of these. The app's own server does not store the question or the answer.
 - The AI providers have their own terms and their own handling of what they receive. The app cannot control that.
 - If a student has set up Chrome's on-device AI, Ask can answer with it, and then nothing leaves the phone.
 

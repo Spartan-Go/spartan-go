@@ -3,7 +3,17 @@
  * row. Pure functions of their inputs — no DOM.
  */
 import { SCHEDULE, SCHEDULE_LABELS } from './data.js';
-import { dateKey, weekdayOf, minutesOfDay, addDays, fmtDate, clockParts } from './time.js';
+import {
+	dateKey,
+	weekdayOf,
+	minutesOfDay,
+	addDays,
+	fmtDate,
+	countdownText,
+	countdownParts,
+	countdownSpoken,
+	schoolInstant
+} from './time.js';
 import {
 	buildPeriods,
 	nameOf,
@@ -49,10 +59,11 @@ export function stageModel(p) {
 		if (next) {
 			state = 'Next school day';
 			title = relativeDayName(next.y, next.m, next.d, next.days);
+			// Between real instants, not wall clocks: across the two clock changes of the year the day is 23 or 25
+			// hours long, and the wall-clock difference was an hour out until 3 AM Sunday.
 			away =
-				(Date.UTC(next.y, next.m - 1, next.d) +
-					next.dayStart * 60000 -
-					(Date.UTC(p.y, p.m - 1, p.d) + nowMin * 60000)) /
+				(schoolInstant(next.y, next.m, next.d, next.dayStart) -
+					schoolInstant(p.y, p.m, p.d, nowMin)) /
 				60000;
 			label =
 				'until first bell ' +
@@ -100,6 +111,34 @@ export function stageModel(p) {
 	};
 }
 /** @typedef {ReturnType<typeof stageModel>} StageModel */
+
+/**
+ * What the big Home countdown shows, as strings and a boolean, so nothing downstream runs until the text really
+ * changes (once a minute). Whole minutes, rounded up, never seconds: to the next bell in school, or in days and
+ * hours to the next first bell on a day off.
+ *   main, tail   the digits ("12" + "min", "1h" + "05m"); empty when there is no countdown
+ *   spoken       "12 minutes", for assistive tech, from the same rounded-up minute
+ *   urgent       the last minute of a school countdown (never on a day off: that count is hours, not a bell)
+ *   hasClock     whether there is a countdown at all
+ * @param {Pick<StageModel, 'target' | 'nowMin' | 'away'>} M
+ */
+export function clockModel(M) {
+	const mins = M.target !== null ? M.target - M.nowMin : M.away;
+	const parts = mins == null ? null : countdownParts(mins);
+	return {
+		main: parts?.main ?? '',
+		tail: parts?.tail ?? '',
+		spoken: mins == null ? '' : countdownSpoken(mins),
+		urgent: M.target !== null && mins != null && mins <= 1,
+		hasClock: parts !== null
+	};
+}
+
+/**
+ * The timer's accessible name: the time in words, then what it counts to ("12 minutes until the bell").
+ * @param {string} spoken @param {string} label
+ */
+export const clockName = (spoken, label) => (spoken + ' ' + label).trim();
 
 /** The line under the headline. @param {StageModel} M */
 export function stageMeta(M) {
@@ -161,16 +200,19 @@ export function weekStrip(today) {
  * @param {StageModel} M @param {Ymd} today
  */
 export function facts(M, today) {
-	/** @type {{k:string,v:string,w:string}[]} */
+	/** @type {{k:string,v:string,w:string,ws?:string}[]} */
 	const cells = [];
 	const nxt = M.periods.find((x) => !x.passing && x.start > M.nowMin);
 	if (nxt) {
-		const c = clockParts(nxt.start - M.nowMin);
 		const r = roomLine(nxt);
 		cells.push({
 			k: 'Next',
 			v: nameOf(nxt),
-			w: fmtTime(nxt.start) + ' · in ' + c.main + ':' + c.sec + (r ? ' · ' + r : '')
+			// Minutes only, the same rounded-up number as the big clock ("in 12 min", "in 1h 05m").
+			w: fmtTime(nxt.start) + ' · in ' + countdownText(nxt.start - M.nowMin) + (r ? ' · ' + r : ''),
+			// The same line with the count spelled out, for a screen reader ("in 1 hour 40 minutes", not "in 1h 40m").
+			ws:
+				fmtTime(nxt.start) + ' · in ' + countdownSpoken(nxt.start - M.nowMin) + (r ? ' · ' + r : '')
 		});
 	} else if (M.next) {
 		const f = M.next.real[0];

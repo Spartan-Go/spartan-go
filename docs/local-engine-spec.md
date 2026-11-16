@@ -1,5 +1,7 @@
 # Spartan Go — Local Answer Engine, Unified Implementable Spec
 
+> Historical spec. Note, 2026-11-14: the online model an unanswered question goes to is GLM (plus an optional custom provider); Gemini was removed by the owner's decision (see `src/lib/server/llm.js`).
+
 Grounded against `~/IDK/spartan-go/index.html` (1846 lines; `askLocal` at 1006, `askSubmit` at 1113, `stageModel` at 1177, helpers 940–1000 and 1465–1495). Everything below drops into that file between lines 1005 and 1036, replacing `askLocal`.
 
 ---

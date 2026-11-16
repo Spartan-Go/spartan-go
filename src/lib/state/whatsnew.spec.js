@@ -4,9 +4,13 @@
  * live.spec.js: a brand-new phone, a returning one, dismissal, and blocked site data.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { APP_VERSION } from '#lib/changelog.js';
+import { APP_VERSION, CHANGELOG } from '#lib/changelog.js';
+import { hasCard } from '#lib/whatsnew.js';
 
 const SEEN = 'spartan.seen';
+// The newest update that HAS a card. The running version (2.3) is a small update: it is recorded silently and
+// shows no card, so the card-flow tests below run as of the version that does (the real changelog's 2.2).
+const CARD = '2.2';
 const DATA_KEYS = [
 	'spartan.settings',
 	'spartan.names',
@@ -80,8 +84,8 @@ describe('a returning phone with no recorded version', () => {
 			const { planWhatsNew, whatsNew, store } = await boot({
 				[key]: key.endsWith('wallpaper') ? 'data:image/jpeg;base64,AAAA' : '{}'
 			});
-			planWhatsNew();
-			expect(whatsNew.entry?.v).toBe(APP_VERSION);
+			planWhatsNew(CARD);
+			expect(whatsNew.entry?.v).toBe(CARD);
 			// Not recorded until it is dismissed.
 			expect(store.has(SEEN)).toBe(false);
 		});
@@ -89,28 +93,28 @@ describe('a returning phone with no recorded version', () => {
 
 	it('records the version when the card is dismissed, and never shows it again after a reload', async () => {
 		const a = await boot({ 'spartan.settings': '{"grade":"highSchool"}' });
-		a.planWhatsNew();
-		expect(a.whatsNew.entry?.v).toBe(APP_VERSION);
+		a.planWhatsNew(CARD);
+		expect(a.whatsNew.entry?.v).toBe(CARD);
 		a.whatsNew.open = true;
-		a.markWhatsNewSeen();
+		a.markWhatsNewSeen(CARD);
 		expect(a.whatsNew.entry).toBeNull();
 		expect(a.whatsNew.open).toBe(false);
-		expect(a.store.peek(SEEN)).toBe(APP_VERSION);
+		expect(a.store.peek(SEEN)).toBe(CARD);
 
 		const b = await boot({
 			'spartan.settings': '{"grade":"highSchool"}',
 			[SEEN]: a.store.peek(SEEN)
 		});
-		b.planWhatsNew();
+		b.planWhatsNew(CARD);
 		expect(b.whatsNew.entry).toBeNull();
 	});
 
 	it('shows the card again if it was never dismissed (the tab was closed first)', async () => {
 		const a = await boot({ 'spartan.settings': '{}' });
-		a.planWhatsNew();
+		a.planWhatsNew(CARD);
 		const b = await boot({ 'spartan.settings': '{}' });
-		b.planWhatsNew();
-		expect(b.whatsNew.entry?.v).toBe(APP_VERSION);
+		b.planWhatsNew(CARD);
+		expect(b.whatsNew.entry?.v).toBe(CARD);
 	});
 });
 
@@ -119,10 +123,10 @@ describe('a second tab of the app', () => {
 		const { planWhatsNew, isWhatsNewDue, whatsNew, store } = await boot({
 			'spartan.settings': '{}'
 		});
-		planWhatsNew();
-		expect(isWhatsNewDue()).toBe(true); // nothing recorded yet: still due
-		store.setItem(SEEN, APP_VERSION); // the other tab pressed "Got it"
-		expect(isWhatsNewDue()).toBe(false);
+		planWhatsNew(CARD);
+		expect(isWhatsNewDue(CARD)).toBe(true); // nothing recorded yet: still due
+		store.setItem(SEEN, CARD); // the other tab pressed "Got it"
+		expect(isWhatsNewDue(CARD)).toBe(false);
 		expect(whatsNew.entry).toBeNull();
 	});
 
@@ -181,10 +185,10 @@ describe('a phone that skipped versions', () => {
 
 	it('replaces an unreadable record when the card is dismissed', async () => {
 		const a = await boot({ 'spartan.settings': '{}', [SEEN]: 'garbage' });
-		a.planWhatsNew();
-		expect(a.whatsNew.entry?.v).toBe(APP_VERSION);
-		a.markWhatsNewSeen();
-		expect(a.store.peek(SEEN)).toBe(APP_VERSION);
+		a.planWhatsNew(CARD);
+		expect(a.whatsNew.entry?.v).toBe(CARD);
+		a.markWhatsNewSeen(CARD);
+		expect(a.store.peek(SEEN)).toBe(CARD);
 	});
 
 	it('writes nothing but spartan.seen, and leaves every other key as it was', async () => {
@@ -210,5 +214,43 @@ describe('blocked site data (private mode)', () => {
 		expect(() => planWhatsNew()).not.toThrow();
 		expect(whatsNew.entry).toBeNull();
 		expect(() => markWhatsNewSeen()).not.toThrow();
+	});
+});
+
+describe('the running version, through the real boot path (no overrides)', () => {
+	// Everything above runs the card flow as of an update that has a card. This one runs APP_VERSION and the real
+	// CHANGELOG, so a release that ships a small update is checked end to end too.
+	const running = CHANGELOG[0];
+
+	it('is the newest entry of the changelog', () => {
+		expect(running.v).toBe(APP_VERSION);
+	});
+	it('a returning phone with no record is shown the running update if it has a card, else it is recorded silently', async () => {
+		// A known edge, not a bug: a phone that has data but never recorded a version (it was last opened before the
+		// card existed) is shown only the CURRENT update. When that update is small it never sees the older large
+		// card (2.2's); it is recorded as up to date.
+		const { planWhatsNew, whatsNew, store } = await boot({ 'spartan.settings': '{}' });
+		planWhatsNew();
+		if (hasCard(running)) {
+			expect(whatsNew.entry?.v).toBe(APP_VERSION);
+			expect(store.has(SEEN)).toBe(false);
+		} else {
+			expect(whatsNew.entry).toBeNull();
+			expect(store.peek(SEEN)).toBe(APP_VERSION);
+		}
+	});
+	it('a phone that last saw 2.1 is shown the newest update that has a card, whatever the running version', async () => {
+		const { planWhatsNew, whatsNew } = await boot({ 'spartan.settings': '{}', [SEEN]: '2.1' });
+		planWhatsNew();
+		expect(whatsNew.entry?.v).toBe(CARD);
+	});
+	it('a phone already at the running version gets nothing', async () => {
+		const { planWhatsNew, whatsNew, store } = await boot({
+			'spartan.settings': '{}',
+			[SEEN]: APP_VERSION
+		});
+		planWhatsNew();
+		expect(whatsNew.entry).toBeNull();
+		expect(store.peek(SEEN)).toBe(APP_VERSION);
 	});
 });

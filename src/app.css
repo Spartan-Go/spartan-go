@@ -91,6 +91,31 @@
 		0.8
 	); /* light dialog over a photo: 70% reads lower there */
 
+	/* ===== THE HOME CLOCK OVER A PHOTO (the design system's Glass text page; src/lib/clock-style.js) =====
+	   Glass digits: cut out of a copy of the photo magnified 1.15x, under this light tint, with a 1.5px edge
+	   (--glass-border-clear) and a soft shadow. The page's own tokens: tint .26 light / .18 dark, shadow .30
+	   (its code sample rounds them to .28 and .25). The plate is a Regular glass capsule, this much padding
+	   either side (src/lib/components/StageClock.svelte reads it to size the digits). */
+	--clock-glass-tint: rgba(255, 255, 255, 0.26);
+	--clock-glass-shadow: rgba(0, 0, 0, 0.3);
+	--clock-plate-pad: var(--space-6);
+	/* The change animation (src/lib/clock-roll.js), inside the design system's motion rule (--ease-spring, no
+	   overshoot, 0.35s at most for one glyph). Time for one glyph to roll and settle; the window a glyph rolls
+	   through (this much past its line box on each side, taken back by a negative margin so nothing moves) and
+	   the soft edge of that window (a mask, like the blur bands': it clips, it paints nothing); how far the
+	   incoming and outgoing glyph travel, and how far a group (several glyphs, or a new frame) sinks; the blur of
+	   a rolling ink digit (the material's 3px) and the melt (the blur of a glass digit at its peak, which the melt
+	   filter turns into a liquid edge; the material's 8px). */
+	--clock-roll-ms: 350ms;
+	--clock-win-y: 0.16em;
+	--clock-win-x: 0.12em;
+	--clock-win-fade: 0.15em;
+	--clock-travel-in: 0.5em;
+	--clock-travel-out: 0.34em;
+	--clock-travel-group: 0.18em;
+	--clock-melt: 8px;
+	--clock-blur: 3px;
+
 	/* ===== v19 ADDITIONS (2026-11-06): ink, selection, controls, press glass, toast, icons, springs ===== */
 	--link: #0055b3; /* link text on every surface, underlined in running text: 6.5:1 on #f5f5f7, 7.1:1 on white */
 	--caret: var(--text-primary); /* the text caret is the ink, never --accent-fill */
@@ -345,6 +370,7 @@
 	--blk-break: #6a6a72;
 	--blk-none: #6a6a72;
 	--wallpaper-wash: rgba(0, 0, 0, 0.38);
+	--clock-glass-tint: rgba(255, 255, 255, 0.18);
 	--viz-1: #3987e5;
 	--viz-2: #d95926;
 	--viz-3: #199e70;
@@ -393,6 +419,7 @@
 		--blk-break: #6a6a72;
 		--blk-none: #6a6a72;
 		--wallpaper-wash: rgba(0, 0, 0, 0.38);
+		--clock-glass-tint: rgba(255, 255, 255, 0.18);
 		--viz-1: #3987e5;
 		--viz-2: #d95926;
 		--viz-3: #199e70;
@@ -1632,6 +1659,233 @@ body:has(dialog[open]) {
 	padding: var(--space-3) var(--space-5);
 	margin-inline: auto;
 }
+/* ===== THE HOME CLOCK (Stage > StageClock) — one element, three looks, all styled here, keyed by
+   data-clock-style (src/lib/clock-style.js chooses it):
+     solid  no wallpaper: big ink digits on the flat ground, the tail in --text-secondary.
+     glass  a wallpaper, digits of 96px or more, a calm ground behind them: the digits are cut out of a
+            magnified copy of the photo (the design system's Glass text page).
+     plate  a wallpaper, but not calm enough or not wide enough: the time in ink on a Regular glass capsule.
+   Each glyph is its own slot (.glyph) that paints its own part of the copy, so a slot can be animated alone. */
+.stage-clock {
+	font-family: var(--font-display);
+	font-size: var(--font-size-clock);
+	font-weight: var(--fw-tap);
+	letter-spacing: var(--tracking-tightest);
+	line-height: var(--leading-tight);
+	font-variant-numeric: tabular-nums;
+	min-height: 1em;
+}
+.stage-clock .run {
+	display: flex;
+	align-items: baseline;
+	width: max-content; /* its natural width, so the zone can measure it */
+	position: relative; /* the slots' offsetLeft is read against it */
+	white-space: nowrap;
+}
+.stage-clock .glyph {
+	flex: none;
+	position: relative;
+	/* The window a glyph rolls through while it changes (src/lib/clock-roll.js): a little past the line box on every
+	   side, as padding that the same negative margin takes back, so the layout is exactly what it was without it. */
+	padding: var(--clock-win-y) var(--clock-win-x);
+	margin: calc(-1 * var(--clock-win-y)) calc(-1 * var(--clock-win-x));
+}
+/* The character itself. It is its own box so it can move inside its slot; an outgoing copy (.ghost) sits on
+   top of it for the length of the change and is removed after. */
+.stage-clock .g {
+	display: block;
+}
+.stage-clock .g.ghost {
+	position: absolute;
+	top: var(--clock-win-y);
+	left: var(--clock-win-x);
+	pointer-events: none;
+}
+.stage-clock .g.ghost::before {
+	content: attr(data-ch);
+}
+/* A slot that has left the line ("10 min" to "9 min" loses the tens): only its outgoing copy is left, held
+   where it was. */
+.stage-clock .glyph[data-ghost] {
+	position: absolute;
+	box-sizing: border-box;
+	margin: 0;
+	pointer-events: none;
+}
+.stage-clock [data-part='tail'] {
+	color: var(--text-secondary);
+}
+.stage-clock.urgent {
+	color: var(--accent-text);
+}
+/* The last minute: the tail breathes, slowly (a calm version of the old second-by-second pulse). */
+.stage-clock.urgent [data-part='tail'] {
+	animation: stageBreathe 2.4s var(--ease) infinite;
+}
+.stage-clock-label {
+	font-size: var(--type-fine);
+	font-weight: var(--fw-small);
+	color: var(--text-secondary);
+	margin-top: var(--space-2);
+}
+/* The last minute, on every look: the label turns semibold. The accent colour of the digits is lost on the glass
+   look (transparent digits) and the plate (ink), and the tail's breathing is removed by reduced motion, so the cue
+   is neither colour nor motion. */
+.stage-clock-label.urgent {
+	font-weight: var(--fw-tap);
+}
+/* The measuring copy: out of the flow, never painted, at the size and weight the glass digits are measured at. */
+.stage-time {
+	position: relative;
+}
+.clock-probe-box {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 0;
+	height: 0;
+	overflow: hidden;
+	visibility: hidden;
+	pointer-events: none;
+}
+.stage-clock.clock-probe {
+	font-size: 100px;
+	font-weight: var(--fw-hero);
+}
+/* A countdown whose look is not known yet (the photo is still being measured) is held back, then fades in
+   with the photo, so the clock never flashes one look and swaps to another. */
+.stage-time[data-clock-pending] > * {
+	opacity: 0;
+}
+.stage-time > * {
+	transition: opacity var(--t-med);
+}
+/* With a wallpaper the zone is its own band between two cards: the digits (bare, or on their capsule) and the
+   label chip under them. */
+.stage-time[data-clock-style='glass'],
+.stage-time[data-clock-style='plate'] {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-3);
+}
+.stage-time[data-clock-style='glass'] .stage-clock-label,
+.stage-time[data-clock-style='plate'] .stage-clock-label {
+	margin-top: 0;
+}
+
+/* PLATE: the capsule the time sits on. A glass element on the photo, so the plate tint and the ink come
+   from .plate above (secondary and accent text read as --text-primary on it). The digits size to the column
+   (src/lib/clock-style.js) but never past the token. Reduced transparency makes it the solid 97% surface
+   like every other .glass. */
+.glass.plate-clock {
+	width: fit-content;
+	max-width: 100%;
+	padding: var(--space-3) var(--clock-plate-pad);
+	border-radius: var(--radius-pill);
+	/* A minute count keeps the width of a two-digit minute at 9 min (src/lib/components/StageClock.svelte sets
+	   --clock-plate-min, a border-box width), so the capsule does not snap narrower while the digits are still animating. */
+	box-sizing: border-box;
+	min-width: var(--clock-plate-min, 0px);
+}
+.glass.plate-clock .run {
+	margin-inline: auto;
+}
+.stage-clock[data-clock-style='plate'] {
+	font-size: min(var(--font-size-clock), var(--clock-fit-plate, var(--font-size-clock)));
+	color: var(--text-primary);
+}
+
+/* GLASS: digits cut out of the photo. The glyph paints, from the top: the glass tint, the theme's wash (the
+   ground it copies is the photo UNDER the wash, which is what the real page shows), then the photo itself,
+   enlarged 1.15x about the digits' centre by src/lib/glass-ground.js (--ground-*, --slot-*). The tint and wash
+   are the reference's flat-colour layers (a gradient of one colour), the only gradient in the system; the
+   photo is a blob: URL set through the CSSOM. Edge 1.5px and a soft shadow around the whole run. */
+.stage-clock[data-clock-style='glass'] {
+	font-size: var(--clock-fit-glass, 96px);
+	font-weight: var(--fw-hero);
+	letter-spacing: var(--tracking-tightest);
+	-webkit-user-select: none;
+	user-select: none;
+}
+.stage-clock[data-clock-style='glass'] .run {
+	filter: drop-shadow(0 6px 14px var(--clock-glass-shadow));
+}
+.stage-clock[data-clock-style='glass'] .g {
+	color: transparent;
+	-webkit-background-clip: text;
+	background-clip: text;
+	background-repeat: no-repeat;
+	background-image:
+		linear-gradient(var(--clock-glass-tint), var(--clock-glass-tint)),
+		linear-gradient(var(--wallpaper-wash), var(--wallpaper-wash)), var(--ground-img, none);
+	background-size:
+		100% 100%,
+		100% 100%,
+		var(--ground-w, 100%) var(--ground-h, 100%);
+	/* The photo stays where the ground is while the glyph moves: --rx, --ry and --gy (the glyph's slide and roll
+	   while it changes, 0 at rest) are taken back out of the photo's position. */
+	background-position:
+		0 0,
+		0 0,
+		calc(var(--ground-x, 0px) - var(--slot-x, 0px) - var(--rx, 0px))
+			calc(var(--ground-y, 0px) - var(--slot-y, 0px) - var(--ry, 0px) - var(--gy, 0px));
+	-webkit-text-stroke: 1.5px var(--glass-border-clear);
+}
+
+/* ---- THE CHANGE ANIMATION (src/lib/clock-roll.js; the numbers are in src/lib/clock-motion.js).
+   Everything below exists only while a glyph is changing: the script sets data-rolling on the slots that
+   move and removes it at the end. Animations are Web Animations on the glyph elements, so
+   document.getAnimations() can pause them and seek to any frame. The melt (a filter on the slot) and the
+   blur (on each glyph) are animated by the same means: nothing runs per frame in script, and at rest none
+   of this is applied.
+   --rx and --ry: a slot sliding to its new place; --gy: a glyph rolling inside its slot. The slide is
+   inherited (the glyph inside reads it to hold the photo still), the roll is not. Easing is --ease-spring and
+   --ease only; the window mask is a clip like the blur bands' masks, not a visible gradient, and there is no
+   highlight: the 0.5px edge and the specular pair stay the only ones. */
+@property --rx {
+	syntax: '<length>';
+	inherits: true;
+	initial-value: 0px;
+}
+@property --ry {
+	syntax: '<length>';
+	inherits: true;
+	initial-value: 0px;
+}
+@property --gy {
+	syntax: '<length>';
+	inherits: false;
+	initial-value: 0px;
+}
+/* The window: a glyph rolling out fades at the top edge and one rolling in appears from the bottom edge, so no
+   digit ever lands on the card above or the label below. */
+.stage-clock .glyph[data-rolling] {
+	-webkit-mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		var(--mask-opaque) var(--clock-win-fade),
+		var(--mask-opaque) calc(100% - var(--clock-win-fade)),
+		transparent 100%
+	);
+	mask-image: linear-gradient(
+		to bottom,
+		transparent 0,
+		var(--mask-opaque) var(--clock-win-fade),
+		var(--mask-opaque) calc(100% - var(--clock-win-fade)),
+		transparent 100%
+	);
+}
+.stage-clock .glyph[data-rolling] .g {
+	will-change: translate, scale, opacity;
+}
+/* Glass digits are moved by custom properties (not by a translate animation) so the photo inside can be held still. */
+.stage-clock[data-clock-style='glass'] .glyph[data-rolling] {
+	translate: var(--rx, 0px) var(--ry, 0px);
+}
+.stage-clock[data-clock-style='glass'] .glyph[data-rolling] .g {
+	translate: 0 var(--gy, 0px);
+}
 /* A page enters by moving only while a wallpaper is on: an opacity animation makes the page a backdrop
    root, and the plates would have no photo to blur until it ended. */
 [data-wallpaper] .page.enter {
@@ -1646,9 +1900,11 @@ body:has(dialog[open]) {
 	}
 }
 
-/* Reduced transparency or more contrast: every glass surface is the near-solid
-   97% surface, blur and highlight off, and the nav and edge bands stop blurring. */
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+/* Reduced transparency, more contrast or forced colors: every glass surface is the near-solid
+   97% surface, blur and highlight off, and the nav and edge bands stop blurring. (Forced colors leaves a
+   translucent ::before alone, so the capsule behind the Home clock would stay see-through under the UA's
+   text backplates.) */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
 	.glass::before {
 		background: var(--modal-bg) !important;
 		-webkit-backdrop-filter: none !important;
