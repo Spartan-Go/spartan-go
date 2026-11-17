@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { weekStrip } from '#lib/schedule/home.js';
 	import { cellLabel, typeColor } from '#lib/schedule/engine.js';
+	import { dayLabel } from '#lib/schedule/daylabel.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 
 	/** @type {{ today: {y:number,m:number,d:number} }} */
@@ -23,7 +24,16 @@
 	</div>
 	<div class="wk-strip">
 		{#each w.days as x (x.d)}
-			<button class="wk-cell" class:today={x.today} class:off={x.off} onclick={() => open(x)}>
+			<!-- The visible "M16" and the bar say little to a screen reader: the name is the whole day, as the calendar's
+			     cells are named, and today is marked aria-current (foundations/accessibility: no meaning rests on colour). -->
+			<button
+				class="wk-cell"
+				class:today={x.today}
+				class:off={x.off}
+				aria-current={x.today ? 'date' : undefined}
+				aria-label={dayLabel(x)}
+				onclick={() => open(x)}
+			>
 				<span class="d"
 					>{x.letter}<b>{x.d}</b>{#if x.evs}<span class="dot"></span>{/if}</span
 				>
@@ -69,11 +79,19 @@
 		color: inherit;
 		text-align: left;
 		cursor: pointer;
+		transition: transform 0.12s var(--ease);
+	}
+	/* The press (foundations/motion: transform: scale(0.97), 0.12s). The global reduced-motion block releases it. */
+	.wk-cell:active {
+		transform: scale(0.97);
 	}
 	.wk-cell .d {
 		font-family: var(--font-numeric);
 		font-size: var(--font-size-sm);
 		font-weight: var(--fw-caps);
+		line-height: var(
+			--leading-normal
+		); /* the uppercase label role: 1.3 (the button would hand it the body's 1.65) */
 		letter-spacing: var(--tracking-wide);
 		text-transform: uppercase;
 		color: var(--text-secondary);
@@ -143,7 +161,11 @@
 	.wk-cell.off .bar {
 		opacity: 0.45;
 	}
-	.wk-cell:hover .t {
+	/* Hover moves the day's own label from secondary to primary ink (README Interaction), as the schedule word already
+	   did: on a usual day that word is empty, so the letter and number are what answers the pointer. Today keeps its accent. */
+	.wk-cell:hover .t,
+	.wk-cell:not(.today):hover .d,
+	.wk-cell:not(.today):hover .d b {
 		color: var(--text-primary);
 	}
 </style>

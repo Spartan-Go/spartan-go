@@ -551,15 +551,22 @@
 		</div>
 	</div>
 
-	<div class="footer plate plate-note" class:glass={wallpaper.src}>
+	<!-- The credit lines the design system prints in its own footer (foundations/icons), word for word: the licence is a
+	     link, and the changes made to the icons are listed (CC BY asks for both). -->
+	<footer class="footer plate plate-note" class:glass={wallpaper.src}>
 		<span
-			>Made by a student · inspired by LCHS Go<br />Icons: Solar Icon Set, CC BY 4.0, modified<br
-			/>Fonts: Quicksand and Nunito,
+			>Made by a student · inspired by LCHS Go<br />Icons: Solar Icon Set,
+			<a
+				class="link"
+				href="https://creativecommons.org/licenses/by/4.0/"
+				target="_blank"
+				rel="noopener">CC BY 4.0</a
+			>, modified (resized, recoloured, secondary tone 0.45).<br />Fonts: Quicksand and Nunito,
 			<a class="link" href={asset('licenses/OFL.txt')} target="_blank" rel="noopener"
 				>SIL Open Font License 1.1</a
-			></span
+			>.</span
 		>
-	</div>
+	</footer>
 </div>
 
 <style>
@@ -780,7 +787,7 @@
 		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
 		color: var(--text-secondary);
-		line-height: var(--leading-loose);
+		line-height: var(--leading-relaxed); /* fine print: 1.5 (foundations/typography) */
 		/* The credits are long lines on a 320px phone: each wraps in two even halves. */
 		text-wrap: balance;
 	}

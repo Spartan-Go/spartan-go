@@ -170,8 +170,6 @@
 		startClock();
 		// Press glass: every [data-glass-interact], now and later (events are delegated).
 		const detachGlass = attach();
-		// From here on a theme switch fades the ground; the first paint never did.
-		const ready = requestAnimationFrame(() => (document.documentElement.dataset.ready = ''));
 		// Drop the query so a reload doesn't import again. Through the router,
 		// not history.replaceState, which SvelteKit's history would overwrite.
 		if (deepLink)
@@ -190,7 +188,6 @@
 		// them on and the server says collection is on (src/lib/state/stats.svelte.js). Never on /admin.
 		const stopStats = startStats();
 		return () => {
-			cancelAnimationFrame(ready);
 			detachGlass();
 			stopStats();
 		};
@@ -205,6 +202,16 @@
 {/if}
 
 {#if !bare}
+	<!-- components/bars: "Add a skip link before the bar." It is the first thing Tab reaches; it moves focus to <main>
+	     (the hash alone would also scroll the router) and shows only while it has focus. -->
+	<a
+		class="skip"
+		href="#main"
+		onclick={(e) => {
+			e.preventDefault();
+			document.getElementById('main')?.focus();
+		}}>Skip to content</a
+	>
 	<div class="nav-band" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 	<div class="edge-blur edge-blur--top" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 	<div class="edge-blur edge-blur--bottom" aria-hidden="true">
@@ -216,7 +223,7 @@
      The lens bends the page at the capsule's rim (Chromium, floating capsules only). -->
 	<header class="site-header site-header--media glass" data-material="clear" use:lens>
 		<div class="hdr-inner">
-			<div class="brand"><b>Spartan <span>Go</span></b></div>
+			<a class="brand" href={resolve('/')}><b>Spartan <span>Go</span></b></a>
 			<nav class="tabs" aria-label="Primary">
 				{#each NAV as n (n.path)}
 					<a
@@ -230,9 +237,10 @@
 		</div>
 	</header>
 
-	<aside class="site-sidebar glass" data-material="standard" aria-label="Sidebar">
+	<!-- Regular material (blur 8), the sidebar's own (components/sidebar: Preset Standard, Material Regular). -->
+	<aside class="site-sidebar glass" data-material="regular" aria-label="Sidebar">
 		<div class="sb-inner">
-			<div class="sb-brand"><b>Spartan <span>Go</span></b></div>
+			<a class="sb-brand" href={resolve('/')}><b>Spartan <span>Go</span></b></a>
 			<nav class="sb-nav" aria-label="Primary">
 				{#each NAV as n (n.path)}
 					<a
@@ -256,7 +264,7 @@
 	</aside>
 {/if}
 
-<main class:bare>
+<main id="main" tabindex="-1" class:bare>
 	{#key page.url.pathname}<section class="page" class:enter={navigated && !bare}>
 			{@render children()}
 		</section>{/key}

@@ -109,7 +109,7 @@
 		font-weight: var(--fw-small);
 		color: var(--text-secondary);
 		margin-top: var(--space-1);
-		line-height: var(--leading-normal);
+		line-height: var(--leading-relaxed); /* fine print: 1.5 (foundations/typography roles) */
 		/* "Mon, Nov 23 · in 7 days" in a 128px cell breaks between its parts (keepParts, src/lib/wrap.js), in two even halves,
 		   not a full line and a lone "days"; a part wider than the cell breaks inside it rather than run out of the card. */
 		text-wrap: balance;

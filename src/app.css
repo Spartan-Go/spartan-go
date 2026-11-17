@@ -52,9 +52,12 @@
 	--accent-fill-hover: #005cba;
 	--on-accent-fill: #ffffff;
 	--accent-on-tint: #0055b3;
-	/* The halo and the 1px edge both follow the picked accent; the edge takes the
-	   contrast-clamped --accent-text, so orange, green and teal stay visible. */
-	--focus-ring: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent-text);
+	/* The design system's focus ring, exactly: a 3px --accent-soft halo round a 1px --accent line
+	   (resources/tokens focus-ring; 4.7:1 on #ffffff, 4.3:1 on #f5f5f7, 5.9:1 on #1c1c1e). The halo and the edge both follow
+	   the picked accent; for a picked accent --focus-edge becomes the contrast-clamped --accent-text (below), so orange,
+	   green and teal stay visible. */
+	--focus-edge: var(--accent);
+	--focus-ring: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--focus-edge);
 
 	/* ===== SEMANTIC ===== */
 	--danger: #d70015;
@@ -65,21 +68,25 @@
 	--on-danger-fill: #ffffff;
 	--success-text: #1c7c3a;
 
-	/* ===== GLASS — the soft look. One tint, only the blur changes. ===== */
+	/* ===== GLASS — the soft look. One tint, only the blur changes. The three blurs are tokens of their own
+	   (glass-blur-*) and the filters are built from them, as resources/tokens says. NAMING TRAP: the tokens called
+	   *-standard are the Opaque material (blur 22), not Regular. ===== */
+	--glass-blur-clear: 3px;
+	--glass-blur-regular: 8px;
+	--glass-blur-opaque: 22px;
 	--glass-standard-light: rgba(255, 255, 255, 0.12);
 	--glass-standard-dark: rgba(28, 28, 32, 0.14);
-	--glass-standard-filter: saturate(160%) blur(22px);
+	--glass-standard-filter: saturate(160%) blur(var(--glass-blur-opaque));
 	--glass-popover-light: rgba(255, 255, 255, 0.12);
 	--glass-popover-dark: rgba(28, 28, 32, 0.14);
-	--glass-popover-filter: saturate(160%) blur(22px);
+	--glass-popover-filter: saturate(160%) blur(var(--glass-blur-opaque));
 	--glass-medium-light: rgba(255, 255, 255, 0.12);
 	--glass-medium-dark: rgba(28, 28, 32, 0.14);
-	--glass-medium-filter: saturate(160%) blur(8px);
+	--glass-medium-filter: saturate(160%) blur(var(--glass-blur-regular));
 	--glass-dialog-light: rgba(255, 255, 255, 0.7); /* dialogs and partial sheets, light only */
 	--glass-clear-light: rgba(255, 255, 255, 0.12);
 	--glass-clear-dark: rgba(28, 28, 32, 0.14);
-	--glass-clear-filter: saturate(160%) blur(3px);
-	--glass-edge: rgba(255, 255, 255, 0.4);
+	--glass-clear-filter: saturate(160%) blur(var(--glass-blur-clear));
 	--glass-specular:
 		inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.54), inset -1px -1px 0 rgba(255, 255, 255, 0.27);
 	--glass-capsule-shadow: 0 10px 40px rgba(0, 0, 0, 0.18);
@@ -197,9 +204,10 @@
 	--toast-max-width: 420px;
 	--toast-duration: 3s;
 	--toast-resume: 2.5s;
-	--icon-size-sm: 16px; /* buttons, menu items, rows, chips */
-	--icon-size-toolbar: 21px; /* toolbar and composer glyphs */
+	--icon-size-sm: 16px; /* buttons, menu items, rows, chips, toasts */
+	--icon-size-toolbar: 21px; /* toolbar and composer glyphs (M16) */
 	--icon-size-tile: 28px; /* tiles and tab bars (unused here) */
+	--icon-tone-secondary: 0.45; /* the second tone of a Solar duotone glyph: .icon svg [opacity] pins it */
 	/* Spring constants. CSS cannot run a spring; these are the numbers the press script
 	   and the switch use, kept as tokens so the system's values live in one place. */
 	--spring-mass: 1;
@@ -214,10 +222,15 @@
 	--container-max: 1200px;
 	--prose-max: 68ch;
 	/* App tokens added by the v19 migration */
-	--fab-h: 50px; /* the Ask pill's height; the toast sits above it */
+	--fab-h: 48px; /* the Ask pill: glass/button's 48px capsule; the toast sits above it */
 	--toast-offset: calc(
 		var(--space-6) + var(--fab-h) + var(--space-3)
-	); /* 24 + 50 + 12: clear of the Ask pill */
+	); /* 24 + 48 + 12: clear of the Ask pill */
+	/* The sidebar's left edge and the content column beside it: 16 from the screen edge, or the notch's inset when the
+	   page is drawn under it (viewport-fit=cover, src/app.html). --side-content is where the page, the Ask pill and the
+	   toast start in side-nav mode (the sidebar, then 16 of space). */
+	--side-left: max(var(--space-4), env(safe-area-inset-left, 0px));
+	--side-content: calc(var(--side-left) + var(--side-w) + var(--space-4));
 	--font-size-chat: 16px; /* Chat reply on the phone ladder: the one size the role table lists off the rungs */
 	/* Type roles (typography.md). Default = the phone, tablet and site column; the
 	   desktop column is set under the fine-pointer media query below. */
@@ -239,13 +252,18 @@
 	--sheet-solid: #f5f5f7;
 
 	/* ===== CONTROLS (components.md, navigation.md) ===== */
-	--on-accent: var(--on-accent-fill);
 	--edge: var(--glass-border-light);
 	--edge-strong: var(--glass-border-light-strong);
-	--film: rgba(255, 255, 255, 0.07);
+	/* The glass button, under the system's names (resources/tokens): the grey base, the film over it and the film's
+	   backdrop-filter. --tint-neutral, --film and --film-filter are the app's older names for the same three and stay as
+	   aliases, so a rule that still says them reads the system value. */
+	--glass-btn-base: rgba(120, 120, 128, 0.22);
+	--glass-btn-film: rgba(255, 255, 255, 0.07);
+	--glass-btn-filter: blur(12px) saturate(150%);
+	--tint-neutral: var(--glass-btn-base);
+	--film: var(--glass-btn-film);
+	--film-filter: var(--glass-btn-filter);
 	--film-hover: rgba(255, 255, 255, 0.12);
-	--film-filter: blur(12px) saturate(150%);
-	--tint-neutral: rgba(120, 120, 128, 0.22);
 	--tint-accent: rgba(0, 113, 227, 0.22);
 	--tint-danger: rgba(255, 59, 48, 0.22);
 	--tint-success: rgba(52, 199, 89, 0.22);
@@ -366,9 +384,6 @@
 	--lchs-cardinal: #9e0426;
 
 	/* ===== ALIASES — short names used across the components ===== */
-	--text: var(--text-primary);
-	--text-2: var(--text-secondary);
-	--text-3: var(--text-tertiary);
 	--border: var(--edge);
 	--border-strong: var(--edge-strong);
 	--fill: var(--fill-subtle);
@@ -392,7 +407,6 @@
 	--accent-on-tint: #66b0ff;
 	--danger-text: #ff6961;
 	--success-text: #5fe08a;
-	--glass-edge: rgba(255, 255, 255, 0.18);
 	--glass-specular:
 		inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.3), inset -1px -1px 0 rgba(255, 255, 255, 0.12);
 	--glass-capsule-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
@@ -407,7 +421,7 @@
 	--gi-ink-rgb: 255 255 255;
 	--edge: var(--glass-border-dark);
 	--edge-strong: var(--glass-border-dark-strong);
-	--film: rgba(255, 255, 255, 0.05);
+	--glass-btn-film: rgba(255, 255, 255, 0.05);
 	--film-hover: rgba(255, 255, 255, 0.09);
 	--thumb: rgba(255, 255, 255, 0.2);
 	--nav-hover: rgba(255, 255, 255, 0.06);
@@ -443,7 +457,6 @@
 		--accent-on-tint: #66b0ff;
 		--danger-text: #ff6961;
 		--success-text: #5fe08a;
-		--glass-edge: rgba(255, 255, 255, 0.18);
 		--glass-specular:
 			inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.3), inset -1px -1px 0 rgba(255, 255, 255, 0.12);
 		--glass-capsule-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
@@ -458,7 +471,7 @@
 		--gi-ink-rgb: 255 255 255;
 		--edge: var(--glass-border-dark);
 		--edge-strong: var(--glass-border-dark-strong);
-		--film: rgba(255, 255, 255, 0.05);
+		--glass-btn-film: rgba(255, 255, 255, 0.05);
 		--film-hover: rgba(255, 255, 255, 0.09);
 		--thumb: rgba(255, 255, 255, 0.2);
 		--nav-hover: rgba(255, 255, 255, 0.06);
@@ -485,7 +498,11 @@
 }
 /* A picked accent (Settings → Accent color) arrives inline as --accent. Text
    and solid fills made from it are clamped in OKLCH lightness so they keep
-   4.5:1 on the grounds and under white text. */
+   4.5:1 on the grounds and under white text. The focus ring's 1px edge takes the same clamp (blue keeps the system's
+   own --accent), so a picked orange, green or teal still shows a line that holds 3:1. */
+:root[data-accent]:not([data-accent='blue']) {
+	--focus-edge: var(--accent-text);
+}
 @supports (color: oklch(from red l c h)) {
 	:root[data-accent]:not([data-accent='blue']) {
 		--accent-text: oklch(from var(--accent) min(l, 0.5) c h);
@@ -539,9 +556,11 @@ html {
 	-webkit-text-size-adjust: 100%;
 	text-size-adjust: 100%;
 }
-/* html paints the ground (the canvas, so overscroll matches). The fade is for a
-   theme switch only: it is gated on data-ready (set after the first frame), so a
-   reload never fades the ground in from the UA canvas. */
+/* html paints the ground (the canvas, so overscroll matches). A theme switch swaps the data-theme attribute and
+   nothing else (how-to "Resolve the theme"): there is no ground fade. The old one (html and body, 0.22s) ran on the
+   ground and the inherited text only, while every card, glass tint and explicit colour snapped at once, so for about
+   150 ms a mid-grey ground sat under dark cards and grey-on-grey text (measured 1.3:1). The system's one colour
+   change is 0.15s, on a control's own state. */
 body {
 	font-family: var(--font-body);
 	font-weight: var(--fw-read);
@@ -556,12 +575,6 @@ body {
 	-webkit-font-smoothing: antialiased;
 	text-rendering: optimizeLegibility;
 }
-html[data-ready],
-html[data-ready] body {
-	transition:
-		background-color var(--t-med),
-		color var(--t-med);
-}
 h1,
 h2,
 h3,
@@ -571,11 +584,17 @@ h4 {
 	line-height: var(--leading-snug);
 	text-wrap: balance;
 }
+/* Form controls take the body's face and the system's role tracking and leading, not the browser's (a button is
+   0 tracking and "normal" leading by default, and the tracking the body inherits was computed at 17px: -0.17px at any
+   size). Tracking follows size, so it is in em here: -0.01em at the control's own size. Size and weight stay each
+   control's own (no font shorthand: it resets the weight). */
 button,
 input,
 select,
 textarea {
 	font-family: inherit;
+	letter-spacing: var(--tracking-snug);
+	line-height: var(--leading-normal);
 }
 button,
 strong,
@@ -591,6 +610,20 @@ i {
 	outline: none;
 	box-shadow: var(--focus-ring);
 }
+/* Forced colors (Windows High Contrast) discards box-shadow, so the ring above would vanish and a keyboard user
+   would have no focus. The system keyword Highlight is the user's own focus colour, never a hex. */
+@media (forced-colors: active) {
+	:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+		outline: 2px solid Highlight;
+		outline-offset: 2px;
+	}
+}
+/* The page itself takes focus (tabindex -1) when the skip link is used or a page heading is focused: it is a place to
+   start reading from, not a control, so it takes no ring. */
+main:focus-visible {
+	box-shadow: none;
+	outline: none;
+}
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
@@ -605,9 +638,36 @@ i {
 		transform: none !important;
 	}
 }
-/* Solar's faint secondary tone, pinned to the house value. */
-svg [opacity] {
-	opacity: 0.45;
+/* ===== ICONS (foundations/icons) — a 1em box sized by font-size from an --icon-size token, the 24 by 24 glyph drawn
+   at 88% of it (about 12% padding, shared equally), the second tone pinned to --icon-tone-secondary. src/lib/
+   components/Icon.svelte is the only way a glyph is drawn: <span class="icon icon--toolbar"><svg>...</svg></span>.
+   A glyph is the text colour (a nav or toolbar control sets color: var(--icon)); an icon-only button has an
+   aria-label and the glyph is aria-hidden. The box is where the layout lives, so a 16px icon is 16px of layout
+   and 14.08px of ink. ===== */
+.icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1em;
+	height: 1em;
+	flex: none;
+	vertical-align: -0.14em;
+	line-height: 0;
+	font-size: var(--icon-size-sm);
+}
+.icon--toolbar {
+	font-size: var(--icon-size-toolbar);
+}
+.icon--tile {
+	font-size: var(--icon-size-tile);
+}
+.icon > svg {
+	display: block;
+	width: 88%;
+	height: 88%;
+}
+.icon svg [opacity] {
+	opacity: var(--icon-tone-secondary) !important;
 }
 /* Link text is --link on every surface, underlined in running text. Brand and
    accent colours never colour a link. */
@@ -625,7 +685,8 @@ textarea {
 /* ===== GLASS = the functional layer only: the header, the sidebar, the Ask
    pill, the composer and the dialogs. Content is solid. The material lives on
    ::before; the specular pair sits on ::after, above it. The default material
-   is Standard (Regular, blur 8); data-material picks Opaque (22) or Clear (3).
+   is Regular (blur 8); data-material names one: regular (the sidebar and the toast say so), opaque (22) or clear (3).
+   There is no "standard" material: the tokens named *-standard are the Opaque one (glass/materials).
    All three share one tint, edge and specular: only the blur differs. ===== */
 .glass {
 	--g-tint: var(--glass-medium-light);
@@ -665,6 +726,10 @@ textarea {
 	position: relative;
 	z-index: 1;
 }
+.glass[data-material='regular'] {
+	--g-tint: var(--glass-medium-light);
+	--g-filter: var(--glass-medium-filter);
+}
 .glass[data-material='opaque'] {
 	--g-tint: var(--glass-standard-light);
 	--g-filter: var(--glass-standard-filter);
@@ -673,7 +738,8 @@ textarea {
 	--g-tint: var(--glass-clear-light);
 	--g-filter: var(--glass-clear-filter);
 }
-[data-theme$='dark'] .glass {
+[data-theme$='dark'] .glass,
+[data-theme$='dark'] .glass[data-material='regular'] {
 	--g-tint: var(--glass-medium-dark);
 }
 [data-theme$='dark'] .glass[data-material='opaque'] {
@@ -683,7 +749,8 @@ textarea {
 	--g-tint: var(--glass-clear-dark);
 }
 @media (prefers-color-scheme: dark) {
-	:root:not([data-theme='light']) .glass {
+	:root:not([data-theme='light']) .glass,
+	:root:not([data-theme='light']) .glass[data-material='regular'] {
 		--g-tint: var(--glass-medium-dark);
 	}
 	:root:not([data-theme='light']) .glass[data-material='opaque'] {
@@ -776,7 +843,7 @@ textarea {
    makes the button a backdrop root and stops its film blurring). The label sits
    above the film, so a bare-text label is wrapped in a <span>. ===== */
 .btn {
-	--tint: var(--tint-neutral);
+	--tint: var(--glass-btn-base);
 	position: relative;
 	overflow: hidden;
 	display: inline-flex;
@@ -804,9 +871,9 @@ textarea {
 	z-index: 1;
 	pointer-events: none;
 	border-radius: inherit; /* without it the film paints square past the pill */
-	background: var(--film);
-	-webkit-backdrop-filter: var(--film-filter);
-	backdrop-filter: var(--film-filter);
+	background: var(--glass-btn-film);
+	-webkit-backdrop-filter: var(--glass-btn-filter);
+	backdrop-filter: var(--glass-btn-filter);
 	transition: background 0.15s var(--ease);
 }
 .btn > * {
@@ -833,7 +900,7 @@ textarea {
 	transform: none;
 }
 .btn:disabled:hover::before {
-	background: var(--film);
+	background: var(--glass-btn-film);
 }
 .btn-primary {
 	display: inline-flex;
@@ -860,6 +927,11 @@ textarea {
 }
 .btn-primary:active {
 	transform: scale(0.97);
+}
+/* foundations/motion: "small round icon controls 0.94" (segmented buttons 0.96, everything else 0.97). */
+.btn--icon:active,
+.btn-primary.btn--icon:active {
+	transform: scale(0.94);
 }
 .btn--compact {
 	--gi-grow: 3px; /* press glass: 4px on a 36px control is an 11% grow */
@@ -902,6 +974,35 @@ textarea {
 	font-size: var(--font-size-sm);
 	font-weight: var(--fw-tap);
 	line-height: var(--leading-normal);
+}
+
+/* ===== CALLOUT (components/callout) — an inline note: a 3px coloured left edge and a faint tint of the same colour,
+   on the page, solid, never glass. Open with a bold lead clause in <strong>, then the guidance; role="note", or
+   role="alert" for an error that appears after an action. Default (accent) is a tip or an aside, --warn is
+   something to check before continuing, --danger is an error. It is not a toast and holds no buttons. The variant
+   never carries meaning by colour alone: the lead clause says what kind of note it is. Text is text-primary. ===== */
+.callout {
+	--c: var(--accent);
+	--pct: 6%;
+	padding: var(--space-4) var(--space-5);
+	border-radius: var(--radius-sm);
+	border-left: 3px solid var(--c);
+	background: color-mix(in srgb, var(--c) var(--pct), transparent);
+	color: var(--text-primary);
+	font-size: var(--font-size-md);
+	font-weight: var(--fw-small);
+	line-height: var(--leading-relaxed);
+}
+.callout--warn {
+	--c: var(--warning);
+	--pct: 10%;
+}
+.callout--danger {
+	--c: var(--danger);
+	--pct: 8%;
+}
+.callout strong {
+	font-weight: var(--fw-tap);
 }
 
 /* ===== SEGMENTED CONTROL — a flat tint track with a pill thumb on the selected
@@ -1062,8 +1163,30 @@ textarea {
 
 /* ===== HEADER (top nav): Standard preset, Clear material, Mixed variant: the
    capsule plus the progressive blur band behind it (.nav-band, a sibling placed
-   before the header). Brand left, links after it. The links stay in the capsule
-   at every width, phones included (owner decision: no bottom tab bar). ===== */
+   before the header). Brand left, links after it.
+   NAMED DEVIATION D2 (owner decision, 2026-11): the three links stay in the capsule at every width down to 320px,
+   phones included. components/bars hides the links at 760px and under and adds a menu button; glass/tabbar is the
+   phone's primary navigation; this app has no bottom tab bar and no menu button. Only the target sizes follow the
+   system (the links are 36px with a pointer and 44px on touch, below). ===== */
+/* The skip link (components/bars Accessibility: "Add a skip link before the bar"). Off screen until it takes focus,
+   then the one solid accent control on the page, 16px in from the corner, above everything (z 400, over the toast). */
+.skip {
+	position: fixed;
+	left: max(var(--space-4), env(safe-area-inset-left, 0px));
+	top: calc(-1 * var(--space-20));
+	z-index: 400;
+	padding: 10px var(--space-4);
+	border-radius: var(--radius-pill);
+	background: var(--accent-fill);
+	color: var(--on-accent-fill);
+	font-size: var(--font-size-md);
+	font-weight: var(--fw-tap);
+	line-height: var(--leading-normal);
+	text-decoration: none;
+}
+.skip:focus {
+	top: calc(var(--space-4) + env(safe-area-inset-top, 0px));
+}
 .site-header {
 	position: fixed;
 	/* 16 from the edge, plus the device's safe area (a notch, a status bar) when the page
@@ -1085,6 +1208,7 @@ textarea {
 	align-items: center;
 	gap: var(--space-6);
 }
+/* The wordmark is the link home (components/bars: <a class="site-title" href="/">). */
 .brand,
 .sb-brand {
 	display: flex;
@@ -1095,6 +1219,7 @@ textarea {
 	white-space: nowrap;
 	color: var(--text-primary);
 	text-decoration: none;
+	border-radius: var(--radius-xs);
 }
 .brand b,
 .sb-brand b {
@@ -1116,6 +1241,9 @@ textarea {
 	gap: 2px;
 }
 .navbtn {
+	display: inline-flex;
+	align-items: center;
+	min-height: 36px; /* components/bars: buttons in the bar are 36px with a pointer, 44px on touch (below) */
 	color: var(--text-secondary);
 	font-size: var(--font-size-md);
 	font-weight: var(--fw-tap);
@@ -1146,8 +1274,6 @@ textarea {
 }
 @media (pointer: coarse) {
 	.navbtn {
-		display: inline-flex;
-		align-items: center;
 		min-height: 44px;
 	}
 }
@@ -1156,7 +1282,7 @@ textarea {
 .site-sidebar {
 	position: fixed;
 	top: var(--space-4);
-	left: var(--space-4);
+	left: var(--side-left);
 	bottom: var(--space-4);
 	width: var(--side-w);
 	z-index: 150;
@@ -1214,6 +1340,12 @@ textarea {
 .navlink[aria-current='page'] {
 	color: var(--text-primary);
 	background: var(--selected-fill);
+}
+/* components/sidebar: rows are at least 32px with a pointer (they are 32.9) and 44px on touch. */
+@media (pointer: coarse) {
+	.navlink {
+		min-height: 44px;
+	}
 }
 .sb-controls {
 	margin-top: auto;
@@ -1329,6 +1461,8 @@ textarea {
 }
 .edge-blur--bottom {
 	bottom: 0;
+	/* the home indicator's strip is frosted too */
+	height: calc(var(--edge-h) + env(safe-area-inset-bottom, 0px));
 	--dir: top;
 }
 .edge-blur > i {
@@ -1363,7 +1497,8 @@ main {
 	width: min(100%, calc(var(--page-max) + 2 * var(--gutter)));
 	margin: 0 auto;
 	padding: calc(var(--space-20) + var(--space-5) + env(safe-area-inset-top, 0px))
-		max(var(--gutter), env(safe-area-inset-right, 0px)) calc(var(--space-20) + var(--space-3))
+		max(var(--gutter), env(safe-area-inset-right, 0px))
+		calc(var(--space-20) + var(--space-3) + env(safe-area-inset-bottom, 0px))
 		max(var(--gutter), env(safe-area-inset-left, 0px));
 }
 /* Side nav, wide screens: the capsule gives way to the sidebar. Below 861px the
@@ -1376,7 +1511,7 @@ main {
 		display: flex;
 	}
 	[data-nav='side'] main {
-		padding-left: calc(var(--side-w) + 2 * var(--space-4));
+		padding-left: var(--side-content);
 		padding-top: var(--space-20);
 	}
 	[data-nav='side'] .nav-band {
@@ -1390,9 +1525,12 @@ main {
 	[data-nav='side'] .edge-blur--top {
 		display: block;
 	}
+	/* The Ask pill and the toast centre on the content column, not on the screen: from the sidebar's right side to the
+	   page's right gutter (the column the page itself uses; 836 at 1440, where the screen's centre is 720). */
 	[data-nav='side'] .ask-fab,
 	[data-nav='side'] .toast {
-		left: calc(var(--side-w) + 2 * var(--space-4));
+		left: var(--side-content);
+		right: var(--gutter);
 	}
 }
 /* The owner's /admin dashboard (src/routes/admin) has no app chrome: it draws its own bar, so the content box is
@@ -1561,20 +1699,26 @@ body:has(dialog[open]) {
 	color: var(--text-primary);
 	margin-top: var(--space-4);
 }
-.modal-row svg {
-	flex: none;
-	/* centre the 16px glyph on the first line of text */
+.modal-row .icon {
+	/* centre the 16px glyph box on the first line of text */
 	margin-top: calc((var(--font-size-md) * var(--leading-relaxed) - var(--icon-size-sm)) / 2);
 }
 /* ===== TOAST — a Regular glass capsule at the bottom: one short, passive message
    (Copy share link, Calendar updated). One at a time; a second replaces the first.
-   It sits above the Ask pill, not on it: --toast-offset is 24 + 50 + 12. Placed after
-   the .glass rules so its position: fixed wins. ===== */
+   It sits above the Ask pill, not on it: --toast-offset is 24 + 48 + 12. Placed after
+   the .glass rules so its position: fixed wins.
+   glass/toast Code: <div role="status" aria-live="polite" aria-atomic="true"> is always in the page (src/lib/components/
+   Toast.svelte) and the capsule inside it is shown and hidden, so a screen reader hears the text arrive. The capsule is
+   also a popover (popover="manual"): that puts it in the browser's top layer, above a modal <dialog> that is open (a
+   native dialog paints over any z-index, and the first-run privacy toast arrives while What's new may still be up).
+   The UA's popover box (inset 0, auto margins, a border, padding, a Canvas background) is reset below. ===== */
 .toast {
 	position: fixed;
-	left: var(--space-4);
-	right: var(--space-4);
+	top: auto; /* a popover is inset: 0 by default */
+	left: max(var(--space-4), env(safe-area-inset-left, 0px));
+	right: max(var(--space-4), env(safe-area-inset-right, 0px));
 	bottom: calc(var(--toast-offset) + env(safe-area-inset-bottom, 0px));
+	background: transparent; /* the tint is .glass::before's; a popover is Canvas by default */
 	z-index: 300;
 	width: fit-content;
 	max-width: min(100% - 2 * var(--space-4), var(--toast-max-width));
@@ -1995,11 +2139,19 @@ body:has(dialog[open]) {
 		-webkit-backdrop-filter: none !important;
 		backdrop-filter: none !important;
 	}
+	/* No specular either: foundations/elevation says "reduced transparency has none" and the builders' rule is "blur, lens
+	   and highlight off". (The glass overview's code sample keeps a 1px edge here; the elevation and accessibility
+	   pages, the README and components.md do not, and the app follows those.) */
 	.glass::after {
 		display: none;
 	}
 	.nav-band > i,
 	.edge-blur > i {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+	}
+	/* A glass button's film is a backdrop-filter too: blur off, so it is the plain 7% wash over the grey base. */
+	.btn::before {
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
 	}

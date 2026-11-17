@@ -24,6 +24,7 @@
 	import { ACCENTS, ACCENTS_DARK } from '#lib/schedule/data.js';
 	import { lens } from '#lib/glass-lens.js';
 	import { showToast } from '#lib/toast.svelte.js';
+	import { leadAndRest } from '#lib/callout.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import { ICON_SM } from '#lib/icons.js';
 	import ColumnChart from '#lib/components/admin/ColumnChart.svelte';
@@ -207,8 +208,10 @@
 				/>
 			</div>
 			{#if admin.problem}
-				<p class="err" id="adm-err" role="alert">
-					<Icon name="warn" size={ICON_SM} /><span>{say(admin.problem)}</span>
+				{@const p = leadAndRest(say(admin.problem))}
+				<!-- components/callout: an error that appears after an action is role="alert", a bold lead clause first. -->
+				<p class="callout callout--danger" id="adm-err" role="alert">
+					<strong>{p.lead}</strong>{p.rest ? ' ' + p.rest : ''}
 				</p>
 			{/if}
 			<button class="btn-primary" type="submit" disabled={admin.busy}
@@ -222,10 +225,11 @@
 		</div>
 		<div class="skeleton chart-skel" aria-hidden="true"></div>
 	{:else if admin.status === 'error' && !s}
+		{@const p = leadAndRest(say(admin.problem))}
 		<div class="head"><h1 bind:this={heading} tabindex="-1">Dashboard</h1></div>
 		<section class="surface card notice-card">
-			<p class="err" role="alert">
-				<Icon name="warn" size={ICON_SM} /><span>{say(admin.problem)}</span>
+			<p class="callout callout--danger" role="alert">
+				<strong>{p.lead}</strong>{p.rest ? ' ' + p.rest : ''}
 			</p>
 			<p class="lead">Your key is still saved for this tab. Try again, or sign out.</p>
 		</section>
@@ -238,21 +242,18 @@
 				record of any student.
 			</p>
 			{#if admin.problem}
-				<p class="err stale" role="alert">
-					<Icon name="warn" size={ICON_SM} />
-					<span>{say(admin.problem)} These numbers are from {clock(admin.fetchedAt)}.</span>
+				<p class="callout callout--warn" role="alert">
+					<strong>Showing older numbers from {clock(admin.fetchedAt)}.</strong>
+					{say(admin.problem)}
 				</p>
 			{/if}
 		</div>
 
 		{#if !s.collecting}
-			<p class="notice" role="status">
-				<Icon name="warn" size={ICON_SM} />
-				<span
-					>Counting is off on the server, so no new counts are arriving.{counted
-						? ' These are the numbers saved before it was turned off.'
-						: ''}</span
-				>
+			<p class="callout callout--warn" role="note">
+				<strong>Counting is off on the server.</strong> No new counts are arriving.{counted
+					? ' These are the numbers saved before it was turned off.'
+					: ''}
 			</p>
 		{/if}
 
@@ -674,35 +675,6 @@
 	.signin .btn-primary:disabled {
 		opacity: 0.6;
 		cursor: default;
-	}
-	.err {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-2);
-		font-size: var(--type-secondary);
-		font-weight: var(--fw-tap);
-		line-height: var(--leading-relaxed);
-		color: var(--danger-text);
-	}
-	.err :global(svg) {
-		flex: none;
-		margin-top: calc((var(--type-secondary) * var(--leading-relaxed) - var(--icon-size-sm)) / 2);
-	}
-	.notice {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-2);
-		padding: var(--space-3) var(--space-4);
-		border-radius: var(--radius-sm);
-		background: var(--surface);
-		border: 0.5px solid var(--edge);
-		font-size: var(--type-secondary);
-		font-weight: var(--fw-tap);
-		line-height: var(--leading-relaxed);
-	}
-	.notice :global(svg) {
-		flex: none;
-		margin-top: calc((var(--type-secondary) * var(--leading-relaxed) - var(--icon-size-sm)) / 2);
 	}
 	.notice-card,
 	.empty {

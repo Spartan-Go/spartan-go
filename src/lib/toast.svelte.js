@@ -1,14 +1,22 @@
+import { parseDuration } from '#lib/tokens.js';
+
 /**
- * The Toast (design system v19, overlays.md "Toast"): one short passive message at a time. A second
+ * The Toast (design system v19, glass/toast): one short passive message at a time. A second
  * message replaces the first. It lives outside src/lib/state/ on purpose: it is presentation, not data.
  */
 export const toast = $state({
 	open: false,
 	leaving: false,
-	/** An error uses role="alert" and the warning glyph. */
+	/**
+	 * An error (the warning glyph and the words say so: "status is glyph and words, never hue"). It is announced like
+	 * every toast, politely, by the one role="status" container (glass/toast); callers still pass it, and it no longer
+	 * changes the role of anything, because a live region whose role flips is not reliably announced.
+	 */
 	alert: false,
 	/** @type {string} */ icon: '',
-	text: ''
+	text: '',
+	/** Counts every showToast, so the component can put a replacing message back on top of a dialog opened since. */
+	seq: 0
 });
 
 let timer = 0;
@@ -17,12 +25,13 @@ let hover = false;
 let focus = false;
 const LEAVE_MS = 150; // the fade and drop before `hidden`
 
-/** A CSS time token such as --toast-duration: 3s, in milliseconds.
- * @param {string} name @param {number} fallback @returns {number} */
-const tokenMs = (name, fallback) => {
-	const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
-	return Number.isNaN(v) ? fallback : v * 1000;
-};
+/**
+ * A CSS time token such as --toast-duration: 3s, in milliseconds. The production build respells a duration (0.05s
+ * becomes 50ms), so the unit is read (src/lib/tokens.js), never assumed.
+ * @param {string} name @param {number} fallback @returns {number}
+ */
+const tokenMs = (name, fallback) =>
+	parseDuration(getComputedStyle(document.documentElement).getPropertyValue(name)) ?? fallback;
 
 /**
  * Duration scales with length: 3 s for a short notice up to 9 s (the web app's call, accepted by
@@ -48,6 +57,7 @@ export function showToast(text, o = {}) {
 	toast.alert = !!o.alert;
 	toast.icon = o.icon ?? '';
 	toast.text = text;
+	toast.seq++;
 	toast.open = true;
 	if (!hover && !focus) arm(duration(text));
 	else clearTimeout(timer);
@@ -78,4 +88,30 @@ export function resumeToast(by) {
 	if (by === 'hover') hover = false;
 	else focus = false;
 	if (!hover && !focus && toast.open) arm(tokenMs('--toast-resume', 2500));
+}
+
+/**
+ * Put the capsule in the browser's top layer, or take it out. A modal <dialog> is in the top layer, which paints over
+ * every z-index, so a toast fired while one is open (the first-run privacy toast, about 5 s after load, while What's
+ * new may still be showing) was hidden under it. Showing the capsule as a popover (popover="manual") after the
+ * dialog puts it above; asking again for a message that replaces another puts it back on top of a dialog opened in
+ * between. Where there is no Popover API (before Chrome 114, Safari 17 and Firefox 125) it does nothing and the capsule
+ * keeps its z-index of 300, as it always had. Escape stays with the layout's key handler (manual popovers have no
+ * light dismiss).
+ * @param {{ showPopover?: () => void, hidePopover?: () => void } | null | undefined} el
+ * @param {boolean} open
+ */
+export function presentToast(el, open) {
+	if (!el || typeof el.showPopover !== 'function' || typeof el.hidePopover !== 'function') return;
+	try {
+		el.hidePopover(); // not showing is fine; showing is lifted off the stack so it can go back on top
+	} catch {
+		/* not connected yet */
+	}
+	if (!open) return;
+	try {
+		el.showPopover();
+	} catch {
+		/* the capsule is still on screen at z-index 300 */
+	}
 }

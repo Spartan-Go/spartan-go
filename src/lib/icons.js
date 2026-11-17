@@ -1,22 +1,29 @@
-/** The three icon sizes (v19): mirror --icon-size-sm, --icon-size-toolbar, --icon-size-tile in app.css. */
-export const ICON_SM = 16; // buttons, menu items, rows, chips, sidebar items, badges
-export const ICON_TOOLBAR = 21; // toolbar and composer glyphs, dialog close
-export const ICON_TILE = 28; // tiles and tab bars (none here)
+/**
+ * The three icon sizes (foundations/icons): the NAMES of the --icon-size-sm, --icon-size-toolbar and --icon-size-tile
+ * tokens in app.css. The Icon component sets one of them as the font-size of its 1em box, so a size is never a
+ * number in script (the old numeric constants mirrored the tokens and could drift from them).
+ * @typedef {'sm' | 'toolbar' | 'tile'} IconSize
+ */
+/** @type {IconSize} */ export const ICON_SM = 'sm'; // buttons, menu items, rows, chips, toasts, sidebar items, badges (16)
+/** @type {IconSize} */ export const ICON_TOOLBAR = 'toolbar'; // toolbar and composer glyphs, dialog close (21)
+/** @type {IconSize} */ export const ICON_TILE = 'tile'; // tiles and tab bars (28, none here)
 
 /**
- * Solar line-duotone glyphs, inlined (never a runtime CDN). Stroke 1.5,
- * currentColor; the secondary tone is pinned to 0.45 by a global rule.
- * Icons: Solar Icon Set, CC BY 4.0, modified (resized, recoloured, tone 0.45).
+ * Solar line-duotone glyphs, inlined (never a runtime CDN). Stroke 1.5, currentColor; the secondary tone is pinned to
+ * --icon-tone-secondary (0.45) by one rule on .icon in app.css. Each one is the package's own markup for the name the
+ * design system's role map gives it (close, check, arrow-left, arrow-right, home-smile-angle): left and right are the
+ * map's "round back arrow" and "round forward arrow".
+ * Icons: Solar Icon Set, CC BY 4.0, modified (resized, recoloured, secondary tone 0.45).
  * @type {Record<string,string>}
  */
 export const GLYPHS = {
-	home: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M2 12.2039C2 9.91549 2 8.77128 2.5192 7.82274C3.0384 6.87421 3.98695 6.28551 5.88403 5.10813L7.88403 3.86687C9.88939 2.62229 10.8921 2 12 2C13.1079 2 14.1106 2.62229 16.116 3.86687L18.116 5.10812C20.0131 6.28551 20.9616 6.87421 21.4808 7.82274C22 8.77128 22 9.91549 22 12.2039V13.725C22 17.6258 22 19.5763 20.8284 20.7881C19.6569 22 17.7712 22 14 22H10C6.22876 22 4.34315 22 3.17157 20.7881C2 19.5763 2 17.6258 2 13.725V12.2039Z" opacity=".5"/><path d="M12 15L12 18"/></g>',
+	home: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M2.364 12.958c-.38-2.637-.57-3.956-.029-5.083s1.691-1.813 3.992-3.183l1.385-.825C9.8 2.622 10.846 2 12 2s2.199.622 4.288 1.867l1.385.825c2.3 1.37 3.451 2.056 3.992 3.183s.35 2.446-.03 5.083l-.278 1.937c-.487 3.388-.731 5.081-1.906 6.093S16.553 22 13.106 22h-2.212c-3.447 0-5.17 0-6.345-1.012s-1.419-2.705-1.906-6.093z" opacity=".5"/><path d="M9 16c.85.63 1.885 1 3 1s2.15-.37 3-1"/></g>',
 	calendar:
 		'<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M2 12C2 8.22876 2 6.34315 3.17157 5.17157C4.34315 4 6.22876 4 10 4H14C17.7712 4 19.6569 4 20.8284 5.17157C22 6.34315 22 8.22876 22 12V14C22 17.7712 22 19.6569 20.8284 20.8284C19.6569 22 17.7712 22 14 22H10C6.22876 22 4.34315 22 3.17157 20.8284C2 19.6569 2 17.7712 2 14V12Z"/><path d="M7 4V2.5" opacity=".5"/><path d="M17 4V2.5" opacity=".5"/><path d="M2.5 9H21.5" opacity=".5"/><path stroke-linejoin="round" d="M17 13H17.0001"/><path stroke-linejoin="round" d="M12 13H12.0001"/><path stroke-linejoin="round" d="M7 13H7.0001"/><path stroke-linejoin="round" d="M17 17.0234H17.0001"/><path stroke-linejoin="round" d="M12 17.0234H12.0001"/><path stroke-linejoin="round" d="M7 17.0234H7.0001"/></g>',
 	gear: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M7.84308 3.80211C9.8718 2.6007 10.8862 2 12 2C13.1138 2 14.1282 2.6007 16.1569 3.80211L16.8431 4.20846C18.8718 5.40987 19.8862 6.01057 20.4431 7C21 7.98943 21 9.19084 21 11.5937V12.4063C21 14.8092 21 16.0106 20.4431 17C19.8862 17.9894 18.8718 18.5901 16.8431 19.7915L16.1569 20.1979C14.1282 21.3993 13.1138 22 12 22C10.8862 22 9.8718 21.3993 7.84308 20.1979L7.15692 19.7915C5.1282 18.5901 4.11384 17.9894 3.55692 17C3 16.0106 3 14.8092 3 12.4063V11.5937C3 9.19084 3 7.98943 3.55692 7C4.11384 6.01057 5.1282 5.40987 7.15692 4.20846L7.84308 3.80211Z" opacity=".5"/><circle cx="12" cy="12" r="3"/></g>',
-	left: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M15 5L9 12L15 19" opacity=".5"/><path d="M12 8.5L9 12L15 19"/></g>',
+	left: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M20 12H4" opacity=".5"/><path d="M10 6L4 12L10 18"/></g>',
 	right:
-		'<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M9 5L15 12L9 19" opacity=".5"/><path d="M12 8.5L15 12L9 19"/></g>',
+		'<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M4 12H20" opacity=".5"/><path d="M14 6L20 12L14 18"/></g>',
 	down: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M19 9L12 15L5 9" opacity=".5"/><path d="M8.5 12L12 15L19 9"/></g>',
 	refresh:
 		'<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M3.67981 13L3.67981 11.3333C3.67981 6.73096 7.4402 3 12.0789 3C15.1178 3 17.7799 4.60136 19.2545 7M2 11.3333L3.67981 13L5.35962 11.3333"/><path d="M20.3137 11V12.6667C20.3137 17.269 16.5389 21 11.8825 21C8.83189 21 6.1597 19.3986 4.67944 17M21.9999 12.6667L20.3137 11L18.6274 12.6667" opacity=".5"/></g>',
@@ -27,10 +34,10 @@ export const GLYPHS = {
 		'<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><circle cx="12" cy="12" r="10" opacity=".5"/><path stroke-linejoin="round" d="M12 8V12L14.5 14.5"/></g>',
 	sun: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><circle cx="12" cy="12" r="6"/><path d="M12 2V3"/><path d="M12 21V22"/><path d="M22 12L21 12"/><path d="M3 12L2 12"/><path d="M19.0708 4.92969L18.678 5.32252" opacity=".5"/><path d="M5.32178 18.6777L4.92894 19.0706" opacity=".5"/><path d="M19.0708 19.0703L18.678 18.6775" opacity=".5"/><path d="M5.32178 5.32227L4.92894 4.92943" opacity=".5"/></g>',
 	check:
-		'<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><circle cx="12" cy="12" r="10" opacity=".5"/><path stroke-linejoin="round" d="M8.5 12.5L10.5 14.5L15.5 9.5"/></g>',
+		'<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M9 17L19 7" opacity=".5"/><path d="M5 13L9 17"/></g>',
 	pin: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M4 10.1433C4 5.64588 7.58172 2 12 2C16.4183 2 20 5.64588 20 10.1433C20 14.6055 17.4467 19.8124 13.4629 21.6744C12.5343 22.1085 11.4657 22.1085 10.5371 21.6744C6.55332 19.8124 4 14.6055 4 10.1433Z" opacity=".5"/><circle cx="12" cy="10" r="3"/></g>',
 	close:
-		'<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><circle cx="12" cy="12" r="10" opacity=".5"/><path d="M14.5 9.50002L9.5 14.5M9.49998 9.5L14.5 14.5"/></g>',
+		'<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M19.0068 5L5.00684 19" opacity=".5"/><path d="M19 19L5 5"/></g>',
 	grid: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M2 12C2 8.22876 2 6.34315 3.17157 5.17157C4.34315 4 6.22876 4 10 4H14C17.7712 4 19.6569 4 20.8284 5.17157C22 6.34315 22 8.22876 22 12V14C22 17.7712 22 19.6569 20.8284 20.8284C19.6569 22 17.7712 22 14 22H10C6.22876 22 4.34315 22 3.17157 20.8284C2 19.6569 2 17.7712 2 14V12Z"/><path d="M7 4V2.5" opacity=".5"/><path d="M17 4V2.5" opacity=".5"/><path d="M2.5 9H21.5" opacity=".5"/><path stroke-linejoin="round" d="M17 13H17.0001"/><path stroke-linejoin="round" d="M12 13H12.0001"/><path stroke-linejoin="round" d="M7 13H7.0001"/><path stroke-linejoin="round" d="M17 17.0234H17.0001"/><path stroke-linejoin="round" d="M12 17.0234H12.0001"/><path stroke-linejoin="round" d="M7 17.0234H7.0001"/></g>',
 	copy: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M6 11c0-2.828 0-4.243.879-5.121C7.757 5 9.172 5 12 5h3c2.828 0 4.243 0 5.121.879C21 6.757 21 8.172 21 11v5c0 2.828 0 4.243-.879 5.121C19.243 22 17.828 22 15 22h-3c-2.828 0-4.243 0-5.121-.879C6 20.243 6 18.828 6 16z"/><path d="M6 19a3 3 0 0 1-3-3v-6c0-3.771 0-5.657 1.172-6.828S7.229 2 11 2h4a3 3 0 0 1 3 3" opacity=".5"/></g>',
 	warn: '<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M5.312 10.762C8.23 5.587 9.689 3 12 3s3.77 2.587 6.688 7.762l.364.644c2.425 4.3 3.638 6.45 2.542 8.022S17.786 21 12.364 21h-.728c-5.422 0-8.134 0-9.23-1.572s.117-3.722 2.542-8.022z" opacity=".5"/><path d="M12 8v5"/><circle cx="12" cy="16" r="1" fill="currentColor" stroke="none"/></g>',

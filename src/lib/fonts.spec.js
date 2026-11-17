@@ -553,7 +553,8 @@ describe('the Settings credit', () => {
 	const settings = read('src/routes/settings/+page.svelte');
 
 	it('names the fonts and their licence beside the icons credit', () => {
-		expect(settings).toContain('Icons: Solar Icon Set, CC BY 4.0, modified');
+		// the icons line is the design system's own, with its licence a link (CC BY asks for one): see chrome.spec.js
+		expect(settings).toMatch(/Icons: Solar Icon Set,\s*<a[^>]*>CC BY 4\.0<\/a\s*>, modified/);
 		expect(settings).toContain('Fonts: Quicksand and Nunito,');
 		expect(settings).toContain('SIL Open Font License 1.1');
 	});

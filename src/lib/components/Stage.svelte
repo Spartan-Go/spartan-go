@@ -64,8 +64,11 @@
 	<!-- One caption line: the greeting, the date and the day type. -->
 	<div class="stage-eyebrow">
 		<span>{greeting(M.p.hour)}&nbsp;&middot; {eyebrowDate}</span>
-		<span class="swatch" style:background={typeColor(M.type)}></span>
-		<span>{typeLabel(M.type)}</span>
+		<!-- The colour dot and its word are one unit, so a narrow card wraps before the pair, never between them
+		     ("a status colour always travels with its word"). -->
+		<span class="stage-type"
+			><span class="swatch" style:background={typeColor(M.type)}></span>{typeLabel(M.type)}</span
+		>
 	</div>
 	<div class="stage-head">
 		<div class="stage-state">{M.state}</div>
@@ -156,11 +159,19 @@
 		line-height: var(--leading-normal);
 		letter-spacing: var(--tracking-wide);
 		text-transform: uppercase;
-		color: var(--text-secondary);
+		/* Primary ink: this line carries the day type, and under the floating capsule's shadow secondary ink measured
+		   4.34:1 on the ground (4.7:1 clear of it; "where a label carries essential meaning, use text-primary"). */
+		color: var(--text-primary);
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
 		flex-wrap: wrap;
+	}
+	.stage-type {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+		white-space: nowrap;
 	}
 	/* The greeting and the date are one line until the card is too narrow for it (the wider Quicksand capitals pass a
 	   295px card at 375, by 1px, and in the wallpaper card at 360 and 320), and then they split into two even lines,
