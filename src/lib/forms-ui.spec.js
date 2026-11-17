@@ -21,6 +21,7 @@ import { settings, setSetting } from './state/settings.svelte.js';
 import { ondevice } from './state/ondevice.svelte.js';
 import { statsUi } from './state/stats.svelte.js';
 import { ui } from './state/ui.svelte.js';
+import { GLYPHS } from './icons.js';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (/** @type {string} */ rel) => readFileSync(path.join(root, rel), 'utf8');
@@ -243,7 +244,7 @@ describe('the switch recipe (components/switch)', () => {
 		expect(decl(knob, 'width')).toBe('28px');
 		expect(decl(knob, 'height')).toBe('28px');
 		expect(decl(knob, 'background')).toBe('var(--switch-knob)');
-		expect(decl(knob, 'transition')).toBe('transform 0.22s var(--ease-spring)');
+		expect(decl(knob, 'transition')).toBe('transform var(--t-med)');
 		expect(decl(rule(block, ".switch[aria-checked='true']"), 'background')).toBe(
 			'var(--accent-fill)'
 		);
@@ -336,6 +337,15 @@ describe('the Ask panel', () => {
 		expect(html).not.toContain('ask-send'); // the field is empty
 		expect(read('src/lib/components/AIPanel.svelte')).toMatch(
 			/\{#if question\.trim\(\)\}\s*<button\s+class="btn-primary btn--icon ask-send"/
+		);
+	});
+
+	it('draws the send button with the composer’s up arrow, a Solar glyph through the Icon component', () => {
+		expect(Object.keys(GLYPHS)).toContain('send');
+		expect(GLYPHS.send).toContain('stroke-width="1.5"'); // line-duotone, the system's stroke
+		expect(GLYPHS.send).toContain('opacity'); // the shaft is the secondary tone
+		expect(read('src/lib/components/AIPanel.svelte')).toMatch(
+			/ask-send"[\s\S]{0,160}?<Icon name="send" size=\{ICON_TOOLBAR\}/
 		);
 	});
 
@@ -473,10 +483,8 @@ describe('the dialogs', () => {
 	});
 
 	it('opens with a 0.9 to 1 scale and a scrim fade, and the scrim stays flat (never blurred)', () => {
-		expect(decl(rule(css, '.modal[open]'), 'animation')).toBe('modal-in 0.22s var(--ease-spring)');
-		expect(decl(rule(css, '.modal[open]::backdrop'), 'animation')).toBe(
-			'scrim-in 0.22s var(--ease)'
-		);
+		expect(decl(rule(css, '.modal[open]'), 'animation')).toBe('modal-in var(--t-med)');
+		expect(decl(rule(css, '.modal[open]::backdrop'), 'animation')).toBe('scrim-in var(--t-med)');
 		expect(css).toMatch(
 			/@keyframes modal-in\s*\{\s*from\s*\{\s*opacity:\s*0;\s*transform:\s*scale\(0\.9\);/
 		);

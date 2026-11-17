@@ -1055,7 +1055,7 @@ textarea {
 	background: var(--switch-knob);
 	box-shadow: var(--knob-shadow);
 	pointer-events: none;
-	transition: transform 0.22s var(--ease-spring);
+	transition: transform var(--t-med); /* 220ms on the spring: the knob's 0.22s ease-spring */
 }
 .switch[aria-checked='true']::after {
 	transform: translateX(20px);
@@ -1662,10 +1662,10 @@ dialog.modal {
    (45% light, 50% dark), never blurred. Closing is instant: showModal() and close() put the dialog in and out
    of the top layer in one frame. */
 .modal[open] {
-	animation: modal-in 0.22s var(--ease-spring);
+	animation: modal-in var(--t-med);
 }
 .modal[open]::backdrop {
-	animation: scrim-in 0.22s var(--ease);
+	animation: scrim-in var(--t-med);
 }
 @keyframes modal-in {
 	from {

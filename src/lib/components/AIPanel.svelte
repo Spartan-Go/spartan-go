@@ -176,7 +176,7 @@
 					class="btn-primary btn--icon ask-send"
 					aria-label="Ask"
 					title="Ask"
-					onclick={() => submit(question)}><Icon name="right" size={ICON_TOOLBAR} /></button
+					onclick={() => submit(question)}><Icon name="send" size={ICON_TOOLBAR} /></button
 				>
 			{/if}
 		</div>
