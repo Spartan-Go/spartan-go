@@ -172,7 +172,8 @@ describe('the Settings page', () => {
 	});
 
 	it('shows "Ready" as a success Badge with an icon (a word and an icon, 12% success tint)', () => {
-		const m = /<span class="badge badge--success[^"]*">([\s\S]*?)<\/span>/.exec(html);
+		// The icon is a span of its own (the system's 1em box), so read up to the word, not to the first </span>.
+		const m = /<span class="badge badge--success[^"]*">([\s\S]*?Ready)<\/span>/.exec(html);
 		expect(m).not.toBeNull();
 		expect(m?.[1]).toContain('<svg');
 		expect(m?.[1]).toContain('Ready');
@@ -386,7 +387,8 @@ describe('the Ask panel', () => {
 		const refresh = tags(html, 'button').find((b) => hasClass(b.a, 'brief-refresh'));
 		expect(refresh?.a['aria-label']).toBe('Rewrite briefing');
 		expect(refresh?.a.title).toBe('Rewrite briefing');
-		expect(html).toMatch(/brief-refresh[\s\S]*?<svg[^>]*width="21"[^>]*height="21"/);
+		// The glyph is the system's 1em icon box at the toolbar size (21px comes from --icon-size-toolbar), not a pixel attribute.
+		expect(html).toMatch(/brief-refresh[\s\S]*?<span class="icon icon--toolbar"/);
 	});
 
 	it('uses the system’s Label for the briefing tag', () => {
@@ -584,9 +586,11 @@ describe('the Popover preset (components/popover)', () => {
 describe('the owner dashboard notices (components/callout)', () => {
 	const adm = read('src/routes/admin/+page.svelte');
 	it('are Callouts: danger with role=alert for an error, warn for the counting-off note', () => {
-		// the failed first load and the stale-numbers notice
-		expect(adm.match(/class="callout callout--danger" role="alert"/g)).toHaveLength(2);
-		expect(adm.match(/class="err"/g)).toHaveLength(1); // only the sign-in field's own message is left
+		// the sign-in error (an error that appears after an action) and the failed first load
+		expect(adm.match(/class="callout callout--danger"[^>]*role="alert"/g)).toHaveLength(2);
+		// the stale-numbers notice is something to check, not an error: warn
+		expect(adm).toMatch(/class="callout callout--warn" role="alert"/);
+		expect(adm).not.toContain('class="err"'); // no hand-rolled error text is left
 		expect(adm).toMatch(/class="callout callout--warn" role="note"/);
 		expect(style('src/routes/admin/+page.svelte')).not.toMatch(/\.notice\s*\{/);
 	});
