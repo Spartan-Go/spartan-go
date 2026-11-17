@@ -43,6 +43,8 @@ the app defines, in both themes; the focus ring; the icon box; the toast; the sk
 | `aria-current` | `"true"` | `"page"` | the more specific valid token |
 | Sidebar | 200px, a solid drawer at 900px and under | 220px glass from 861px | desktop proportions, out of this pass |
 | Icon glyph | top-left in its 1em box (flex default) | centred in the box | the system says "about 12% padding", which is 6% a side |
+| Dialog exit | `foundations/motion`: "Closed overlays use visibility, not display" | a native `<dialog>` closes at once (it arrives with `modal-in`, 0.22s) | the exit needs `transition-behavior: allow-discrete` and `@starting-style` (Safari 17.4, Firefox 129): not applied, an owner call. The `.modal` rules belong to the overlays stream |
+| Toast hidden state | `foundations/motion`: "Closed overlays use visibility, not display" | the capsule leaves with a 0.15s fade and then takes `hidden` (display none) | the system's own `glass/toast` code does exactly this (`el.hidden = false` / `hidden`) |
 
 ## Token aliases kept for older code
 
