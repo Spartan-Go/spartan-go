@@ -152,7 +152,7 @@ a clock that moves by whole seconds: `2 min` from 120 s down to 61 s (rounded up
 no "60 sec"), then `59 sec` down to `1 sec` (rounded up, capped at 59, so 59.9 s is still `59 sec`), and the period changes
 at the bell; 0, a negative number, NaN and Infinity are `0 min`, and a huge one stops at `999d 23h`. The label spells it out
 ("59 seconds until the bell", "1 second until the bell"); the timer stays ONE `role="timer"` element and is not a live
-region, so a screen reader is not spoken to every second; the breathing tail (`urgent`) is on for the whole seconds phase.
+region, so a screen reader is not spoken to every second; the breathing tail (`urgent`) is on for the whole seconds phase, except on the flat glass look (see below).
 The digit change plays once a second there (350 ms plus the 49 ms lag, so it is over long before the next, and `before()`
 settles anything still in flight). The countdown is sized from the WIDER of the `min` and `sec` tails (`sizingTails` and
 `widestEm` in `src/lib/clock-glyphs.js`: both are measured on hidden probes), and a one-digit count is sized, and its plate
@@ -175,10 +175,18 @@ right), with the Glass text page's soft shadow under the run: no `background-cli
 nothing for `src/lib/glass-ground.js` to register (it does not run on this ground). Because the copies are BEHIND the text,
 every browser paints them the same and a rolling glyph keeps them. Contrast, from the tokens (`src/lib/clock-flat.spec.js`
 reads them out of `app.css`) and from the pixels as drawn (`scripts/clock-smoke.mjs`): light, main digits 5.19:1 against the
-ground and the `min`/`sec` tail 3.62:1; dark, 5.13:1 and 3.97:1 (3:1 is the floor for large text, 4.5:1 the aim). Those are
+ground and the `min`/`sec` tail 3.62:1; dark, 5.13:1 and 3.97:1 (3:1 is the floor for large text, 4.5:1 the aim). The tail
+does not breathe on this look: the breathing fades it to 72%, which measured 2.65:1 and 2.63:1 as drawn, under that floor, so
+there it holds still and the last minute is told by the seconds ticking and the label's weight (the smoke test freezes every
+breathing animation at its midpoint and measures the tail there). The size on this ground is the size the solid digits had
+(`--font-size-clock`, 64 px to 136 px by width), lifted to the design system's 96 px minimum for glass digits and never past
+what the column fits (`--clock-glass-min`, equal to `GLASS_MIN_PX`): 96 px on a phone or a tablet, 136 px on a desktop, not
+the full-column 115 px a photo gets at 390 wide. Those are
 the digit's body; its 1.5 px edge, shade and rim are decoration and read lower. On this ground the label under the clock is
 plain text, not a chip, and the layout is the one column it always was. Over a photo the label IS a Regular glass chip and
-follows glass/chips (padding 7px 14px, `--font-size-xs`, `--fw-tap`, no shadow of its own); at the tap weight the last
+follows glass/chips (padding 7px 14px, `--font-size-xs`, `--fw-tap`, no shadow of its own; the padding and the missing
+shadow are the shared `.glass.plate-chip` rule, so the Settings section captions, which are the same kind of chip, have them
+too, and keep their own eyebrow type); at the tap weight the last
 minute can no longer be told by weight, so the chip takes a 1.5 px ring (an `outline`, so it survives reduced transparency
 and forced colors). The test reads a 64-cell grid and a 256 px copy of the photo, once per photo and in memory only (the blob: URL
 of the photo, and the analysis, are freed when the wallpaper is removed), over the part of the photo behind the

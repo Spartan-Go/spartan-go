@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parseColor } from './tokens.js';
 import { relLum, contrastOf } from './legibility.js';
+import { GLASS_MIN_PX, GLASS_MAX_PX } from './clock-style.js';
 
 const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8')
 	// comments hold braces and token names in prose
@@ -58,7 +59,8 @@ const SHARED = [
 	'--clock-flat-bevel',
 	'--clock-flat-lift',
 	'--clock-flat-lift-blur',
-	'--clock-label-pad'
+	'--clock-glass-min',
+	'--glass-chip-pad'
 ];
 
 describe('the flat-ground clock tokens exist in both themes', () => {
@@ -159,5 +161,110 @@ describe('the flat-ground digits reach their contrast, from the tokens', () => {
 	it('the ground the numbers are for is the page ground (a changed ground needs new numbers)', () => {
 		expect(parseColor(light['--bg'])).toEqual({ r: 245, g: 245, b: 247, a: 1 });
 		expect(parseColor(dark['--bg'])).toEqual({ r: 28, g: 28, b: 30, a: 1 });
+	});
+});
+
+// ---- the rules, read as text (whitespace collapsed, so the formatter may wrap a selector)
+const flat = css.replace(/\s+/g, ' ');
+/** The declarations of one rule, by its exact selector text (the first match), as one string. @param {string} selector */
+function ruleBody(selector) {
+	const at = flat.indexOf(selector + ' {');
+	if (at < 0) throw new Error('no rule ' + selector);
+	return flat.slice(flat.indexOf('{', at) + 1, flat.indexOf('}', at)).trim();
+}
+const FLAT_GLASS = ".stage-clock[data-clock-style='glass'][data-clock-ground='flat']";
+
+describe('the last minute never takes the flat-ground tail under 3:1', () => {
+	// glass/text: "Large text needs 3:1". The tail is lighter than the digits (3.62 and 3.97 at rest), and the last minute's
+	// breathing (stageBreathe, 1 to 0.72) took it to 2.65 and 2.63 as drawn. Whatever the keyframes do, the lowest the tail
+	// reaches while it runs must hold 3:1; today the answer is that it does not run on this look.
+	const tailRule = ruleBody(FLAT_GLASS + ".urgent [data-part='tail']");
+	const animates = !/\banimation:\s*none\b/.test(tailRule);
+	const trough = Number(
+		/** @type {RegExpMatchArray} */ (
+			flat.match(/@keyframes stageBreathe \{[^@]*?50% \{ opacity: ([\d.]+)/)
+		)[1]
+	);
+	for (const [name, theme] of /** @type {[string, Record<string, string>][]} */ ([
+		['light', { ...light }],
+		['dark', { ...light, ...dark }]
+	])) {
+		it(`${name}: at the lowest point of whatever animates the tail, it holds at least 3:1`, () => {
+			const b = body(theme);
+			const lowest = animates ? over({ ...b.tailBody, a: trough }, b.ground) : b.tailBody;
+			expect(contrastOf(lum(lowest), lum(b.ground))).toBeGreaterThanOrEqual(3);
+		});
+	}
+	it('the breathing keyframe is still the one this guards (a trough, so a change to it is seen here)', () => {
+		expect(trough).toBeGreaterThan(0);
+		expect(trough).toBeLessThan(1);
+	});
+	it('the still tail is scoped to the flat glass look, so the other looks keep their breathing', () => {
+		expect(tailRule).toMatch(/animation:\s*none/);
+		expect(ruleBody(".stage-clock.urgent [data-part='tail']")).toMatch(/stageBreathe/);
+	});
+});
+
+describe("the flat-ground clock is the size the solid digits had, at least the design system's 96px", () => {
+	/** The --font-size-clock hero for a viewport width: clamp(min, vw, max), read from the token. @param {number} vw */
+	const hero = (vw) => {
+		const m = /** @type {RegExpMatchArray} */ (
+			(light['--font-size-clock'] ?? '').match(/clamp\((\d+)px, ([\d.]+)vw, (\d+)px\)/)
+		);
+		return Math.min(Number(m[3]), Math.max(Number(m[1]), (Number(m[2]) / 100) * vw));
+	};
+	/** The used size for a column that fits `fit` px: the rule's min(fit, max(--clock-glass-min, hero)). */
+	const used = (/** @type {number} */ fit, /** @type {number} */ vw) =>
+		Math.min(fit, Math.max(GLASS_MIN_PX, hero(vw)));
+	it('the rule is min(the column fit, max(the glass minimum, the hero))', () => {
+		const r = ruleBody(FLAT_GLASS);
+		expect(r).toContain('font-size: min(');
+		expect(r).toContain('var(--clock-fit-glass, var(--clock-glass-min))');
+		expect(r).toContain('max(var(--clock-glass-min), var(--font-size-clock))');
+	});
+	it('--clock-glass-min is the GLASS_MIN_PX the script chooses the look with', () => {
+		expect(light['--clock-glass-min']).toBe(GLASS_MIN_PX + 'px');
+		expect(css).not.toMatch(/var\(--clock-fit-glass, \d+px\)/);
+	});
+	it('a phone and a tablet get the 96px minimum, not the full-column hero a photo gets', () => {
+		expect(used(115, 390)).toBe(96); // a 390 phone fits 115px; the solid hero was 64px
+		expect(used(150, 768)).toBe(96); // a tablet fits 150px; the solid hero was 84.5px
+		expect(used(104, 360)).toBe(96);
+	});
+	it('a desktop is the size the solid digits had', () => {
+		expect(used(GLASS_MAX_PX, 1440)).toBe(136);
+		expect(used(GLASS_MAX_PX, 1280)).toBe(136);
+		expect(used(GLASS_MAX_PX, 1024)).toBeCloseTo(112.64, 2);
+	});
+	it('never more than the column fits, and never under 96px when glass is chosen at all', () => {
+		for (const vw of [320, 360, 390, 430, 768, 1024, 1280, 1440, 1920])
+			for (const fit of [GLASS_MIN_PX, 100, 115, 130, GLASS_MAX_PX]) {
+				const px = used(fit, vw);
+				expect(px).toBeLessThanOrEqual(fit);
+				expect(px).toBeGreaterThanOrEqual(GLASS_MIN_PX);
+			}
+	});
+	it('the photo ground keeps the full-column size (its rule is not the flat one)', () => {
+		expect(ruleBody(".stage-clock[data-clock-style='glass']")).toContain(
+			'font-size: var(--clock-fit-glass, var(--clock-glass-min))'
+		);
+	});
+});
+
+describe('a Regular glass label chip follows glass/chips, wherever it is', () => {
+	it('.glass.plate-chip is 7px 14px with no shadow of its own (the Home label and the Settings captions)', () => {
+		const r = ruleBody('.glass.plate-chip');
+		expect(r).toContain('padding: var(--glass-chip-pad)');
+		expect(r).toMatch(/box-shadow:\s*none/);
+		expect(light['--glass-chip-pad']).toBe('7px 14px');
+	});
+	it('the clock label adds only its type, so there is one source for the chip padding and shadow', () => {
+		const r = ruleBody('.stage-clock-label.glass.plate-chip');
+		expect(r).not.toMatch(/padding|box-shadow/);
+		expect(r).toContain('font-size: var(--font-size-xs)');
+		expect(r).toContain('font-weight: var(--fw-tap)');
+	});
+	it('the old clock-only chip token is gone', () => {
+		expect(css).not.toContain('--clock-label-pad');
 	});
 });

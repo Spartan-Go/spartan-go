@@ -934,7 +934,7 @@ async function run() {
 		const real = await shot();
 		await p.eval(`(() => {
 			const st = document.createElement('style'); st.id = 'smoke-mask';
-			st.textContent = 'html, body, .stage-time { background: #fff !important; } body { visibility: hidden !important; } .stage-time, .stage-time * { visibility: visible !important; } .clock-probe-box, .stage-clock-label { display: none !important; } .stage-clock .run { filter: none !important; } .stage-clock .g { color: #000 !important; text-shadow: none !important; background: none !important; } .stage-clock [data-part=tail] .g { color: #808080 !important; }';
+			st.textContent = 'html, body, .stage-time { background: #fff !important; } body { visibility: hidden !important; } .stage-time, .stage-time * { visibility: visible !important; } .clock-probe-box, .stage-clock-label { display: none !important; } .stage-clock .run { filter: none !important; } .stage-clock .g { color: #000 !important; text-shadow: none !important; background: none !important; } .stage-clock [data-part=tail] .g { color: #808080 !important; } .stage-time, .stage-time * { animation: none !important; }';
 			document.head.append(st);
 		})()`);
 		await sleep(150);
@@ -985,6 +985,68 @@ async function run() {
 		);
 		console.log(
 			`      (the edge of the main digits, the 1.5px lit/shade lines, is as low as ${c.edge.toFixed(2)}:1: decoration, not body)`
+		);
+		await p.close();
+	}
+
+	// 11a. THE LAST MINUTE ON THE FLAT GLASS. The tail is lighter than the digits, and a fade (the old breathing, 1 to
+	// 0.72) took it from 3.62:1 / 3.97:1 to 2.65:1 / 2.63:1 as drawn: under the 3:1 that large text needs (glass/text).
+	// Every breathing animation is frozen at its midpoint, the lowest it reaches, and the tail is measured THERE.
+	for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+		const p = await openPage({ time: at('2026-11-18T10:13:30'), scheme }); // 30 s before the bell
+		await sleep(700);
+		const state = await p.eval(
+			`({ text: ${TEXT}, urgent: ${URGENT}, look: ${STYLE} + '/' + ${GROUND}, breathing: document.getAnimations().filter((a) => a.animationName === 'stageBreathe').length, tailAnim: getComputedStyle(document.querySelector('.stage-clock [data-part=tail]')).animationName })`
+		);
+		await p.eval(
+			`(() => { for (const a of document.getAnimations()) if (a.animationName === 'stageBreathe') { a.pause(); a.currentTime = a.effect.getTiming().duration / 2; } })()`
+		);
+		await sleep(100);
+		const c = await digitContrast(p);
+		check(
+			`flat glass, ${scheme}, last minute ("30 sec"): the digits are the glass look and urgent, and the tail does not breathe`,
+			state.text === '30 sec' &&
+				state.urgent &&
+				state.look === 'glass/flat' &&
+				state.breathing === 0 &&
+				state.tailAnim === 'none',
+			JSON.stringify(state)
+		);
+		check(
+			`flat glass, ${scheme}, last minute: at the lowest point of anything that animates it, the "sec" tail holds at least 3:1 and the digits 4.5:1 (as drawn)`,
+			c.tail.n > 1000 && c.tail.min >= 3 && c.main.n > 2000 && c.main.min >= 4.5,
+			`tail ${c.tail.min.toFixed(2)}:1 over ${c.tail.n} px, digits ${c.main.min.toFixed(2)}:1 over ${c.main.n} px`
+		);
+		await p.close();
+	}
+
+	// 11a2. THE SIZE ON THE FLAT GROUND: the size the solid digits had (the --font-size-clock hero), lifted to the
+	// design system's 96 px minimum for glass digits, never past what the column fits. A phone or a tablet with no
+	// wallpaper is not given the full-column hero a photo gets (115 px at 390 wide), and a desktop is what it was.
+	for (const [w, h, want] of /** @type {[number, number, number | null][]} */ ([
+		[390, 844, 96],
+		[768, 1024, 96],
+		[1440, 900, 136],
+		[360, 740, null]
+	])) {
+		const p = await openPage({ width: w, height: h, time: WED });
+		await sleep(600);
+		const m = await p.eval(`(() => {
+			const z = document.querySelector('.stage-time');
+			const e = document.createElement('i'); e.style.fontSize = 'var(--font-size-clock)'; document.body.append(e);
+			const hero = parseFloat(getComputedStyle(e).fontSize); e.remove();
+			return { look: z.dataset.clockStyle + '/' + z.dataset.clockGround, fs: parseFloat(getComputedStyle(document.querySelector('.stage-clock')).fontSize), fit: parseFloat(z.style.getPropertyValue('--clock-fit-glass')), hero };
+		})()`);
+		const glass = m.look === 'glass/flat';
+		check(
+			`no wallpaper at ${w} wide: glass digits are ${want ?? 'min(fit, max(96, hero))'} px (the hero was ${m.hero} px, the column fits ${m.fit} px)`,
+			glass
+				? Math.abs(m.fs - Math.min(m.fit, Math.max(96, m.hero))) < 0.01 &&
+						m.fs >= 96 &&
+						m.fs <= Math.max(96, m.hero) + 0.01 &&
+						(want === null || Math.abs(m.fs - want) < 0.01)
+				: want === null && m.look === 'plate/flat',
+			JSON.stringify(m)
 		);
 		await p.close();
 	}
@@ -1074,6 +1136,30 @@ async function run() {
 				c.shadow === 'none' &&
 				c.urgent &&
 				/^solid 1(\.5)?px$/.test(c.outline),
+			JSON.stringify(c)
+		);
+		await p.close();
+	}
+
+	// 13. the Settings section captions are Regular glass chips as well: padding 7px 14px and no shadow of their own, and
+	// they keep their own eyebrow type (the shared chip rule sets neither the size nor the weight)
+	{
+		const p = await openPage({ time: WED, photo: 'calm-dark' });
+		await p.goto(ORIGIN + '/settings');
+		const there = await waitFor(p, `!!document.querySelector('h2.eyebrow.glass.plate-chip')`);
+		const c = there
+			? await p.eval(`(() => {
+				const e = document.querySelector('h2.eyebrow.glass.plate-chip'); const s = getComputedStyle(e);
+				return { pad: s.paddingTop + ' ' + s.paddingRight + ' ' + s.paddingBottom + ' ' + s.paddingLeft, shadow: s.boxShadow, caps: s.textTransform, fw: s.fontWeight, radius: parseFloat(s.borderTopLeftRadius) >= e.getBoundingClientRect().height / 2 };
+			})()`)
+			: null;
+		check(
+			'a Settings section caption over a photo: padding 7px 14px, no shadow, still the eyebrow type (caps), still a pill',
+			!!c &&
+				c.pad === '7px 14px 7px 14px' &&
+				c.shadow === 'none' &&
+				c.caps === 'uppercase' &&
+				c.radius,
 			JSON.stringify(c)
 		);
 		await p.close();

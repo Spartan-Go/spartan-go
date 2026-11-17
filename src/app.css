@@ -134,8 +134,12 @@
 	   with and without it). 0.04em is twice the largest overshoot measured over every glyph the clock sets. */
 	--clock-glass-room: 0.04em;
 	--clock-plate-pad: var(--space-6);
-	/* The "until the bell" chip's padding: the design system's 7px 14px (glass/chips), which is not on the spacing ladder. */
-	--clock-label-pad: 7px 14px;
+	/* The smallest size glass digits may have: the design system's "use it at 96 px or larger" (glass/text). The same
+	   number is GLASS_MIN_PX in src/lib/clock-style.js (src/lib/clock-flat.spec.js keeps the two equal). */
+	--clock-glass-min: 96px;
+	/* A Regular glass label chip's padding: the design system's 7px 14px (glass/chips), which is not on the spacing
+	   ladder. The "until the bell" chip and the Settings section captions are both such chips (.glass.plate-chip). */
+	--glass-chip-pad: 7px 14px;
 	/* The change animation (src/lib/clock-roll.js), inside the design system's motion rule (--ease-spring, no
 	   overshoot, 0.35s at most for one glyph). Time for one glyph to roll and settle; the window a glyph rolls
 	   through (this much past its line box on each side, taken back by a negative margin so nothing moves) and
@@ -1743,9 +1747,12 @@ body:has(dialog[open]) {
 	padding: var(--space-3) var(--space-6);
 	border-radius: var(--radius-pill);
 }
+/* A label chip that does nothing on press is a Regular glass chip (glass/chips): 7px 14px, no shadow of its own (the edge
+   and the specular pair are .glass's). Both the Home "until the bell" label and the Settings section captions. */
 .glass.plate-chip {
-	padding: var(--space-1) var(--space-3);
+	padding: var(--glass-chip-pad);
 	border-radius: var(--radius-pill);
+	box-shadow: none;
 }
 .glass.plate-note {
 	padding: var(--space-3) var(--space-5);
@@ -1826,11 +1833,10 @@ body:has(dialog[open]) {
 	color: var(--text-secondary);
 	margin-top: var(--space-2);
 }
-/* Over a photo the label is a Regular glass chip, and glass/chips has its numbers: padding 7px 14px, font-size-xs,
-   fw-tap, leading-normal, the glass-border-clear edge and the specular pair (both are .glass's), no shadow of its own. */
+/* Over a photo the label is a Regular glass chip, and glass/chips has its numbers: padding 7px 14px and no shadow (the
+   shared .glass.plate-chip above), font-size-xs, fw-tap, leading-normal, the glass-border-clear edge and the specular
+   pair (both are .glass's). The type is the clock label's own: a Settings caption keeps its eyebrow type. */
 .stage-clock-label.glass.plate-chip {
-	padding: var(--clock-label-pad);
-	box-shadow: none;
 	font-size: var(--font-size-xs);
 	font-weight: var(--fw-tap);
 	line-height: var(--leading-normal);
@@ -1922,7 +1928,7 @@ body:has(dialog[open]) {
    are the reference's flat-colour layers (a gradient of one colour), the only gradient in the system; the
    photo is a blob: URL set through the CSSOM. Edge 1.5px and a soft shadow around the whole run. */
 .stage-clock[data-clock-style='glass'] {
-	font-size: var(--clock-fit-glass, 96px);
+	font-size: var(--clock-fit-glass, var(--clock-glass-min));
 	font-weight: var(--fw-clock-glass);
 	letter-spacing: var(--tracking-tightest);
 	-webkit-user-select: none;
@@ -2006,6 +2012,21 @@ body:has(dialog[open]) {
 }
 .stage-clock[data-clock-style='glass'][data-clock-ground='flat'] [data-part='tail'] .g {
 	color: var(--clock-flat-wash-tail);
+}
+/* The tail does not breathe on this look. It is lighter than the digits (3.62:1 light, 3.97:1 dark at rest) and the
+   breathing fades it to 72%, which measures 2.65:1 and 2.63:1 as drawn, under the 3:1 that large text needs (glass/text:
+   "large text needs 3:1"). The last minute is still told: the seconds tick, and the label turns bold. */
+.stage-clock[data-clock-style='glass'][data-clock-ground='flat'].urgent [data-part='tail'] {
+	animation: none;
+}
+/* The size on this ground: the size the solid digits had (the --font-size-clock hero, 64px to 136px by width), lifted to
+   the design system's 96px minimum for glass digits and never past what the column fits. So a phone or a tablet
+   with no wallpaper is not given the full-column hero a photo gets (115px at 390 wide), and a desktop is the size it was. */
+.stage-clock[data-clock-style='glass'][data-clock-ground='flat'] {
+	font-size: min(
+		var(--clock-fit-glass, var(--clock-glass-min)),
+		max(var(--clock-glass-min), var(--font-size-clock))
+	);
 }
 
 /* ---- THE CHANGE ANIMATION (src/lib/clock-roll.js; the numbers are in src/lib/clock-motion.js).

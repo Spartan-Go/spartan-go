@@ -5,6 +5,7 @@
  * boundary passes, never read "0 min" while any time is left, and never show NaN.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DEFAULT_SETTINGS } from './data.js';
 import {
 	countdownParts,
@@ -537,5 +538,45 @@ describe('the Home clock model with seconds', () => {
 			urgent: false,
 			hasClock: false
 		});
+	});
+});
+
+describe('who counts seconds: the Home header does, and only the Home header', () => {
+	// clockModel(M) is minutes only; clockModel(M, { seconds: true }) is the header's last-minute seconds. The option is
+	// the one switch between them, and a unit test of clockModel cannot see whether a component turns it on, so this
+	// reads the callers: dropping the option from the Stage (back to "1 min" for a whole minute) or adding it to any other
+	// caller (the Next fact, Coming up, the briefing) fails here.
+	const root = new URL('../../', import.meta.url); // src/
+	/** @type {string[]} */
+	const files = [];
+	/** @param {URL} dir */
+	const walk = (dir) => {
+		for (const e of readdirSync(dir, { withFileTypes: true })) {
+			const at = new URL(e.name + (e.isDirectory() ? '/' : ''), dir);
+			if (e.isDirectory()) walk(at);
+			else if (/\.(svelte|js)$/.test(e.name) && !/\.spec\.js$/.test(e.name))
+				files.push(at.pathname);
+		}
+	};
+	walk(root);
+	/** every call of clockModel outside its own definition: file and the text of the call */
+	const callers = files.flatMap((f) =>
+		[...readFileSync(f, 'utf8').matchAll(/\bclockModel\(([^)]*(?:\([^)]*\))?[^)]*)\)/g)]
+			.filter(
+				(m) =>
+					!/^\s*M,\s*\{\s*seconds = false/.test(m[1]) &&
+					!/function\s+clockModel/.test(m.input.slice(Math.max(0, m.index - 20), m.index))
+			)
+			.map((m) => ({ file: f.split('/src/')[1], args: m[1].replace(/\s+/g, ' ').trim() }))
+	);
+	it('exactly one component calls clockModel, the Stage, and it asks for seconds', () => {
+		expect(callers).toEqual([
+			{ file: 'lib/components/Stage.svelte', args: 'M, { seconds: true }' }
+		]);
+	});
+	it('the Stage gives its clock model to the clock it draws (not a minutes-only copy)', () => {
+		const stage = readFileSync(new URL('lib/components/Stage.svelte', root), 'utf8');
+		expect(stage).toMatch(/const clock = \$derived\(clockModel\(M, \{ seconds: true \}\)\)/);
+		expect(stage).toMatch(/<StageClock[^>]*\bmain\b/);
 	});
 });
