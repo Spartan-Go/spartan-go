@@ -14,6 +14,7 @@
 		legible
 	} from '#lib/legibility.js';
 	import { computedTokens, parseColor, parsePx } from '#lib/tokens.js';
+	import { fontsEpoch } from '#lib/state/fonts.svelte.js';
 	import ClockDigits from './ClockDigits.svelte';
 
 	/**
@@ -84,7 +85,9 @@
 	let digitEm = $state(0);
 
 	$effect(() => {
-		void [main, tail, zoneW, vw, vh, wallpaper.src];
+		// fontsEpoch: the digits' width in em is a property of the font, and a late swap to Nunito (or the system face
+		// on a cold load) changes it with no resize and no new text, so it is measured again when a font arrives.
+		void [main, tail, zoneW, vw, vh, wallpaper.src, fontsEpoch()];
 		if (!zone || !wallpaper.src) return;
 		// Measured on the hidden probe, at a fixed 100 px in the glass weight: a glyph's width is not exactly
 		// proportional to its size (hinting, rounding), so measuring the real digits at whatever size they happen
@@ -142,7 +145,9 @@
 		if (!wash || !tint) return null;
 		// Where the ink of the digits would be, as wide as the run, centred in the zone, and only the glyph height,
 		// not the whole line box. Measured on the real render (see the calibration table in legibility.js): the ink
-		// runs from 0.12 to 0.90 of the font size below the top of the line box. The photo is fixed and the page
+		// runs from 0.12 to 0.90 of the font size below the top of the line box (in Nunito, the countdown's face, at
+		// the glass weight: 0.134 to 0.865, measured in Chrome with measureText over "50 min", "12 min", "1h 05m",
+		// "9 min", "1d 16h" and "88 min", so the box still holds it, a little wide). The photo is fixed and the page
 		// scrolls, so the clock is read at several scroll offsets, from rest to the last one that still shows it,
 		// and the worst reading decides: a look chosen at rest must hold wherever the clock can be seen.
 		const px = sizes.glassPx;
@@ -185,7 +190,7 @@
 	// the capsule would snap narrower in the first frame of "10 min" to "9 min", while the digits are still sliding.
 	// Set straight on the element, not through state, so it is already in place when the change animation measures.
 	$effect(() => {
-		void [main, tail, style, zoneW, theme];
+		void [main, tail, style, zoneW, theme, fontsEpoch()];
 		if (!zone) return;
 		const face = zone.querySelector('.clock-face');
 		const run = face?.querySelector('[data-run]');

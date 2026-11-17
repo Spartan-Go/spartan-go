@@ -18,7 +18,8 @@ export const CHANGELOG = [
 		items: [
 			'<b>No seconds.</b> The big countdown and the “in 12 min” in the Next card count whole minutes, rounded up, so they never say 0 min before the bell and the number only changes once a minute.',
 			'<b>A glass countdown over wallpapers.</b> With a wallpaper on, the countdown digits are cut out of your photo, as in the design system’s glass text. When the photo behind the clock is too bright or too busy for that, or the screen is too narrow for big digits, they sit on a glass capsule instead; reduced transparency and high contrast always give the solid capsule.',
-			'<b>A liquid glass change.</b> When the countdown ticks over, only the digits that changed move: the old one melts away and the new one drops in, in a third of a second. With reduced motion it is a short fade, and it never plays while the tab is in the background.'
+			'<b>A liquid glass change.</b> When the countdown ticks over, only the digits that changed move: the old one melts away and the new one drops in, in a third of a second. With reduced motion it is a short fade, and it never plays while the tab is in the background.',
+			'<b>The design system’s fonts.</b> Quicksand sets the text and Nunito sets the titles and every number that ticks or lines up, such as the countdown, the bell times and the calendar days. Both come with the app, so nothing is loaded from another site and they work offline.'
 		]
 	},
 	{

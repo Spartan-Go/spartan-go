@@ -104,6 +104,7 @@
 	   ink, since accent text on the scrimmed dialog glass is only about 3.4:1. */
 	.log-ver {
 		flex: 0 0 auto;
+		font-family: var(--font-numeric);
 		font-size: var(--font-size-sm);
 		font-weight: var(--fw-tap);
 		color: var(--text-primary);
@@ -123,12 +124,18 @@
 		min-width: 0;
 		font-size: var(--font-size-md);
 		font-weight: var(--fw-tap);
+		/* Up to two lines, then an ellipsis (as a long value in Facts does), not one line cut short: Quicksand is wider
+		   than the face these titles were fitted to, and "The assistant answers again" lost its last word at 390. */
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		text-wrap: balance;
 	}
 	.log-date {
 		flex: 0 0 auto;
+		font-family: var(--font-numeric);
 		font-size: var(--font-size-sm);
 		font-weight: var(--fw-small);
 		color: var(--text-primary);

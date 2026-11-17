@@ -1,5 +1,6 @@
 <script>
 	import { onMount, tick, untrack } from 'svelte';
+	import { asset } from '$app/paths';
 	import { ACCENTS, PERIOD_LABELS } from '#lib/schedule/data.js';
 	import { lunchDescription } from '#lib/schedule/engine.js';
 	import {
@@ -552,7 +553,11 @@
 
 	<div class="footer plate plate-note" class:glass={wallpaper.src}>
 		<span
-			>Made by a student · inspired by LCHS Go<br />Icons: Solar Icon Set, CC BY 4.0, modified</span
+			>Made by a student · inspired by LCHS Go<br />Icons: Solar Icon Set, CC BY 4.0, modified<br
+			/>Fonts: Quicksand and Nunito,
+			<a class="link" href={asset('licenses/OFL.txt')} target="_blank" rel="noopener"
+				>SIL Open Font License 1.1</a
+			></span
 		>
 	</div>
 </div>
@@ -615,6 +620,9 @@
 		font-weight: var(--fw-tap);
 		font-size: var(--type-body);
 		line-height: var(--leading-normal);
+		/* "Share anonymous usage counts" no longer fits one line in a 245px column at 390 (Quicksand is wider): two even
+		   lines, not a full line and a lone "counts". */
+		text-wrap: balance;
 	}
 	.desc {
 		font-size: var(--type-secondary);
@@ -647,6 +655,7 @@
 	}
 	.od-btn {
 		flex: 0 0 auto;
+		font-family: var(--font-numeric);
 		font-variant-numeric: tabular-nums;
 	}
 	.od-ready {
@@ -772,6 +781,14 @@
 		font-weight: var(--fw-small);
 		color: var(--text-secondary);
 		line-height: var(--leading-loose);
+		/* The credits are long lines on a 320px phone: each wraps in two even halves. */
+		text-wrap: balance;
+	}
+	/* The licence is a link: ink with an underline (the global .link blue is under 4.5:1 on a glass plate over a photo,
+	   where the design system reads accent text as ink), and its name never breaks in the middle. */
+	.footer a {
+		color: var(--text-primary);
+		white-space: nowrap;
 	}
 	/* Phone: a control that needs room goes under its label, full width, so the
 	   label never wraps to four lines and the swatches never break 5 + 3. Switch

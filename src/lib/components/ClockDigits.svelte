@@ -36,6 +36,6 @@
 
 <span class="run" data-run aria-hidden="true" bind:this={run}>
 	{#each cells as c (c.key)}<span class="glyph" data-slot data-key={c.key} data-part={c.part}
-			><span class="g">{c.ch}</span></span
+			><span class="g" data-ch={c.ch}>{c.ch}</span></span
 		>{/each}
 </span>

@@ -131,6 +131,7 @@
 		margin: var(--space-3) 0 0;
 	}
 	.priv-h {
+		font-family: var(--font-body);
 		font-size: var(--font-size-sm);
 		font-weight: var(--fw-caps);
 		line-height: var(--leading-normal);

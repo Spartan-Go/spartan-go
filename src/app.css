@@ -4,6 +4,26 @@
    rules live in each component's <style>. The UI system is website-rules,
    General layer, and every recipe here follows design-system.html. */
 
+/* ===== FONTS — the design system's two variable faces, self-hosted (nothing is fetched from another site).
+   Declared exactly as its tokens.css does: Quicksand sets the text (wght 300-700), Nunito sets titles and every
+   figure that changes in place or lines up in a column (wght 200-1000). Vite hashes the files and the server's
+   preload hook (src/hooks.server.js) puts both in the head of every page; the service worker keeps them for
+   offline use. Neither face has an italic, so nothing here is ever slanted (font-synthesis: none, below). ===== */
+@font-face {
+	font-family: 'Quicksand';
+	src: url('./lib/assets/fonts/quicksand-var.woff2') format('woff2');
+	font-weight: 300 700;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Nunito';
+	src: url('./lib/assets/fonts/nunito-var.woff2') format('woff2');
+	font-weight: 200 1000;
+	font-style: normal;
+	font-display: swap;
+}
+
 /* ===== DESIGN SYSTEM TOKENS — values match design-system.html ===== */
 :root {
 	color-scheme: light dark;
@@ -98,6 +118,21 @@
 	   either side (src/lib/components/StageClock.svelte reads it to size the digits). */
 	--clock-glass-tint: rgba(255, 255, 255, 0.26);
 	--clock-glass-shadow: rgba(0, 0, 0, 0.3);
+	/* The glass digits' edge and weight (the Home clock sets them in Nunito). The edge is the design system's 1.5px
+	   --glass-border-clear, but drawn OUTSIDE the glyph only (see the glass rules below), so it takes the colour a
+	   stroke straddling the outline would have shown: the same token here, a little stronger in dark. The weight is
+	   one step up from the hero weight because Nunito at 700 has a stem about 14% thinner than the system face at
+	   700 that the glass look was drawn with (19px against 22px at 150px, measured); 800 gives 23px. */
+	--clock-glass-edge: var(--glass-border-clear);
+	--clock-edge-w: 1.5px;
+	--fw-clock-glass: 800;
+	/* Room on the right of a glass digit's paint box, for ink that passes its advance. The digit is cut out of the photo
+	   with background-clip: text, which paints only inside the border box, and the box is the advance minus the
+	   tightest tracking. Nunito's 4 (its crossbar) reaches 0.019em past it at the glass weight (2.9px at 150px), so
+	   the fill ended in a vertical cut while the edge, drawn from a copy that is not clipped, went on round it. Taken
+	   back by an equal negative margin, so nothing moves (the slot, the line and the photo registration are the same
+	   with and without it). 0.04em is twice the largest overshoot measured over every glyph the clock sets. */
+	--clock-glass-room: 0.04em;
 	--clock-plate-pad: var(--space-6);
 	/* The change animation (src/lib/clock-roll.js), inside the design system's motion rule (--ease-spring, no
 	   overshoot, 0.35s at most for one glyph). Time for one glyph to roll and settle; the window a glyph rolls
@@ -221,10 +256,15 @@
 	--nav-hover: rgba(0, 0, 0, 0.04);
 
 	/* ===== TYPE ===== */
-	--font-body:
+	--font-rounded:
 		ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-	--font-display:
-		ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+	--font-body: 'Quicksand', ui-rounded, system-ui, sans-serif;
+	--font-display: 'Nunito', 'Quicksand', ui-rounded, system-ui, sans-serif;
+	/* Figures that change in place or line up in a column. Quicksand's digits are different widths and neither
+	   face has a tnum feature, so a number on Quicksand jitters as it ticks: these are set in Nunito, whose ten
+	   digits share one advance at every weight (checked in src/lib/fonts.spec.js). It is a role, not a third
+	   family: it is the display face. Every font-variant-numeric: tabular-nums rule also sets this. */
+	--font-numeric: var(--font-display);
 	--font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 	--font-size-3xs: 10px;
 	--font-size-2xs: 11px;
@@ -240,7 +280,11 @@
 	--font-size-5xl: clamp(2.2rem, 5vw, 56px);
 	--font-size-6xl: clamp(3rem, 6vw, 68px);
 	--fw-read: 400;
-	--fw-small: 400;
+	/* 500, not the General 400. Quicksand at 400 is about 27% lighter than the system face it replaced (ink
+	   density 0.156 against 0.214 over the same text at 26px, measured in Chrome) and thin at 11-13px in grey;
+	   at 500 it is 0.191. The design system's own weight map for these two fonts also has 500 here. The other
+	   five stay as General (README, "Fonts"). */
+	--fw-small: 500;
 	--fw-tap: 600;
 	--fw-caps: 600;
 	--fw-title: 700;
@@ -371,6 +415,8 @@
 	--blk-none: #6a6a72;
 	--wallpaper-wash: rgba(0, 0, 0, 0.38);
 	--clock-glass-tint: rgba(255, 255, 255, 0.18);
+	/* An outside-only edge at 0.18 is the same grey as the fill: it cannot be seen. */
+	--clock-glass-edge: rgba(255, 255, 255, 0.3);
 	--viz-1: #3987e5;
 	--viz-2: #d95926;
 	--viz-3: #199e70;
@@ -420,6 +466,7 @@
 		--blk-none: #6a6a72;
 		--wallpaper-wash: rgba(0, 0, 0, 0.38);
 		--clock-glass-tint: rgba(255, 255, 255, 0.18);
+		--clock-glass-edge: rgba(255, 255, 255, 0.3);
 		--viz-1: #3987e5;
 		--viz-2: #d95926;
 		--viz-3: #199e70;
@@ -691,6 +738,8 @@ textarea {
 	color: var(--text-secondary);
 }
 .eyebrow {
+	/* An ALL-CAPS label is the body face wherever it sits, also on an h2 or h3 (which would otherwise take Nunito). */
+	font-family: var(--font-body);
 	font-size: var(--font-size-sm);
 	font-weight: var(--fw-caps);
 	line-height: var(--leading-normal);
@@ -706,6 +755,7 @@ textarea {
 }
 /* Shared by the day rail, the week strip and the Ask source label. */
 .rail-sub {
+	font-family: var(--font-numeric);
 	font-size: var(--type-fine);
 	font-weight: var(--fw-small);
 	color: var(--text-secondary);
@@ -1669,7 +1719,9 @@ body:has(dialog[open]) {
 .stage-clock {
 	font-family: var(--font-display);
 	font-size: var(--font-size-clock);
-	font-weight: var(--fw-tap);
+	/* The hero weight, not the tap weight it had in the system face: Nunito at 700 has the stem the system face had at
+	   600 (19px at 150px), so the countdown keeps its presence. */
+	font-weight: var(--fw-hero);
 	letter-spacing: var(--tracking-tightest);
 	line-height: var(--leading-tight);
 	font-variant-numeric: tabular-nums;
@@ -1728,11 +1780,13 @@ body:has(dialog[open]) {
 	color: var(--text-secondary);
 	margin-top: var(--space-2);
 }
-/* The last minute, on every look: the label turns semibold. The accent colour of the digits is lost on the glass
+/* The last minute, on every look: the label turns bold. The accent colour of the digits is lost on the glass
    look (transparent digits) and the plate (ink), and the tail's breathing is removed by reduced motion, so the cue
-   is neither colour nor motion. */
+   is neither colour nor motion. It steps up to the title weight, not the tap weight: the label rests at 500 now
+   (--fw-small), and 500 to 600 in Quicksand is a 17% step in ink that is hard to see, where the 400 to 600 it
+   replaced was 27%; 500 to 700 is 33%. */
 .stage-clock-label.urgent {
-	font-weight: var(--fw-tap);
+	font-weight: var(--fw-title);
 }
 /* The measuring copy: out of the flow, never painted, at the size and weight the glass digits are measured at. */
 .stage-time {
@@ -1750,7 +1804,7 @@ body:has(dialog[open]) {
 }
 .stage-clock.clock-probe {
 	font-size: 100px;
-	font-weight: var(--fw-hero);
+	font-weight: var(--fw-clock-glass);
 }
 /* A countdown whose look is not known yet (the photo is still being measured) is held back, then fades in
    with the photo, so the clock never flashes one look and swaps to another. */
@@ -1803,7 +1857,7 @@ body:has(dialog[open]) {
    photo is a blob: URL set through the CSSOM. Edge 1.5px and a soft shadow around the whole run. */
 .stage-clock[data-clock-style='glass'] {
 	font-size: var(--clock-fit-glass, 96px);
-	font-weight: var(--fw-hero);
+	font-weight: var(--fw-clock-glass);
 	letter-spacing: var(--tracking-tightest);
 	-webkit-user-select: none;
 	user-select: none;
@@ -1813,6 +1867,10 @@ body:has(dialog[open]) {
 }
 .stage-clock[data-clock-style='glass'] .g {
 	color: transparent;
+	/* The paint box grows to the right and the layout takes it straight back (--clock-glass-room, above): the fill
+	   reaches the whole of the ink, the box the slot is laid out from does not change. */
+	padding-inline-end: var(--clock-glass-room);
+	margin-inline-end: calc(-1 * var(--clock-glass-room));
 	-webkit-background-clip: text;
 	background-clip: text;
 	background-repeat: no-repeat;
@@ -1830,7 +1888,34 @@ body:has(dialog[open]) {
 		0 0,
 		calc(var(--ground-x, 0px) - var(--slot-x, 0px) - var(--rx, 0px))
 			calc(var(--ground-y, 0px) - var(--slot-y, 0px) - var(--ry, 0px) - var(--gy, 0px));
-	-webkit-text-stroke: 1.5px var(--glass-border-clear);
+}
+/* The edge. Nunito is a variable font, and a variable font's glyphs are built from overlapping contours (a stem laid
+   over an arch). -webkit-text-stroke draws each contour's outline, so the places where two overlap showed as little
+   spikes and triangles inside the digits (the 5, the m, the n, the 1, the 4). So the edge is not a stroke over the
+   fill: a copy of the character sits BEHIND the glyph (z-index -1, drawn from data-ch like a ghost), stroked at twice
+   the edge width with a transparent fill, and the glyph's own opaque fill covers its inner half, and every overlap
+   with it. What shows is the outer half, the edge width, with nothing inside. It sits at the glyph's own text origin
+   (the slot's window padding), as .ghost does. Needs the glyph not to be a stacking context, which it is not at rest;
+   while it rolls it is, so the edge falls back to a plain stroke below (and a ghost has always had one). */
+.stage-clock[data-clock-style='glass'] .g:not(.ghost)::before {
+	content: attr(data-ch);
+	position: absolute;
+	top: var(--clock-win-y);
+	left: var(--clock-win-x);
+	z-index: -1;
+	white-space: nowrap;
+	color: transparent;
+	-webkit-text-stroke: calc(2 * var(--clock-edge-w)) var(--clock-glass-edge);
+	pointer-events: none;
+}
+.stage-clock[data-clock-style='glass'] .g.ghost,
+.stage-clock[data-clock-style='glass'] .glyph[data-rolling] .g {
+	-webkit-text-stroke: var(--clock-edge-w) var(--clock-glass-edge);
+}
+/* Only the edge copy goes: an outgoing digit (.ghost) is DRAWN by its own ::before (content: attr(data-ch), above), so
+   hiding every .g::before in a rolling slot made the leaving digit vanish at the first frame instead of dissolving. */
+.stage-clock[data-clock-style='glass'] .glyph[data-rolling] .g:not(.ghost)::before {
+	display: none;
 }
 
 /* ---- THE CHANGE ANIMATION (src/lib/clock-roll.js; the numbers are in src/lib/clock-motion.js).

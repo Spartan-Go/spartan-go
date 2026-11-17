@@ -71,6 +71,7 @@
 		cursor: pointer;
 	}
 	.wk-cell .d {
+		font-family: var(--font-numeric);
 		font-size: var(--font-size-sm);
 		font-weight: var(--fw-caps);
 		letter-spacing: var(--tracking-wide);
@@ -103,6 +104,24 @@
 		white-space: normal;
 		overflow: visible;
 		text-overflow: clip;
+	}
+	/* ... but a single long word cannot wrap, and "Minimum" is wider in Quicksand than in the face the five equal columns were
+	   drawn for (56px against a 52px column at 390, 49px at 375): it ran out of its bar into the card's padding. On the
+	   glass card a column is now never narrower than its widest word, and the others share what is left, so the bars are equal
+	   on every ordinary day and only the week with a long label has one longer bar. From 360px up the five widest words
+	   always fit; below it the card has no room to give, and the word keeps the (small) overflow it always had. */
+	@media (min-width: 360px) {
+		:global(.glass) .wk-strip {
+			grid-template-columns: repeat(5, minmax(min-content, 1fr));
+		}
+	}
+	/* Narrower than that, the equal columns stay and a word wider than its column breaks at a hyphen (and, where the
+	   browser has no dictionary, at the column's edge), so it stays inside its bar. */
+	@media (max-width: 359px) {
+		:global(.glass) .wk-cell .t {
+			hyphens: auto;
+			overflow-wrap: break-word;
+		}
 	}
 	.wk-cell .dot {
 		display: inline-block;

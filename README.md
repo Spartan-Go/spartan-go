@@ -13,6 +13,7 @@ Live: https://spartan-go.netlify.app
   `src/routes/api/*` run as one Netlify Function. **Netlify Blobs** (`@netlify/blobs`) holds the
   optional usage counters (see "Privacy and stats")
 - **Vitest** for the schedule engine, **ESLint + Prettier** for style
+- **Quicksand and Nunito**, the design system's two variable fonts, bundled with the app (see "Fonts")
 
 ## Run it
 
@@ -59,6 +60,7 @@ src/lib/            adminView.js (the owner's dashboard as pure functions: reads
 src/routes/         Home, /calendar, /settings, /api/{calendar,summary,ask}, /api/stats/{config,ping,summary},
                     and /admin (the owner's dashboard, not linked from the app)
 scripts/            seed-stats.mjs (fake usage counts for trying the dashboard: `npm run stats:seed`)
+src/lib/assets/fonts/ the two font files; static/licenses/OFL.txt is their licence
 static/             icons, manifest, and the service worker (offline support)
 ```
 
@@ -75,6 +77,56 @@ hand-off (do not edit its logic, re-copy it). The production minifier must keep 
 check the built CSS (`build/_app/immutable/assets/*.css`), not just the dev server: the counts of
 `-webkit-backdrop-filter` and `backdrop-filter` must match, with the prefixed form first in each rule.
 Under reduced transparency or more contrast every glass surface becomes the 97% `--modal-bg`.
+
+**Fonts:** the design system's two variable faces, kept on the site and never fetched from another one.
+Quicksand (wght 300 to 700) sets the text through `--font-body`; Nunito (wght 200 to 1000) sets titles through
+`--font-display` and every number that ticks or lines up in a column through `--font-numeric` (the display face
+under a role name, not a third family). The reason is in the files: Quicksand's ten digits are ten different widths
+(0.363 to 0.614 em) and neither font has a `tnum` feature, so a ticking number in Quicksand jitters, while Nunito's
+ten digits are exactly 0.600 em wide at every weight (`src/lib/fonts.spec.js` reads that from the font bytes). So every
+`font-variant-numeric: tabular-nums` rule also sets `font-family: var(--font-numeric)`, and a test fails if one does
+not; set a new number that changes in place or sits in a column the same way. `--font-rounded` keeps the system
+stack for anything that wants it. **Delivery:** `src/app.css` declares the `@font-face` rules as the design system does
+(`font-display: swap`), Vite hashes the files into `_app/immutable/assets/`, which the Netlify adapter serves
+`public, immutable, max-age=31536000` (nothing to add in `netlify.toml`, and a replaced file cannot be served stale
+because its name changes); `src/hooks.server.js` turns on SvelteKit's font preload, so every prerendered page has a
+`<link rel="preload" as="font" crossorigin>` for each; `static/serviceWorker.js` keeps them for offline use (it finds
+them in the cached pages and in the cached stylesheet; the cache is `spartan-go-v5`, and its name must go up whenever
+the shell changes). The countdown measures its own digits, so `src/lib/state/fonts.svelte.js` makes it measure again when
+a font arrives late. **Weights** are General's (400, 400, 600, 600, 700, 700) except `--fw-small: 500`: Quicksand at 400
+has about 27% less ink than the system face it replaced (0.156 against 0.214 over the same line at 26 px in Chrome) and is
+thin at 11 to 13 px in grey; at 500 it is 0.191, which is also what the design system's own weight map for these two fonts
+says. `--fw-read` stays 400, which is that map's weight for paragraphs and the briefing and Ask text are set in it
+(they carry about three quarters of the ink the system face gave at 15 px, and that is the face's own character at the weight
+the design system picks for body copy; 13 px and under is where the thinness hurts, and that is what `--fw-small`
+answers); a test pins read 400, small 500, tap 600. The last-minute countdown label steps to `--fw-title` for the same reason (500 to 600 is a 17% step in ink, 500 to
+700 is 33%, and the 400 to 600 it replaced was 27%). **The countdown's weights** follow the same measurement: Nunito
+runs one step lighter than the system face (stem at 150 px: Nunito 600 16 px, 700 19 px, 800 23 px; the system face 600 19
+px, 700 22 px), so the solid and plate digits are `--fw-hero` (700, the stem the old 600 had) and the glass digits are
+`--fw-clock-glass` (800, the stem the old 700 had; Nunito's ten digits are 0.600 em at every weight, so the width of the
+numbers does not change with it). **The glass edge:** a variable font is built from overlapping contours, and
+`-webkit-text-stroke` draws each contour's outline, so the old stroke over the fill showed little spikes where two
+overlap (the 5, the 4, the m, the n). The edge is now a copy of the character behind the glyph (`.g::before` from
+`data-ch`, stroked at twice `--clock-edge-w`, painted under the glyph's own opaque fill), so only the outer half shows,
+in `--clock-glass-edge` (the design system's `--glass-border-clear`, and 0.30 instead of 0.18 in dark, where an
+outside-only edge at 0.18 is the same grey as the fill and cannot be seen). While a glyph rolls (about 0.35 s) and for the
+outgoing ghost it falls back to the plain stroke, spikes and all (the hide rule is `.g:not(.ghost)::before`: a ghost has
+no text of its own, it is drawn by its `::before`, and hiding that made every leaving digit vanish on the first frame).
+**Paint room:** the glass digits are `background-clip: text`, which paints only inside the border box, and a glyph's box
+is its advance less the tightest tracking. Nunito's 4 passes it by 0.0193 em at 800 (2.9 px at 150 px; no other glyph the
+clock sets does), so the crossbar's fill ended in a vertical cut while the edge went on round it. Each glass `.g` has
+`padding-inline-end: var(--clock-glass-room)` (0.04 em, twice the overshoot) and the same amount of negative margin, so
+the slots, the line, `--slot-x` and the photo registration are exactly what they were (measured with the padding on and
+off at nine sizes and times, in the glass and plate looks). `scripts/clock-smoke.mjs` checks both. **Text at phone widths:**
+Quicksand is wider than the face the labels were fitted to, so short labels that wrap use `text-wrap: balance` (the
+Home eyebrow, the facts' second lines, Settings labels and footer, the calendar status chip, update-log titles, which
+are two lines and then an ellipsis), the briefing paragraph uses `pretty`, the facts' second lines break only between
+their parts (`keepParts` in `src/lib/wrap.js`), the glass week strip's columns are never narrower than their widest word
+from 360 px up and break a word at a hyphen below it, the admin split figure's percent column is 5ch so "100%" fits, and
+the licence in the Settings footer is a link to `/licenses/OFL.txt`, in ink (the blue link is 2.8:1 on a plate over a
+dark photo). Neither face has an italic: `font-synthesis: none`,
+none is used.
+To swap a font file, replace it in `src/lib/assets/fonts/` and update its version in the spec.
 
 **Wallpaper (opt-in):** Settings → Appearance → Wallpaper sets a photo as the ground, off by default, and
 with none set the app is exactly the flat `#f5f5f7` / `#1c1c1e` ground with solid cards. The photo is the
@@ -322,7 +374,10 @@ Students already have data saved and the app installed, so these stay fixed:
 - `spartan.wallpaper` is one data URL string (not JSON): a JPEG, at most 1600 px on the long side, quality
   0.82. Version 1.4 took the feature out but never deleted the key, so students who set a wallpaper before
   still have it, and it shows again by itself. Never rename or reshape it
-- the service worker URL `/serviceWorker.js`
+- the service worker URL `/serviceWorker.js`, and its cache name going up (`spartan-go-v5` now) whenever what it
+  keeps changes
+- the two fonts are served from the app itself: no Google Fonts or other host, because `docs/privacy.md` says nothing
+  leaves for one. Ticking numbers stay in `--font-numeric` (Nunito), never Quicksand
 - the share-link format: new links keep the code after a `#` (`#import=`), which a browser never sends to the
   website; links made before 2.2 keep it after a `?` (`?import=`) and still import (old links with `+` in them
   too). Never go back to putting it in the query string: the website host would receive and log every
@@ -334,4 +389,4 @@ To check the engine against the pre-SvelteKit version:
 
 ---
 
-Not an official school app. Icons: Solar Icon Set, CC BY 4.0.
+Not an official school app. Icons: Solar Icon Set, CC BY 4.0. Fonts: Quicksand and Nunito, SIL Open Font License 1.1.

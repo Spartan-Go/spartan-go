@@ -63,7 +63,7 @@
 {#snippet head()}
 	<!-- One caption line: the greeting, the date and the day type. -->
 	<div class="stage-eyebrow">
-		<span>{greeting(M.p.hour)} &middot; {eyebrowDate}</span>
+		<span>{greeting(M.p.hour)}&nbsp;&middot; {eyebrowDate}</span>
 		<span class="swatch" style:background={typeColor(M.type)}></span>
 		<span>{typeLabel(M.type)}</span>
 	</div>
@@ -162,6 +162,12 @@
 		gap: var(--space-2);
 		flex-wrap: wrap;
 	}
+	/* The greeting and the date are one line until the card is too narrow for it (the wider Quicksand capitals pass a
+	   295px card at 375, by 1px, and in the wallpaper card at 360 and 320), and then they split into two even lines,
+	   not a full line and a lone "16". */
+	.stage-eyebrow > span:first-child {
+		text-wrap: balance;
+	}
 	/* State, title and meta are one block: tight proximity inside, the larger
 	   gap of the column outside. */
 	.stage-head {
@@ -187,7 +193,9 @@
 	.stage-title.enter {
 		animation: briefIn 0.35s var(--ease-spring);
 	}
+	/* "ends 11:40 AM", "8:30 AM – 3:15 PM · 8 periods": times and counts, so the figure face. */
 	.stage-meta {
+		font-family: var(--font-numeric);
 		font-size: var(--type-secondary);
 		line-height: var(--leading-relaxed);
 		color: var(--text-secondary);
@@ -230,6 +238,7 @@
 		display: flex;
 		justify-content: space-between;
 		margin-top: var(--space-2);
+		font-family: var(--font-numeric);
 		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
 		color: var(--text-secondary);

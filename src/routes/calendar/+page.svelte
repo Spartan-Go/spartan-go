@@ -289,6 +289,7 @@
 		margin: 0 0 var(--space-5);
 	}
 	.cal-stat b {
+		font-family: var(--font-numeric);
 		font-variant-numeric: tabular-nums;
 	}
 	.cal-stat i,
@@ -373,6 +374,7 @@
 		opacity: 0.42;
 	}
 	.dnum {
+		font-family: var(--font-numeric);
 		font-size: var(--font-size-md);
 		font-weight: var(--fw-tap);
 		line-height: var(--leading-tight);
@@ -433,6 +435,7 @@
 		   10% tint dipped under 4.5:1 for green (4.49) and dark blue. */
 		background: var(--accent-soft);
 		color: var(--text-primary);
+		font-family: var(--font-numeric);
 		font-size: var(--font-size-2xs);
 		font-weight: var(--fw-tap);
 		display: grid;
@@ -526,6 +529,10 @@
 	.led {
 		background: var(--success);
 	}
+	/* At 320 the chip's sentence passes one line by a few pixels: two even lines, not "calendar" alone. */
+	.cal-status {
+		text-wrap: balance;
+	}
 	/* Clear of the Ask pill when a day tap scrolls it into view. */
 	.cal-detail {
 		min-height: 0;
@@ -570,6 +577,7 @@
 	.dd-ends {
 		display: flex;
 		justify-content: space-between;
+		font-family: var(--font-numeric);
 		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
 		color: var(--text-secondary);
@@ -645,6 +653,7 @@
 		white-space: nowrap;
 	}
 	.dd-mini .row span {
+		font-family: var(--font-numeric);
 		font-variant-numeric: tabular-nums;
 	}
 	.ev-row {
@@ -677,6 +686,7 @@
 		color: var(--text-primary);
 	}
 	.ev-date {
+		font-family: var(--font-numeric);
 		font-size: var(--type-fine);
 		font-weight: var(--fw-tap);
 		color: var(--text-secondary);

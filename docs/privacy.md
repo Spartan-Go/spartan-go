@@ -2,7 +2,7 @@
 
 For the school's IT team, parents and students. Written in plain English, and checked against the code:
 the sentences marked as "what the app shows" are the same ones the Settings screen shows, and a test fails if
-this page and the screen stop matching. Last updated 14 November 2026, app version 2.2.
+this page and the screen stop matching. Last updated 16 November 2026, app version 2.3.
 
 Spartan Go is a student-made bell-schedule app for La Cañada High School. It is **not an official school app**.
 It has no accounts and no sign-in. It does not use student records, and nothing in it comes from the school's
@@ -286,6 +286,14 @@ is made and kept on the phone. Everything in it is kept after a `#` in the addre
 class names, rooms and teachers inside it, is sent to the website host like any web address, and Netlify's request logs can
 keep it. The app still opens those older links. If the student sends a link to a friend, that is the student's own choice, and
 anyone who has the link can read what is in it.
+
+### The app's own files: fonts
+
+The app is set in two typefaces, Quicksand and Nunito (both under the SIL Open Font License, 1.1). They are files kept on
+the same website as the app, in the same place as its code, and the page asks for them by that address. Showing them sends
+nothing to Google Fonts or to any other website: no font, icon or script is fetched from a third party. The service worker
+keeps a copy on the phone, with the rest of the app, so the app looks the same offline. A font file has nothing in it about
+the student, and asking for one tells Netlify what any page request does (see "Honest limits"): nothing more.
 
 ## 4. Honest limits
 

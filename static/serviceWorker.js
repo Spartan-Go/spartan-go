@@ -5,9 +5,10 @@
  * /service-worker.js: every installed copy already has a worker registered at
  * this exact path, and a different path would leave the old one in charge.
  */
-const CACHE = 'spartan-go-v4';
+const CACHE = 'spartan-go-v5'; // v5: the self-hosted Quicksand and Nunito fonts joined the shell
 const PAGES = ['/', '/calendar', '/settings'];
 const SHELL = [...PAGES, '/manifest.json', '/icon.svg', '/icon-mask.svg'];
+const FONT = /\.woff2?(?:[?#].*)?$/i; // a font file name, in a page or in a stylesheet (see precacheFonts)
 
 // SvelteKit's JS and CSS have hashed file names this worker can't know ahead
 // of time, so read them out of the pages it just cached. Without them, an app
@@ -16,12 +17,38 @@ async function precache() {
 	const c = await caches.open(CACHE);
 	await c.addAll(SHELL);
 	const code = new Set();
+	const fonts = new Set();
 	for (const p of PAGES) {
 		const res = await c.match(location.origin + p);
 		const html = res ? await res.text() : '';
-		for (const m of html.matchAll(/["'](?:\.?\/)?(_app\/immutable\/[^"']+)["']/g)) code.add('/' + m[1]);
+		for (const m of html.matchAll(/["'](?:\.?\/)?(_app\/immutable\/[^"']+)["']/g))
+			(FONT.test(m[1]) ? fonts : code).add('/' + m[1]);
 	}
 	await c.addAll([...code]);
+	await precacheFonts(c, fonts, [...code].filter((u) => u.endsWith('.css')));
+}
+
+// The two self-hosted fonts (Quicksand and Nunito, hashed names such as /_app/immutable/assets/nunito-var.AbC123.woff2).
+// Without them an app opened offline for the first time had its layout but another typeface. The pages name them (a
+// <link rel="preload"> per font, written at build time by src/hooks.server.js); the stylesheet's @font-face rules name
+// them too, so the cached stylesheets are read as well, in case a page ever stops saying so. Added one by one and
+// best effort, apart from the addAll above, which is all or nothing: a font that cannot be fetched must not stop the
+// scripts and styles from being kept.
+async function precacheFonts(c, fonts, sheets) {
+	for (const path of sheets) {
+		const res = await c.match(location.origin + path);
+		const css = res ? await res.text() : '';
+		for (const m of css.matchAll(/url\(\s*["']?([^"')\s]+)["']?\s*\)/gi)) {
+			if (!FONT.test(m[1])) continue;
+			const url = new URL(m[1], location.origin + path);
+			if (url.origin === location.origin) fonts.add(url.pathname);
+		}
+	}
+	await Promise.all(
+		[...fonts].map(async (u) => {
+			if (!(await c.match(location.origin + u))) await c.add(u).catch(() => {});
+		})
+	);
 }
 
 self.addEventListener('install', (e) => {

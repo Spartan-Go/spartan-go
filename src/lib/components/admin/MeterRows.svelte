@@ -70,6 +70,7 @@
 		display: inline-flex;
 		align-items: baseline;
 		gap: var(--space-2);
+		font-family: var(--font-numeric);
 		font-variant-numeric: tabular-nums;
 	}
 	.fig b {

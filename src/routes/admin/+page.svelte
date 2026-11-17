@@ -625,6 +625,7 @@
 		font-size: var(--type-fine);
 	}
 	.big {
+		font-family: var(--font-numeric);
 		font-weight: var(--fw-title);
 		color: var(--text-primary);
 		font-variant-numeric: tabular-nums;

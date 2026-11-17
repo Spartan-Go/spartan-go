@@ -306,7 +306,7 @@
 	}
 	.tick,
 	.val {
-		font-family: var(--font-body);
+		font-family: var(--font-numeric);
 		font-size: var(--font-size-xs);
 		font-variant-numeric: tabular-nums;
 		letter-spacing: 0;
@@ -338,12 +338,14 @@
 		color: var(--text-primary);
 	}
 	.tip-main {
+		font-family: var(--font-numeric);
 		font-size: var(--font-size-base);
 		font-weight: var(--fw-title);
 		font-variant-numeric: tabular-nums;
 		line-height: var(--leading-normal);
 	}
 	.tip-main span {
+		font-family: var(--font-body);
 		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
 	}
@@ -351,11 +353,13 @@
 		display: flex;
 		align-items: center;
 		gap: var(--space-2);
+		font-family: var(--font-numeric);
 		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
 		font-variant-numeric: tabular-nums;
 	}
 	.tip-row span {
+		font-family: var(--font-body);
 		flex: 1;
 	}
 	.tip-row b {
@@ -418,6 +422,9 @@
 	}
 	.num {
 		text-align: right;
+	}
+	td.num {
+		font-family: var(--font-numeric);
 		font-variant-numeric: tabular-nums;
 	}
 	tbody tr:last-child th,

@@ -1,5 +1,6 @@
 <script>
 	import { facts } from '#lib/schedule/home.js';
+	import { keepParts } from '#lib/wrap.js';
 
 	/** @type {{ M: import('#lib/schedule/home.js').StageModel, today: {y:number,m:number,d:number} }} */
 	let { M, today } = $props();
@@ -18,9 +19,11 @@
 					<div class="v">{c.v}</div>
 					{#if c.ws}
 						<!-- The compact count ("1h 40m") is for the eye; a screen reader gets it spelled out. -->
-						<div class="w"><span aria-hidden="true">{c.w}</span><span class="sr">{c.ws}</span></div>
+						<div class="w">
+							<span aria-hidden="true">{keepParts(c.w)}</span><span class="sr">{c.ws}</span>
+						</div>
 					{:else}
-						<div class="w">{c.w}</div>
+						<div class="w">{keepParts(c.w)}</div>
 					{/if}
 				</div>
 			{/each}
@@ -100,10 +103,16 @@
 		overflow: hidden;
 	}
 	.w {
+		font-family: var(--font-numeric);
+		font-variant-numeric: tabular-nums;
 		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
 		color: var(--text-secondary);
 		margin-top: var(--space-1);
 		line-height: var(--leading-normal);
+		/* "Mon, Nov 23 · in 7 days" in a 128px cell breaks between its parts (keepParts, src/lib/wrap.js), in two even halves,
+		   not a full line and a lone "days"; a part wider than the cell breaks inside it rather than run out of the card. */
+		text-wrap: balance;
+		overflow-wrap: break-word;
 	}
 </style>

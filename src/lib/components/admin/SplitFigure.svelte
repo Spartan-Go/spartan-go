@@ -74,11 +74,14 @@
 	}
 	.rows li {
 		display: grid;
-		grid-template-columns: 10px minmax(0, 1fr) auto 4ch;
+		/* The last column holds "100%": three digits and a percent sign at the tap weight, 4.5 digit widths in Nunito
+		   (35px against a 4ch track of 31px at 13px), so 4ch let the sum row's figure run 4px past the column above it. */
+		grid-template-columns: 10px minmax(0, 1fr) auto 5ch;
 		align-items: baseline;
 		gap: var(--space-3);
 		padding: var(--space-2) 0;
 		border-bottom: 0.5px solid var(--viz-grid);
+		font-family: var(--font-numeric);
 		font-size: var(--type-secondary);
 		line-height: var(--leading-normal);
 		font-variant-numeric: tabular-nums;
@@ -90,12 +93,13 @@
 		align-self: center;
 	}
 	.rows li.sum {
-		grid-template-columns: minmax(0, 1fr) auto 4ch;
+		grid-template-columns: minmax(0, 1fr) auto 5ch;
 		border-bottom: none;
 		color: var(--text-secondary);
 	}
 	.name {
 		min-width: 0;
+		font-family: var(--font-body);
 		font-weight: var(--fw-tap);
 		overflow-wrap: anywhere;
 	}

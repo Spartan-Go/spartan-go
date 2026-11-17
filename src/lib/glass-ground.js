@@ -166,6 +166,9 @@ export function trackGround(zone, params) {
 		io.observe(zone);
 		addEventListener('scroll', onScroll, { passive: true });
 		addEventListener('resize', schedule);
+		// A font that arrives late (font-display: swap) changes every glyph's width, and so each slot's offset in the
+		// run, without resizing the zone: read the offsets again when one has loaded.
+		document.fonts?.addEventListener('loadingdone', schedule);
 	}
 	function detach() {
 		cancelAnimationFrame(raf);
@@ -179,6 +182,7 @@ export function trackGround(zone, params) {
 		page = null;
 		removeEventListener('scroll', onScroll);
 		removeEventListener('resize', schedule);
+		document.fonts?.removeEventListener('loadingdone', schedule);
 	}
 	if (p.enabled) {
 		attach();

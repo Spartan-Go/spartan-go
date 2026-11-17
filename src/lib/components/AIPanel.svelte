@@ -229,6 +229,8 @@
 		color: var(--text-primary);
 		margin: 0;
 		max-width: var(--prose-max);
+		/* A paragraph, not a label: "pretty" keeps its last line from being a stub ("7 days." on a line of its own). */
+		text-wrap: pretty;
 		animation: briefIn 0.35s var(--ease-spring);
 	}
 	.brief-refresh.spin :global(svg) {

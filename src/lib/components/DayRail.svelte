@@ -87,6 +87,7 @@
 		align-items: stretch;
 	}
 	.rail-row .t {
+		font-family: var(--font-numeric);
 		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
 		color: var(--text-secondary);

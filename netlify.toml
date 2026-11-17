@@ -8,6 +8,12 @@
 [build.environment]
   NODE_VERSION = "24"
 
+# Fonts (Quicksand and Nunito) need no rule here. Vite hashes them into /_app/immutable/assets/, and the Netlify
+# adapter already serves everything under /_app/immutable/ as "public, immutable, max-age=31536000" (it writes that
+# rule into .netlify/v1/config.json at build). A hashed name makes a year-long cache safe: a new font file has a new
+# name. They are same-origin, so no CORS header, and there is no Content-Security-Policy here to widen with a font-src.
+# A second rule for them would only repeat the header. static/serviceWorker.js keeps them for offline use.
+
 # The worker must always be re-checked, or installed copies can sit on an old one.
 [[headers]]
   for = "/serviceWorker.js"

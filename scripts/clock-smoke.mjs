@@ -326,6 +326,63 @@ async function run() {
 		await p.close();
 	}
 
+	// 1b. the glass digits' paint, which only a real font in a real browser can show
+	{
+		const p = await openPage({ time: at('2026-11-18T10:00:30'), photo: 'calm-dark' }); // 14 min, a 4 in it
+		await sleep(1300);
+		// Every character the countdown sets, as a copy of a real glass digit (so it has the real CSS): the ink the font
+		// draws must lie inside the box background-clip: text paints, or the fill is cut off in a vertical line while the
+		// edge (a copy that is not clipped) goes on round it. Nunito's 4 passed its box by 2.9px at 150px.
+		const ink = await p.eval(`(async () => {
+			await document.fonts.load('800 100px Nunito');
+			const run = document.querySelector('.stage-clock:not(.clock-probe) [data-run]');
+			const model = run.querySelector('.g:not(.ghost)');
+			const cv = document.createElement('canvas').getContext('2d');
+			const cs = getComputedStyle(model);
+			cv.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+			cv.letterSpacing = '0px';
+			const rows = [];
+			for (const ch of '0123456789 mindhs') {
+				const g = model.cloneNode(false);
+				g.textContent = ch; g.dataset.ch = ch;
+				g.style.position = 'absolute'; g.style.visibility = 'hidden';
+				model.parentElement.append(g);
+				rows.push({ ch, over: cv.measureText(ch).actualBoundingBoxRight - g.getBoundingClientRect().width, fs: parseFloat(cs.fontSize) });
+				g.remove();
+			}
+			const worst = rows.reduce((a, b) => (b.over > a.over ? b : a));
+			// and the room costs no layout: each slot is exactly as wide as its glyph's advance, as it was without it
+			const slots = [...run.querySelectorAll('[data-slot]')].map((el) => {
+				const g = el.querySelector('.g'), s = getComputedStyle(el), gs = getComputedStyle(g);
+				const inner = el.getBoundingClientRect().width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+				return Math.abs(inner - (g.getBoundingClientRect().width + parseFloat(gs.marginRight)));
+			});
+			return { look: document.querySelector('.stage-time').dataset.clockStyle, worst: worst.ch, over: worst.over, fs: worst.fs, drift: Math.max(...slots) };
+		})()`);
+		check(
+			'every glass digit paints all of its ink (no glyph passes its paint box)',
+			ink.look === 'glass' && ink.over <= 0,
+			`${ink.look}, worst ${JSON.stringify(ink.worst)} ${ink.over.toFixed(2)}px at ${ink.fs}px`
+		);
+		check(
+			'and the room for it takes nothing from the layout (slot width = the glyph advance)',
+			ink.drift < 0.01,
+			`${ink.drift.toFixed(4)}px`
+		);
+		// While a slot rolls, the outgoing digit must still be drawn: it is its own ::before, and the glass edge's
+		// "hide the ::before while rolling" once matched it too, so every leaving digit vanished on the first frame.
+		const leaving = await p.eval(`(async () => {
+			await __advance(60000); // 14 min to 13: the 4 leaves
+			return [...document.querySelectorAll('.stage-time .g.ghost')].map((g) => ({ ch: g.dataset.ch, shown: getComputedStyle(g, '::before').display !== 'none', w: g.getBoundingClientRect().width }));
+		})()`);
+		check(
+			'in the glass look the outgoing digit is drawn while it leaves',
+			leaving.length > 0 && leaving.every((/** @type {any} */ g) => g.shown && g.w > 20),
+			JSON.stringify(leaving)
+		);
+		await p.close();
+	}
+
 	// 2. the plate on a bright photo and on a busy one
 	for (const kind of ['bright', 'busy']) {
 		const p = await openPage({ time: WED, photo: kind });
@@ -530,6 +587,138 @@ async function run() {
 			`${shown} vs ${fresh}`
 		);
 		await p.close();
+	}
+
+	// 9. text at phone widths. Quicksand and Nunito are wider than the face these labels were fitted to, so a label that
+	// used to fit one line wraps, and a column that used to hold a word does not. Nothing may end on a lone word, and no
+	// word may run out of its column; the checks read the real layout, in the real fonts, at the widths that matter.
+	{
+		// words per line, in reading order, ignoring the screen-reader copy
+		const LINES = `(el) => {
+			const rows = new Map(); const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n;
+			while ((n = tw.nextNode())) {
+				if (n.parentElement && n.parentElement.closest('.sr')) continue;
+				const re = /\\S+/g; let m;
+				while ((m = re.exec(n.textContent))) {
+					const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+					const b = r.getBoundingClientRect(); if (!b.width) continue;
+					const k = Math.round(b.top / 4); rows.set(k, (rows.get(k) || 0) + 1);
+				}
+			}
+			return [...rows.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]);
+		}`;
+		/** No line but the only one may hold a single word. @param {number[]} rows */
+		const noStub = (rows) => rows.length <= 1 || rows[rows.length - 1] >= 2;
+		const COLS = 'document.querySelectorAll(".wk-strip .t, .wk-strip .d")';
+
+		// Home, 375, with a wallpaper: the eyebrow is a 295px card, and "Monday, November 16" is the date that left "16" alone
+		{
+			const p = await openPage({
+				width: 375,
+				height: 812,
+				time: at('2026-11-16T10:50:00'),
+				photo: 'calm-dark'
+			});
+			const eb = await p.eval(
+				`(${LINES})(document.querySelector('.stage-eyebrow > span:first-child'))`
+			);
+			check(
+				'the greeting and date in the wallpaper card never end on a lone word (375)',
+				noStub(eb),
+				JSON.stringify(eb)
+			);
+			await p.close();
+		}
+		// Home, glass card, 390 and 375: "Minimum" is the widest word in the week strip
+		for (const w of [390, 375]) {
+			const p = await openPage({ width: w, height: 812, time: WED, photo: 'calm-dark' });
+			const out = await p.eval(
+				`[...${COLS}].filter((e) => e.scrollWidth > e.clientWidth + 0.5).map((e) => e.textContent.trim() + ' ' + e.scrollWidth + '/' + e.clientWidth)`
+			);
+			check(
+				`no week-strip label runs out of its column on the glass card (${w})`,
+				out.length === 0,
+				out.join(', ')
+			);
+			await p.close();
+		}
+		// Home, no wallpaper, 375 and 320: the facts' second lines
+		for (const w of [375, 320]) {
+			const p = await openPage({ width: w, height: 812, time: WED });
+			const rows = await p.eval(
+				`[...document.querySelectorAll('.fcell .w')].map((e) => (${LINES})(e))`
+			);
+			check(
+				`no fact's second line ends on a lone word (${w})`,
+				rows.every(noStub),
+				JSON.stringify(rows)
+			);
+			await p.close();
+		}
+		// Settings, 390: the row labels, and the update log's titles
+		{
+			const p = await openPage({ width: 390, height: 844, time: WED });
+			await p.eval(`document.querySelector('a[href="/settings"]').click()`);
+			await waitFor(
+				p,
+				`location.pathname === '/settings' && !!document.querySelector('.setting .lbl')`
+			);
+			await sleep(500);
+			const rows = await p.eval(
+				`[...document.querySelectorAll('.setting .lbl')].map((e) => [e.textContent.trim(), (${LINES})(e)])`
+			);
+			const stubs = rows
+				.filter((/** @type {any} */ r) => !noStub(r[1]))
+				.map((/** @type {any} */ r) => r[0]);
+			check(
+				'no settings row label ends on a lone word (390)',
+				stubs.length === 0,
+				stubs.join(', ')
+			);
+			await p.eval(
+				`[...document.querySelectorAll('button')].find((b) => /update log/i.test(b.closest('.setting')?.textContent || ''))?.click()`
+			);
+			await waitFor(p, `!!document.querySelector('.log-title')`);
+			await sleep(400);
+			// a title that fits two lines comfortably must be shown whole, cut neither across nor down (one that never could ends in an ellipsis, by design)
+			const cut = await p.eval(`(() => {
+				const cv = document.createElement('canvas').getContext('2d');
+				return [...document.querySelectorAll('.log-title')].filter((e) => {
+					const cs = getComputedStyle(e);
+					cv.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+					const natural = cv.measureText(e.textContent.trim()).width;
+					return natural <= e.clientWidth * 1.8 && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 0.5);
+				}).map((e) => e.textContent.trim());
+			})()`);
+			check(
+				'no update-log title that fits two lines is cut short (390)',
+				cut.length === 0,
+				cut.join(', ')
+			);
+			await p.close();
+		}
+		// Calendar, 320: the "Live" chip's sentence
+		{
+			const p = await openPage({ width: 320, height: 700, time: WED });
+			await p.eval(`document.querySelector('a[href="/calendar"]').click()`);
+			await waitFor(p, `location.pathname === '/calendar'`);
+			await sleep(700);
+			const chip = await p.eval(
+				`(() => { const e = document.querySelector('.cal-status'); return e ? (${LINES})(e) : null; })()`
+			);
+			if (chip === null)
+				skip(
+					'the calendar status chip never ends on a lone word (320)',
+					'no chip: the calendar is not live here'
+				);
+			else
+				check(
+					'the calendar status chip never ends on a lone word (320)',
+					noStub(chip),
+					JSON.stringify(chip)
+				);
+			await p.close();
+		}
 	}
 
 	check('no uncaught page errors', pageErrors.length === 0, pageErrors.join(' | '));
