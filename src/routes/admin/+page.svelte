@@ -23,6 +23,7 @@
 	} from '#lib/adminView.js';
 	import { ACCENTS, ACCENTS_DARK } from '#lib/schedule/data.js';
 	import { lens } from '#lib/glass-lens.js';
+	import { radioGroup } from '#lib/radio-group.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import { ICON_SM } from '#lib/icons.js';
@@ -224,9 +225,7 @@
 	{:else if admin.status === 'error' && !s}
 		<div class="head"><h1 bind:this={heading} tabindex="-1">Dashboard</h1></div>
 		<section class="surface card notice-card">
-			<p class="err" role="alert">
-				<Icon name="warn" size={ICON_SM} /><span>{say(admin.problem)}</span>
-			</p>
+			<p class="callout callout--danger" role="alert"><strong>{say(admin.problem)}</strong></p>
 			<p class="lead">Your key is still saved for this tab. Try again, or sign out.</p>
 		</section>
 	{:else if s && k && grade && ver && ask && classes && teachers && imp}
@@ -238,21 +237,17 @@
 				record of any student.
 			</p>
 			{#if admin.problem}
-				<p class="err stale" role="alert">
-					<Icon name="warn" size={ICON_SM} />
-					<span>{say(admin.problem)} These numbers are from {clock(admin.fetchedAt)}.</span>
+				<p class="callout callout--danger" role="alert">
+					<strong>{say(admin.problem)}</strong> These numbers are from {clock(admin.fetchedAt)}.
 				</p>
 			{/if}
 		</div>
 
 		{#if !s.collecting}
-			<p class="notice" role="status">
-				<Icon name="warn" size={ICON_SM} />
-				<span
-					>Counting is off on the server, so no new counts are arriving.{counted
-						? ' These are the numbers saved before it was turned off.'
-						: ''}</span
-				>
+			<p class="callout callout--warn" role="note">
+				<strong>Counting is off on the server.</strong> No new counts are arriving.{counted
+					? ' These are the numbers saved before it was turned off.'
+					: ''}
 			</p>
 		{/if}
 
@@ -406,15 +401,21 @@
 							<h2 id="h-ask">Ask usage</h2>
 							<p class="sub">How questions ended. Counts only: the questions are never sent.</p>
 						</div>
-						<div class="seg" role="group" aria-label="Time range">
+						<div class="seg" role="radiogroup" aria-label="Time range" use:radioGroup>
 							<button
+								type="button"
 								class:is-active={askRange === 'latest7'}
-								aria-pressed={askRange === 'latest7'}
+								role="radio"
+								aria-checked={askRange === 'latest7'}
+								tabindex={askRange === 'latest7' ? 0 : -1}
 								onclick={() => (askRange = 'latest7')}>7 days</button
 							>
 							<button
+								type="button"
 								class:is-active={askRange === 'last30'}
-								aria-pressed={askRange === 'last30'}
+								role="radio"
+								aria-checked={askRange === 'last30'}
+								tabindex={askRange === 'last30' ? 0 : -1}
 								onclick={() => (askRange = 'last30')}>30 days</button
 							>
 						</div>
@@ -688,22 +689,6 @@
 		flex: none;
 		margin-top: calc((var(--type-secondary) * var(--leading-relaxed) - var(--icon-size-sm)) / 2);
 	}
-	.notice {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--space-2);
-		padding: var(--space-3) var(--space-4);
-		border-radius: var(--radius-sm);
-		background: var(--surface);
-		border: 0.5px solid var(--edge);
-		font-size: var(--type-secondary);
-		font-weight: var(--fw-tap);
-		line-height: var(--leading-relaxed);
-	}
-	.notice :global(svg) {
-		flex: none;
-		margin-top: calc((var(--type-secondary) * var(--leading-relaxed) - var(--icon-size-sm)) / 2);
-	}
 	.notice-card,
 	.empty {
 		display: flex;
@@ -715,7 +700,7 @@
 	/* ---- loading */
 	.skeleton {
 		border-radius: var(--radius-md);
-		background: var(--viz-grid);
+		background: var(--fill-subtle);
 		animation: pulse 1.5s var(--ease) infinite;
 	}
 	.kpi-skel {

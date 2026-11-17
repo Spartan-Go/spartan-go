@@ -26,6 +26,7 @@
 	bind:this={dlg}
 	class="modal glass"
 	aria-labelledby="ev-title"
+	aria-describedby="ev-when"
 	onclose={close}
 	onclick={(e) => e.target === e.currentTarget && close()}
 >
@@ -35,9 +36,10 @@
 				class="btn btn--icon modal-close"
 				data-glass-interact
 				aria-label="Close"
+				title="Close"
 				onclick={close}><Icon name="close" size={ICON_TOOLBAR} /></button
 			>
-			<div class="modal-date">
+			<div class="modal-date" id="ev-when">
 				{fmtDate(ev.y, ev.m, ev.d, { weekday: 'long', month: 'long', day: 'numeric' })}{ev.time
 					? ' · ' + ev.time
 					: ''}
@@ -58,6 +60,9 @@
 					<a class="link" href={ev.url} target="_blank" rel="noopener">View on school calendar</a>
 				</div>
 			{/if}
+			<div class="modal-actions">
+				<button class="btn" data-glass-interact onclick={close}><span>Done</span></button>
+			</div>
 		</div>
 	{/if}
 </dialog>

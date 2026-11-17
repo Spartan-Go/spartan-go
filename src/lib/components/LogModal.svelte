@@ -5,6 +5,21 @@
 	import { CHANGELOG } from '#lib/changelog.js';
 	const close = () => (ui.logOpen = false);
 
+	/** @type {HTMLDivElement | undefined} */
+	let scroller = $state();
+	// A long log scrolls inside the dialog. A scroll area the keyboard cannot reach is a trap, so it joins the tab
+	// order only while it actually overflows (the same rule as the Privacy dialog and the What's new card).
+	$effect(() => {
+		if (!scroller || !ui.logOpen) return;
+		const sync = () => {
+			if (scroller) scroller.tabIndex = scroller.scrollHeight > scroller.clientHeight + 1 ? 0 : -1;
+		};
+		sync();
+		const ro = new ResizeObserver(sync);
+		ro.observe(scroller);
+		return () => ro.disconnect();
+	});
+
 	/** @type {HTMLDialogElement | undefined} */
 	let dlg = $state();
 	// ui.logOpen still opens and closes it; showModal() adds the scrim, the focus
@@ -23,6 +38,7 @@
 	bind:this={dlg}
 	class="modal modal--lg glass"
 	aria-labelledby="log-title"
+	aria-describedby="log-desc"
 	onclose={close}
 	onclick={(e) => e.target === e.currentTarget && close()}
 >
@@ -32,16 +48,18 @@
 				class="btn btn--icon modal-close"
 				data-glass-interact
 				aria-label="Close"
+				title="Close"
 				onclick={close}><Icon name="close" size={ICON_TOOLBAR} /></button
 			>
 			<div class="modal-date">Update log</div>
 			<h2 class="modal-title" id="log-title">What&rsquo;s new</h2>
-			<div class="log-list">
+			<p class="sr-only" id="log-desc">Every version, newest first. Press a version to open it.</p>
+			<div class="log-list" bind:this={scroller} role="region" aria-label="Update history">
 				{#each CHANGELOG as e, i (e.v)}
 					<!-- Native <details>: no JS to open and close; the newest starts open. -->
 					<details class="log-item" open={i === 0}>
 						<summary>
-							<span class="log-ver" class:old={i > 0}>v{e.v}</span>
+							<span class="label log-ver">v{e.v}</span>
 							<span class="log-title">{e.title}</span>
 							<span class="log-date">{e.date}</span>
 							<span class="log-chev"><Icon name="down" size={ICON_SM} /></span>
@@ -52,6 +70,9 @@
 						</ul>
 					</details>
 				{/each}
+			</div>
+			<div class="modal-actions log-actions">
+				<button class="btn" data-glass-interact onclick={close}><span>Done</span></button>
 			</div>
 		</div>
 	{/if}
@@ -70,6 +91,15 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		margin-top: var(--space-3);
+	}
+	/* The scroll area is focusable only while it overflows; its ring is drawn inside, where it cannot be clipped. */
+	.log-list:focus-visible {
+		box-shadow: inset 0 0 0 2px var(--accent);
+		border-radius: var(--radius-xs);
+	}
+	/* The shared .modal-actions row (app.css): the list above keeps flex: 1, so Done stays on a short phone. */
+	.log-actions {
+		flex: none;
 	}
 	.log-item {
 		border-top: 0.5px solid var(--border);
@@ -99,25 +129,12 @@
 		text-decoration-color: var(--accent);
 		text-underline-offset: 0.2em;
 	}
-	/* A badge is a flat tint, not a solid fill (the one solid accent is for the
-	   primary action). The newest version takes the accent tint; copy stays full
-	   ink, since accent text on the scrimmed dialog glass is only about 3.4:1. */
+	/* The version is the system's neutral Label (.label in app.css: fill-subtle, ink), the same for every entry: the
+	   accent wash is the pressed-chip colour and nothing here is pressed. It is a figure, so Nunito. */
 	.log-ver {
 		flex: 0 0 auto;
 		font-family: var(--font-numeric);
-		font-size: var(--font-size-sm);
-		font-weight: var(--fw-tap);
-		color: var(--text-primary);
-		background: var(--accent-soft);
-		border-radius: var(--radius-pill);
-		padding: var(--space-1) 10px;
-		line-height: var(--leading-tight);
 		font-variant-numeric: tabular-nums;
-	}
-	/* Copy on dialog glass stays full-strength ink, older versions included. */
-	.log-ver.old {
-		background: var(--fill);
-		color: var(--text-primary);
 	}
 	.log-title {
 		flex: 1 1 auto;

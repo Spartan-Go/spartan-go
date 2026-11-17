@@ -706,6 +706,26 @@ textarea {
 		--g-tint: var(--glass-medium-dark);
 	}
 }
+/* The Popover preset (components/popover): menus, popover panels and tooltips are Opaque glass (blur 22) with the
+   STRONG hairline and the deeper popover shadow, not the soft-look white edge, at radius-sm. Declared after the
+   material rules so it wins over them; the dark pair follows. Used by the dashboard's chart tip. */
+.glass.glass-popover {
+	--g-tint: var(--glass-popover-light);
+	--g-filter: var(--glass-popover-filter);
+	--g-edge: var(--glass-border-light-strong);
+	border-radius: var(--radius-sm);
+	box-shadow: var(--glass-shadow-popover);
+}
+[data-theme$='dark'] .glass.glass-popover {
+	--g-tint: var(--glass-popover-dark);
+	--g-edge: var(--glass-border-dark-strong);
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) .glass.glass-popover {
+		--g-tint: var(--glass-popover-dark);
+		--g-edge: var(--glass-border-dark-strong);
+	}
+}
 /* THE LENS, floating capsules only (the header, the Ask pill, the composer): src/lib/glass-lens.js
    sets data-lens="on" and --g-lens: url(#its-filter) once the element's displacement map is ready.
    The material's own blur stays in front of it, so Clear keeps blur(3px) and any other material would
@@ -904,8 +924,49 @@ textarea {
 	line-height: var(--leading-normal);
 }
 
+/* ===== LABEL AND BADGE (components/badge) — ALL-CAPS tags that share one pill: 11px, tracked 0.08em. Write the
+   text in sentence case, the class uppercases it. A label is a neutral tag (New, Latest, a count); a badge reports
+   a status (Live, Ready, Failed) and always travels with a word or an icon. Neither is pressable: anything
+   pressable is a button. The glyph inside is drawn at --font-size-xs, as the page's `.badge .icon` does. ===== */
+.label,
+.badge {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	padding: var(--space-1) 10px;
+	border-radius: var(--radius-pill);
+	font-size: var(--font-size-2xs);
+	font-weight: var(--fw-caps);
+	line-height: var(--leading-normal);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
+}
+.label svg,
+.badge svg {
+	flex: none;
+	width: var(--font-size-xs);
+	height: var(--font-size-xs);
+}
+.label {
+	background: var(--fill-subtle);
+	color: var(--text-primary);
+}
+.badge--success {
+	background: color-mix(in srgb, var(--success) 12%, transparent);
+	color: var(--success-text);
+}
+.badge--danger {
+	background: color-mix(in srgb, var(--danger) 12%, transparent);
+	color: var(--danger-text);
+}
+.badge--warning {
+	background: color-mix(in srgb, var(--warning) 14%, transparent);
+	color: var(--text-primary); /* there is no warning text token */
+}
+
 /* ===== SEGMENTED CONTROL — a flat tint track with a pill thumb on the selected
-   option (class is-active, aria-pressed). No filter, so the labels stay sharp
+   option (class is-active, with aria-pressed, or role=radio and aria-checked when one option must always stay
+   selected: components/segmented, src/lib/radio-group.js). No filter, so the labels stay sharp
    and there is nothing to nest. On a white card it already is the solid version. ===== */
 .seg {
 	display: inline-flex;
@@ -955,44 +1016,33 @@ textarea {
 	}
 }
 
-/* ===== SWITCH — the shipped 52 by 32 switch (v19 components.md). A real checkbox
-   (role=switch) sits invisible over a drawn track and knob, so it stays a native
-   control. Off is --switch-off, on is --accent-fill, the knob is white in every
-   theme. No outline: GlassSwitch's 1px dark ring read as a heavy grey box. ===== */
+/* ===== SWITCH (components/switch) — the shipped 52 by 32 pill with a white 28px knob:
+   <button class="switch" type="button" role="switch" aria-checked aria-labelledby>. A button, so Space and Enter
+   both toggle it. Off is --switch-off, on is --accent-fill, the knob is white in every theme, the track eases
+   0.2s and the knob 0.22s on the spring. No outline: GlassSwitch's 1px ring read as a heavy grey box (owner
+   decision, commit 0a2aae0). The hit area is the ROW (a <label> around the text and the switch), at least 44px
+   tall; the focus ring is the global one. Disabled is the page's disabled look for a form control: half opacity. ===== */
 .switch {
 	position: relative;
 	display: inline-block;
-	-webkit-user-select: none;
-	user-select: none;
 	flex: none;
 	width: 52px;
 	height: 32px;
+	padding: 0;
+	border: 0;
 	border-radius: var(--radius-pill);
 	background: var(--switch-off);
 	cursor: pointer;
+	-webkit-user-select: none;
+	user-select: none;
 	transition: background 0.2s var(--ease);
 }
-.switch:has(> input:checked) {
+.switch[aria-checked='true'] {
 	background: var(--accent-fill);
 }
-.switch:has(> input:disabled) {
-	opacity: 0.4;
-	cursor: default;
-}
-/* The checkbox is transparent and covers the track, so the ring is drawn on the track,
-   and only for the keyboard. */
-.switch > input {
-	position: absolute;
-	inset: 0;
-	z-index: 2;
-	width: 100%;
-	height: 100%;
-	margin: 0;
-	opacity: 0;
-	cursor: inherit;
-}
-.switch:has(> input:focus-visible) {
-	box-shadow: var(--focus-ring);
+.switch:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
 }
 .switch::after {
 	content: '';
@@ -1007,20 +1057,33 @@ textarea {
 	pointer-events: none;
 	transition: transform 0.22s var(--ease-spring);
 }
-.switch:has(> input:checked)::after {
+.switch[aria-checked='true']::after {
 	transform: translateX(20px);
-}
-/* A 44px hit area around the 32px track. */
-@media (pointer: coarse) {
-	.switch > input {
-		inset: calc(-1 * var(--space-1)) calc(-1 * var(--space-1));
-		width: auto;
-		height: auto;
-	}
 }
 @media (prefers-reduced-motion: reduce) {
 	.switch::after {
 		transition: none;
+	}
+}
+/* Forced colors replaces every colour with a system colour, which would paint a track, a knob and a selected
+   thumb from tokens in the page's one background colour. These controls are drawn with system colours instead,
+   so on and off (and the selected option) still read. */
+@media (forced-colors: active) {
+	.switch {
+		outline: 1px solid ButtonText;
+	}
+	.switch::after {
+		background: ButtonText;
+	}
+	.switch[aria-checked='true'] {
+		background: Highlight;
+	}
+	.switch[aria-checked='true']::after {
+		background: HighlightText;
+	}
+	.seg button.is-active {
+		outline: 2px solid Highlight;
+		outline-offset: -2px;
 	}
 }
 
@@ -1058,6 +1121,93 @@ textarea {
 }
 .input:focus-visible {
 	border-color: var(--accent);
+}
+/* Invalid: a danger border, and a message in danger-text tied to the field with aria-describedby
+   (components/text-field). Declared after :focus-visible, as the page's own code is, so a field that is
+   both invalid and focused keeps the danger edge and still shows the global ring. */
+.input[aria-invalid='true'] {
+	border-color: var(--danger);
+}
+.field-error,
+.field-hint {
+	font-size: var(--font-size-sm);
+	font-weight: var(--fw-small);
+	line-height: var(--leading-relaxed);
+}
+.field-error {
+	color: var(--danger-text);
+}
+.field-hint {
+	color: var(--text-secondary);
+}
+/* Search and text-field capsule (M10: the one input that may be a pill): the field is the capsule, a 16px glyph
+   sits inside its left edge. Solid, never glass: the fill is the page's other ground (--bg inside a .card, set
+   by .card .input above). */
+.search {
+	position: relative;
+	display: block;
+}
+.search > .icon {
+	position: absolute;
+	left: 14px;
+	top: 50%;
+	transform: translateY(-50%);
+	display: inline-flex;
+	pointer-events: none;
+	font-size: var(--icon-size-sm);
+	color: var(--text-secondary);
+}
+.input--search {
+	border-radius: var(--radius-pill);
+	padding-inline: 40px 16px;
+}
+
+/* ===== CALLOUT (components/callout) — an inline note: a 3px coloured left edge and a faint tint of the same
+   colour (6% accent, 10% warning, 8% danger). Open with a bold lead clause. role="note", or role="alert" for
+   an error that appears after an action. No buttons in it, and never for a toast. ===== */
+.callout {
+	--c: var(--accent);
+	--pct: 6%;
+	padding: var(--space-4) var(--space-5);
+	border-radius: var(--radius-sm);
+	border-left: 3px solid var(--c);
+	background: color-mix(in srgb, var(--c) var(--pct), transparent);
+	font-size: var(--font-size-md);
+	font-weight: var(--fw-small);
+	line-height: var(--leading-relaxed);
+}
+.callout--warn {
+	--c: var(--warning);
+	--pct: 10%;
+}
+.callout--danger {
+	--c: var(--danger);
+	--pct: 8%;
+}
+.callout strong {
+	font-weight: var(--fw-tap);
+}
+
+/* ===== MESSAGE BUBBLE (components/message-bubble) — the AI reply is bare text on the ground: at most 90% wide,
+   no bubble, no tile, no border, no shadow, paragraphs spaced --space-3, and a small model label under it that
+   comes from the reply's routing metadata. .msg-list is the transcript (role="log"). ===== */
+.msg-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+.msg-ai {
+	max-width: 90%;
+	margin: 0;
+}
+.msg-ai p + p {
+	margin-top: var(--space-3);
+}
+.msg-model {
+	margin-top: var(--space-1);
+	font-size: var(--font-size-xs);
+	font-weight: var(--fw-small);
+	color: var(--text-secondary);
 }
 
 /* ===== HEADER (top nav): Standard preset, Clear material, Mixed variant: the
@@ -1508,13 +1658,30 @@ dialog.modal {
 .modal::backdrop {
 	background: var(--scrim);
 }
+/* Open (glass/dialog): the dialog scales 0.9 to 1 on the spring while the scrim fades in. The scrim is flat
+   (45% light, 50% dark), never blurred. Closing is instant: showModal() and close() put the dialog in and out
+   of the top layer in one frame. */
 .modal[open] {
 	animation: modal-in 0.22s var(--ease-spring);
+}
+.modal[open]::backdrop {
+	animation: scrim-in 0.22s var(--ease);
 }
 @keyframes modal-in {
 	from {
 		opacity: 0;
-		transform: translateY(8px) scale(0.98);
+		transform: scale(0.9);
+	}
+}
+@keyframes scrim-in {
+	from {
+		opacity: 0;
+	}
+}
+/* The universal reduce rule above does not reach ::backdrop. */
+@media (prefers-reduced-motion: reduce) {
+	.modal[open]::backdrop {
+		animation: none;
 	}
 }
 body:has(dialog[open]) {
@@ -1565,6 +1732,28 @@ body:has(dialog[open]) {
 	flex: none;
 	/* centre the 16px glyph on the first line of text */
 	margin-top: calc((var(--font-size-md) * var(--leading-relaxed) - var(--icon-size-sm)) / 2);
+}
+/* The action row every dialog ends with (glass/dialog): the actions sit at the end, --space-3 apart, 24px below
+   the copy (the page's recipe is a --space-4 gap plus --space-2 on the row; the body here has no gap, so the
+   row takes the whole 24). The solid primary, where there is one, comes last. */
+.modal-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--space-3);
+	margin-top: var(--space-6);
+}
+/* A sentence only a screen reader needs (a dialog's aria-describedby). */
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
 }
 /* ===== TOAST — a Regular glass capsule at the bottom: one short, passive message
    (Copy share link, Calendar updated). One at a time; a second replaces the first.

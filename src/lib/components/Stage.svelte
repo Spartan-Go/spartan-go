@@ -132,6 +132,7 @@
 	}
 	.stage-plate:global(.glass) {
 		padding: var(--space-6);
+		border-radius: var(--radius-xl); /* a hero glass card: radius 28 (foundations/radius, M7) */
 	}
 	@media (max-width: 520px) {
 		.stage-plate:global(.glass) {

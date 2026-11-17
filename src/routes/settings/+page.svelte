@@ -21,7 +21,9 @@
 	import { PRIVACY } from '#lib/privacy.js';
 	import { statsUi, checkCollecting, clearAskCounts } from '#lib/state/stats.svelte.js';
 	import Icon from '#lib/components/Icon.svelte';
+	import Switch from '#lib/components/Switch.svelte';
 	import { ICON_SM } from '#lib/icons.js';
+	import { radioGroup, tabStop } from '#lib/radio-group.js';
 	import { showToast } from '#lib/toast.svelte.js';
 
 	/** @typedef {import('#lib/state/settings.svelte.js').Settings} Settings */
@@ -49,6 +51,7 @@
 	);
 	/** @type {Record<string,string>} */ const LABELS = PERIOD_LABELS;
 	/** @type {Record<string,string>} */ const SWATCHES = ACCENTS;
+	const accentKeys = Object.keys(SWATCHES);
 
 	let shareLink = $state('');
 	// The result is a toast, not a label that flips back after a few seconds. The link
@@ -159,17 +162,24 @@
 
 <svelte:head><title>Settings · Spartan Go</title></svelte:head>
 
+<!-- One option is always selected, so a segmented control here is a radiogroup (components/segmented): one Tab
+     stop, the arrow keys move and select (src/lib/radio-group.js). -->
 {#snippet seg(
 	/** @type {keyof Settings} */ key,
 	/** @type {[string,string][]} */ opts,
 	/** @type {string} */ label
 )}
-	<div class="seg" role="group" aria-label={label}>
-		{#each opts as [v, label] (v)}
+	{@const anyOn = opts.some(([v]) => String(settings[key]) === v)}
+	<div class="seg" role="radiogroup" aria-label={label} use:radioGroup>
+		{#each opts as [v, text], i (v)}
+			{@const on = String(settings[key]) === v}
 			<button
-				class:is-active={String(settings[key]) === v}
-				aria-pressed={String(settings[key]) === v}
-				onclick={() => setSetting(key, /** @type {any} */ (v))}>{label}</button
+				type="button"
+				class:is-active={on}
+				role="radio"
+				aria-checked={on}
+				tabindex={tabStop(on, anyOn, i)}
+				onclick={() => setSetting(key, /** @type {any} */ (v))}>{text}</button
 			>
 		{/each}
 	</div>
@@ -180,28 +190,24 @@
 	<h2 class="eyebrow plate plate-chip" class:glass={wallpaper.src}><span>{text}</span></h2>
 {/snippet}
 
-<!-- The shipped switch (52 by 32): a real checkbox (role=switch) under a drawn track and knob. -->
-{#snippet toggle(
+<!-- A switch row (components/switch): the title, the hint and the Switch, all inside one <label>, so the whole row
+     is the touch target (at least 44px tall) and a tap on the words flips the switch. The switch is named by the title
+     and described by the hint. `onchange` may refuse the change (Class reminders with notifications blocked): the
+     switch springs back. -->
+{#snippet switchRow(
+	/** @type {string} */ id,
+	/** @type {string} */ title,
+	/** @type {string} */ hint,
 	/** @type {boolean} */ checked,
 	/** @type {(v:boolean)=>void | Promise<void>} */ onchange,
-	/** @type {string} */ label,
 	/** @type {boolean} */ disabled = false
 )}
-	<label class="switch">
-		<input
-			type="checkbox"
-			role="switch"
-			{checked}
-			{disabled}
-			aria-label={label}
-			onchange={async (e) => {
-				const el = e.currentTarget;
-				await onchange(el.checked);
-				// A change that was refused (notifications blocked) assigns the setting its own
-				// value, so nothing re-renders; put the switch back to what the setting says.
-				el.checked = checked;
-			}}
-		/>
+	<label class="setting switch-row">
+		<span class="row-text">
+			<span class="lbl" id="sw-{id}">{title}</span>
+			<span class="desc" id="sw-{id}-d">{hint}</span>
+		</span>
+		<Switch {checked} {onchange} {disabled} labelledby="sw-{id}" describedby="sw-{id}-d" />
 	</label>
 {/snippet}
 
@@ -239,20 +245,20 @@
 					'Lunch'
 				)}
 			</div>
-			<div class="setting">
-				<div>
-					<div class="lbl">Show Period 0</div>
-					<div class="desc">Only if you have a zero period.</div>
-				</div>
-				{@render toggle(settings.showP0, (v) => setSetting('showP0', v), 'Show Period 0')}
-			</div>
-			<div class="setting">
-				<div>
-					<div class="lbl">24-hour time</div>
-					<div class="desc">Show 15:30 instead of 3:30 PM.</div>
-				</div>
-				{@render toggle(settings.h24, (v) => setSetting('h24', v), '24-hour time')}
-			</div>
+			{@render switchRow(
+				'p0',
+				'Show Period 0',
+				'Only if you have a zero period.',
+				settings.showP0,
+				(v) => setSetting('showP0', v)
+			)}
+			{@render switchRow(
+				'h24',
+				'24-hour time',
+				'Show 15:30 instead of 3:30 PM.',
+				settings.h24,
+				(v) => setSetting('h24', v)
+			)}
 		</div>
 	</section>
 
@@ -299,13 +305,17 @@
 					<div class="lbl">Accent color</div>
 					<div class="desc">Tints buttons, today, and highlights.</div>
 				</div>
-				<div class="swatches" role="group" aria-label="Accent color">
-					{#each Object.keys(SWATCHES) as k (k)}
+				<!-- One accent is always chosen: a radiogroup, as the segmented controls are. -->
+				<div class="swatches" role="radiogroup" aria-label="Accent color" use:radioGroup>
+					{#each accentKeys as k, i (k)}
 						<button
+							type="button"
 							class="swatch-btn"
 							class:on={settings.accent === k}
+							role="radio"
 							aria-label={k}
-							aria-pressed={settings.accent === k}
+							aria-checked={settings.accent === k}
+							tabindex={tabStop(settings.accent === k, accentKeys.includes(settings.accent), i)}
 							style:--swatch={SWATCHES[k]}
 							onclick={() => setSetting('accent', k)}
 						></button>
@@ -347,13 +357,13 @@
 	<section class="group">
 		{@render caption('Notifications')}
 		<div class="surface rows">
-			<div class="setting">
-				<div>
-					<div class="lbl">Class reminders</div>
-					<div class="desc">Alerts before each class — while Spartan Go is open in a tab.</div>
-				</div>
-				{@render toggle(settings.notify, enableNotify, 'Class reminders')}
-			</div>
+			{@render switchRow(
+				'notify',
+				'Class reminders',
+				'Alerts before each class — while Spartan Go is open in a tab.',
+				settings.notify,
+				enableNotify
+			)}
 			<div class="setting stack">
 				<div>
 					<div class="lbl">Remind me before</div>
@@ -385,7 +395,7 @@
 						</div>
 					</div>
 					{#if ondevice.availability === 'available'}
-						<span class="od-ready"><Icon name="check" size={ICON_SM} />Ready</span>
+						<span class="badge badge--success"><Icon name="check" size={ICON_SM} />Ready</span>
 					{:else if ondevice.availability === 'downloading'}
 						<button class="btn btn--compact od-btn" disabled><span>{downloadLabel}</span></button>
 					{:else}
@@ -482,25 +492,21 @@
 	<section class="group" id="privacy" bind:this={privacyCard}>
 		{@render caption('Privacy')}
 		<div class="surface rows">
-			<div class="setting">
-				<div>
-					<div class="lbl">{PRIVACY.stats.label}</div>
-					<div class="desc">{PRIVACY.stats.desc}</div>
-				</div>
-				{@render toggle(settings.shareStats, onShareStats, PRIVACY.stats.label)}
-			</div>
-			<div class="setting">
-				<div>
-					<div class="lbl">{PRIVACY.classes.label}</div>
-					<div class="desc">{PRIVACY.classes.desc}</div>
-				</div>
-				{@render toggle(
-					settings.shareClasses,
-					(v) => setSetting('shareClasses', v),
-					PRIVACY.classes.label,
-					!settings.shareStats
-				)}
-			</div>
+			{@render switchRow(
+				'stats',
+				PRIVACY.stats.label,
+				PRIVACY.stats.desc,
+				settings.shareStats,
+				onShareStats
+			)}
+			{@render switchRow(
+				'classes',
+				PRIVACY.classes.label,
+				PRIVACY.classes.desc,
+				settings.shareClasses,
+				(v) => setSetting('shareClasses', v),
+				!settings.shareStats
+			)}
 			<div class="setting">
 				<div>
 					<div class="lbl">See exactly what is counted</div>
@@ -513,12 +519,11 @@
 					onclick={() => (ui.privacyOpen = true)}><span>What is shared</span></button
 				>
 			</div>
-			{#if settings.shareStats && statsUi.collecting === false}
-				<div class="setting note">
-					<div class="desc">{PRIVACY.notCollecting}</div>
-				</div>
-			{/if}
 		</div>
+		<!-- An aside under the card, not a row in it (a tinted block in a hairline row reads as a box in a box). -->
+		{#if settings.shareStats && statsUi.collecting === false}
+			<p class="callout privacy-note" role="note"><strong>{PRIVACY.notCollecting}</strong></p>
+		{/if}
 	</section>
 
 	<section class="group">
@@ -546,7 +551,7 @@
 				<div class="desc">Version {APP_VERSION} · everything that has changed, newest first.</div>
 			</div>
 			<button class="btn btn--compact" data-glass-interact onclick={() => (ui.logOpen = true)}
-				><span>View</span></button
+				><span>View update log</span></button
 			>
 		</div>
 	</div>
@@ -596,12 +601,16 @@
 	.setting + .setting {
 		border-top: 0.5px solid var(--border);
 	}
-	/* A quiet line at the foot of the Privacy card: it carries no control, so it has no height to hold. */
-	.setting.note {
-		padding-block: var(--space-3);
+	/* A switch row is a <label>: the whole row, 52px tall or more, is the touch target. */
+	.switch-row {
+		cursor: pointer;
 	}
-	.setting.note .desc {
-		margin-top: 0;
+	.switch-row:has(:global(.switch:disabled)) {
+		cursor: default;
+	}
+	/* The aside under the Privacy card. */
+	.privacy-note {
+		margin-top: var(--space-2);
 	}
 	/* The Privacy card is a jump target for the About line; keep it clear of the floating top bar. */
 	#privacy {
@@ -613,8 +622,14 @@
 	/* A control never shrinks to make room: the description wraps instead, so a
 	   button keeps its full padding at 320-390px. */
 	.setting > :global(.btn),
-	.setting > :global(.btn-primary) {
+	.setting > :global(.btn-primary),
+	.setting > :global(.badge) {
 		flex: 0 0 auto;
+	}
+	/* The title and the hint are spans inside a switch row's <label>, divs elsewhere: both stack. */
+	.lbl,
+	.desc {
+		display: block;
 	}
 	.lbl {
 		font-weight: var(--fw-tap);
@@ -624,7 +639,9 @@
 		   lines, not a full line and a lone "counts". */
 		text-wrap: balance;
 	}
+	/* Running text keeps to a readable line (typography: 65 to 75 characters). */
 	.desc {
+		max-width: var(--prose-max);
 		font-size: var(--type-secondary);
 		font-weight: var(--fw-small);
 		line-height: var(--leading-relaxed);
@@ -634,6 +651,12 @@
 	.desc.lead {
 		margin-top: 0;
 		margin-bottom: var(--space-4);
+	}
+	/* The option names here carry the meaning (Early, Late, Sidebar, Dark, 10 min), and the system's grey for an
+	   inactive label measures 3.9:1 on the track (a known exception, components/segmented): "do not carry essential
+	   meaning in one; set it in text-primary". The thumb and aria-checked say which option is on. */
+	.setting .seg button {
+		color: var(--text-primary);
 	}
 	/* The wallpaper row: a thumbnail of the saved photo, then the buttons. On a phone the row stacks
 	   (like the other control rows) and the group wraps, so nothing overflows at 320px. */
@@ -658,30 +681,21 @@
 		font-family: var(--font-numeric);
 		font-variant-numeric: tabular-nums;
 	}
-	.od-ready {
-		flex: 0 0 auto;
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-1);
-		font-size: var(--type-fine);
-		font-weight: var(--fw-tap);
-		color: var(--text-secondary);
-	}
-	.od-ready :global(svg) {
-		color: var(--success-text);
-	}
 	.swatches {
 		display: inline-flex;
 		gap: var(--space-2);
 		flex-wrap: wrap;
 		justify-content: flex-end;
 	}
-	/* The button is the target; the 26px disc is drawn on ::before from --swatch.
-	   26px to look at on a mouse, a full 44px target on touch. */
+	/* The button is the target and the disc is drawn on ::before from --swatch. A pointer gets a 28px target (the
+	   system's pointer size); touch gets a 44px one, so --pad is the room round the 28px disc. The ring that marks
+	   the selected swatch and the focus ring both sit OUTSIDE the disc: the focus ring is the system's own
+	   (--focus-ring), drawn on ::after just beyond the selected ring, so it shows on every swatch. */
 	.swatch-btn {
+		--pad: 0px;
 		position: relative;
-		width: 26px;
-		height: 26px;
+		width: 28px;
+		height: 28px;
 		padding: 0;
 		border: 0;
 		border-radius: var(--radius-pill);
@@ -691,7 +705,7 @@
 	.swatch-btn::before {
 		content: '';
 		position: absolute;
-		inset: 0;
+		inset: var(--pad);
 		border-radius: var(--radius-pill);
 		border: 0.5px solid var(--border-strong);
 		background: var(--swatch);
@@ -709,41 +723,46 @@
 	.swatch-btn:focus-visible {
 		box-shadow: none;
 	}
-	.swatch-btn:focus-visible::before {
-		box-shadow:
-			0 0 0 2px var(--surface),
-			0 0 0 4px var(--accent-text);
+	.swatch-btn:focus-visible::after {
+		content: '';
+		position: absolute;
+		inset: calc(var(--pad) - var(--space-1));
+		border-radius: var(--radius-pill);
+		box-shadow: var(--focus-ring);
+		pointer-events: none;
+	}
+	/* Forced colors would repaint the discs in one colour and drop the ring's shadow: keep the disc's own colour
+	   (it is the thing being chosen) and mark the selected one with an outline. */
+	@media (forced-colors: active) {
+		.swatch-btn::before {
+			forced-color-adjust: none;
+		}
+		.swatch-btn.on::before {
+			outline: 2px solid Highlight;
+			outline-offset: 3px;
+		}
 	}
 	@media (pointer: coarse) {
 		.swatches {
 			gap: 0;
 		}
 		.swatch-btn {
+			--pad: calc((44px - 28px) / 2);
 			width: 44px;
 			height: 44px;
-		}
-		.swatch-btn::before {
-			inset: calc((44px - 26px) / 2);
 		}
 	}
 	.names-grid {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: var(--space-3);
+		gap: var(--space-6) var(--space-5);
 	}
-	/* Solid rows inside the card: the page ground and a hairline. Inputs on them
-	   take the other ground. */
+	/* A period is a group of three fields, shown by spacing and a label, not by a box inside the card
+	   (spacing: "group, do not decorate"). The fields take the card's input fill (--bg) like every other. */
 	.class-row {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
-		padding: var(--space-3);
-		border-radius: var(--radius-sm);
-		background: var(--bg);
-		border: 0.5px solid var(--border);
-	}
-	.class-row .input {
-		--input-bg: var(--surface);
 	}
 	.cl-label {
 		font-size: var(--font-size-sm);
@@ -796,9 +815,12 @@
 	@media (max-width: 520px) {
 		.names-grid {
 			grid-template-columns: 1fr;
+			gap: var(--space-4);
 		}
-		.setting {
-			padding: var(--space-4);
+		/* One column: the periods are separated by the page's hairline. */
+		.class-row + .class-row {
+			padding-top: var(--space-4);
+			border-top: 0.5px solid var(--border);
 		}
 		.setting.stack {
 			flex-direction: column;
