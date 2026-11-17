@@ -209,7 +209,7 @@
 				{/each}
 			</svg>
 			{#if active >= 0 && rows[active]}
-				<div class="tip glass" data-material="opaque" style:left="{tipLeft}px" aria-hidden="true">
+				<div class="tip glass glass-popover" style:left="{tipLeft}px" aria-hidden="true">
 					<div class="tip-title">{rows[active].title}</div>
 					<div class="tip-main">{fmtInt(totals[active])} <span>{unit}</span></div>
 					{#if series.length > 1}
@@ -319,7 +319,8 @@
 		fill: var(--text-primary);
 		font-weight: var(--fw-tap);
 	}
-	/* The hover card: Popover glass over the chart, never over text it would hide: it sits at the top. */
+	/* The hover card: the Popover preset (.glass-popover in app.css: Opaque glass, the strong hairline, the popover
+	   shadow, radius-sm), never over text it would hide: it sits at the top. */
 	.tip {
 		position: absolute;
 		top: 0;
@@ -327,8 +328,6 @@
 		min-width: 132px;
 		transform: translateX(-50%);
 		padding: var(--space-2) var(--space-3);
-		border-radius: var(--radius-sm);
-		box-shadow: var(--glass-shadow-popover);
 		color: var(--text-primary);
 		pointer-events: none;
 	}
@@ -404,7 +403,7 @@
 		padding: var(--space-2) var(--space-3);
 		text-align: left;
 		white-space: nowrap;
-		border-bottom: 0.5px solid var(--viz-grid);
+		border-bottom: 0.5px solid var(--edge);
 		font-weight: var(--fw-small);
 	}
 	thead th {

@@ -7,7 +7,7 @@
 	import { live, syncCalendar } from '#lib/state/live.svelte.js';
 	import { settings } from '#lib/state/settings.svelte.js';
 	import { ui, openEvent } from '#lib/state/ui.svelte.js';
-	import { ICON_TOOLBAR } from '#lib/icons.js';
+	import { ICON_SM, ICON_TOOLBAR } from '#lib/icons.js';
 	import { showToast } from '#lib/toast.svelte.js';
 
 	const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -78,6 +78,7 @@
 				class="btn btn--icon"
 				data-glass-interact
 				aria-label="Previous month"
+				title="Previous month"
 				onclick={() => shift(-1)}><Icon name="left" size={ICON_TOOLBAR} /></button
 			>
 			<h1 class="m">{grid.title}</h1>
@@ -88,6 +89,7 @@
 				class="btn btn--icon"
 				data-glass-interact
 				aria-label="Next month"
+				title="Next month"
 				onclick={() => shift(1)}><Icon name="right" size={ICON_TOOLBAR} /></button
 			>
 		</div>
@@ -133,7 +135,7 @@
 				>
 					{#if c.spine}<span class="spine" style:background={c.spine}></span>{/if}
 					<span class="dnum">{c.d}</span>
-					{#if c.events}<span class="evcount">{c.events}</span>{/if}
+					{#if c.events}<span class="label evcount">{c.events}</span>{/if}
 					{#if c.label}<span class="clabel">{c.label}</span>{/if}
 				</button>
 			{/each}
@@ -148,11 +150,13 @@
 		{/if}
 
 		<div class="cal-foot">
-			{#if live.ok}<span class="chip cal-status"
-					><span class="led"></span>Live — synced from the school calendar</span
-				>{/if}
+			{#if live.ok}
+				<!-- Status is a Badge (components/badge): a word and an icon, success on a 12% tint. The sentence is beside it. -->
+				<span class="badge badge--success"><Icon name="check" size={ICON_SM} />Live</span>
+				<span class="cal-status">Synced from the school calendar</span>
+			{/if}
 			<button class="btn btn--compact" data-glass-interact disabled={live.syncing} onclick={refresh}
-				><span>{updating ? 'Updating…' : 'Update'}</span></button
+				><span>{updating ? 'Updating…' : 'Update calendar'}</span></button
 			>
 		</div>
 	</div>
@@ -220,11 +224,14 @@
 						<span class="ev-name">{e.ev.t}</span>
 					</button>
 				{/each}
-				{#if events.length > shownEvents.length}
+				<!-- Stays in the page after it opens (it says "Show fewer"), so keyboard focus is not lost. -->
+				{#if events.length > EVENTS_SHOWN}
 					<button
 						class="btn btn--compact ev-more"
 						data-glass-interact
-						onclick={() => (showAll = true)}><span>Show all {events.length} events</span></button
+						aria-expanded={showAll}
+						onclick={() => (showAll = !showAll)}
+						><span>{showAll ? 'Show fewer' : `Show all ${events.length} events`}</span></button
 					>
 				{/if}
 			{/if}
@@ -294,7 +301,6 @@
 	}
 	.cal-stat i,
 	.legend .chip i,
-	.led,
 	.sched-pill .swatch {
 		width: var(--space-2);
 		height: var(--space-2);
@@ -423,24 +429,15 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
+	/* The count is the system's neutral Label (.label in app.css: fill-subtle, ink): a count is not pressed, so it
+	   does not take the pressed-chip accent wash. Only its place in the tile and its figure face are set here. */
 	.evcount {
 		position: absolute;
 		top: var(--space-2);
 		right: var(--space-2);
-		min-width: 16px;
-		height: 16px;
-		padding: 0 var(--space-1);
-		border-radius: var(--radius-pill);
-		/* A flat tint, not a solid fill. The numeral is full ink: accent text on the
-		   10% tint dipped under 4.5:1 for green (4.49) and dark blue. */
-		background: var(--accent-soft);
-		color: var(--text-primary);
+		justify-content: center;
 		font-family: var(--font-numeric);
-		font-size: var(--font-size-2xs);
-		font-weight: var(--fw-tap);
-		display: grid;
-		place-items: center;
-		line-height: var(--leading-tight);
+		font-variant-numeric: tabular-nums;
 	}
 	/* Phone: the month card gives its side padding to the grid and the gaps shrink
 	   to a hairline, so a cell is 44-47px wide at 375-430px (min-height keeps the
@@ -526,11 +523,11 @@
 		margin-top: var(--space-4);
 		flex-wrap: wrap;
 	}
-	.led {
-		background: var(--success);
-	}
-	/* At 320 the chip's sentence passes one line by a few pixels: two even lines, not "calendar" alone. */
+	/* At 320 the sentence beside the badge passes one line by a few pixels: two even lines, not "calendar" alone. */
 	.cal-status {
+		font-size: var(--type-fine);
+		font-weight: var(--fw-small);
+		color: var(--text-secondary);
 		text-wrap: balance;
 	}
 	/* Clear of the Ask pill when a day tap scrolls it into view. */
@@ -610,6 +607,10 @@
 	/* A text button that opens a dialog: link text, underlined, so it reads as pressable. */
 	.linklike {
 		all: unset;
+		/* A 28px target with a pointer (the system's pointer size); touch gets the padded block below. */
+		display: inline-flex;
+		align-items: center;
+		min-height: 28px;
 		cursor: pointer;
 		border-radius: var(--radius-xs);
 		color: var(--link);

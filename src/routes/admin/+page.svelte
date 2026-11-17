@@ -23,6 +23,7 @@
 	} from '#lib/adminView.js';
 	import { ACCENTS, ACCENTS_DARK } from '#lib/schedule/data.js';
 	import { lens } from '#lib/glass-lens.js';
+	import { radioGroup } from '#lib/radio-group.js';
 	import { showToast } from '#lib/toast.svelte.js';
 	import { leadAndRest } from '#lib/callout.js';
 	import Icon from '#lib/components/Icon.svelte';
@@ -407,15 +408,21 @@
 							<h2 id="h-ask">Ask usage</h2>
 							<p class="sub">How questions ended. Counts only: the questions are never sent.</p>
 						</div>
-						<div class="seg" role="group" aria-label="Time range">
+						<div class="seg" role="radiogroup" aria-label="Time range" use:radioGroup>
 							<button
+								type="button"
 								class:is-active={askRange === 'latest7'}
-								aria-pressed={askRange === 'latest7'}
+								role="radio"
+								aria-checked={askRange === 'latest7'}
+								tabindex={askRange === 'latest7' ? 0 : -1}
 								onclick={() => (askRange = 'latest7')}>7 days</button
 							>
 							<button
+								type="button"
 								class:is-active={askRange === 'last30'}
-								aria-pressed={askRange === 'last30'}
+								role="radio"
+								aria-checked={askRange === 'last30'}
+								tabindex={askRange === 'last30' ? 0 : -1}
 								onclick={() => (askRange = 'last30')}>30 days</button
 							>
 						</div>
@@ -687,7 +694,7 @@
 	/* ---- loading */
 	.skeleton {
 		border-radius: var(--radius-md);
-		background: var(--viz-grid);
+		background: var(--fill-subtle);
 		animation: pulse 1.5s var(--ease) infinite;
 	}
 	.kpi-skel {

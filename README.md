@@ -67,10 +67,9 @@ static/             icons, manifest, and the service worker (offline support)
 **Changing bell times:** edit `SCHEDULE` in `src/lib/schedule/data.js`, then run
 `npm test`.
 
-**Glass:** glass is only the functional layer: the top bar, sidebar, Ask button, composer, dialogs and
-toasts. Cards, rows and fields are solid. Every glass surface is `.glass` in `src/app.css` (blur on
-`::before`, highlight on `::after`) and `data-material` picks Clear (blur 3: the top bar, the Ask button,
-the composer), the default Regular (blur 8: sidebar, dialogs, toasts) or Opaque (blur 22). Buttons are
+**Glass:** glass is only the functional layer: the top bar, sidebar, Ask button, dialogs and
+toasts. Cards, rows and fields are solid, the Home Ask field (a text-field capsule inside its card) included. Every glass surface is `.glass` in `src/app.css` (blur on
+`::before`, highlight on `::after`) and `data-material` picks Clear (blur 3: the top bar, the Ask button), the default Regular (blur 8: sidebar, dialogs, toasts) or Opaque (blur 22). Buttons are
 grey glass pills; pressing one runs `src/lib/glass-interact.js`, vendored from the design system's
 hand-off (do not edit its logic, re-copy it). The production minifier must keep both
 `-webkit-backdrop-filter` (written first) and `backdrop-filter` in every rule, so after a CSS change
@@ -143,8 +142,8 @@ floating chrome (top bar, sidebar, Ask pill, toast) and the plates take `--glass
 which is Adaptive glass's rule (the smallest tint that reaches 4.5:1 against the worst cell) solved once for
 the worst possible photo, so it never has to measure the image; (3) copy on glass is `--text-primary`
 (secondary and accent text are remapped to it inside these surfaces, as in dialogs), and (4) content cards
-stay solid and are never put on a plate. Dialogs keep their own 70% tint over the scrim, and the Ask composer
-sits on a solid card. **The Home countdown** counts whole minutes, rounded up, never seconds
+stay solid and are never put on a plate. Dialogs keep their own 70% tint over the scrim, and the Ask field
+is a solid capsule inside its solid card. **The Home countdown** counts whole minutes, rounded up, never seconds
 (`countdownParts` in `src/lib/schedule/time.js`: `12 min`, `1h 05m`, `1d 16h`; the text changes once a minute and
 the element is untouched on the other 59 ticks). It is one element (`role="timer"`, `aria-label` spelled out as
 "12 minutes until the bell", the painted glyphs hidden from assistive tech), shown in one of three looks chosen by
@@ -179,7 +178,7 @@ element, untested here): in Safari and Firefox they simply change. A page that h
 just woken never animate, and reduced motion is a 150 ms cross-fade. It is all Web Animations, so to scrub it, pause and
 seek in DevTools: `document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 200; })` (0 to about 400 ms).
 The lens (`src/lib/glass-lens.js`, ported from the design system's Lens page) bends the page at the rim
-of the floating capsules only (the top bar, the Ask button, the composer; height 16, amount 34 from the
+of the floating capsules only (the top bar, the Ask button; height 16, amount 34 from the
 `--glass-lens-*` tokens): Chromium only, off under reduced transparency or more contrast, and every other
 browser keeps the plain blur, because Safari and Firefox drop the whole `backdrop-filter` if it holds `url()`.
 

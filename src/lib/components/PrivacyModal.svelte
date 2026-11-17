@@ -42,6 +42,7 @@
 	bind:this={dlg}
 	class="modal glass"
 	aria-labelledby="priv-title"
+	aria-describedby="priv-lead"
 	onclose={close}
 	onclick={(e) => e.target === e.currentTarget && close()}
 >
@@ -51,6 +52,7 @@
 				class="btn btn--icon modal-close"
 				data-glass-interact
 				aria-label="Close"
+				title="Close"
 				onclick={close}><Icon name="close" size={ICON_TOOLBAR} /></button
 			>
 			<div class="modal-date">Privacy</div>
@@ -61,7 +63,7 @@
 				role="region"
 				aria-label="Everything that is shared"
 			>
-				<p class="priv-lead">
+				<p class="priv-lead" id="priv-lead">
 					Once a day, this phone adds one tally to a total. This is everything in it.
 				</p>
 				<p class="priv-p">{PRIVACY.timing}</p>
@@ -89,7 +91,7 @@
 				<h3 class="priv-h">{PRIVACY.separate.name}</h3>
 				<p class="priv-p">{PRIVACY.separate.text}</p>
 			</div>
-			<div class="priv-actions">
+			<div class="modal-actions priv-actions">
 				<button class="btn-primary" bind:this={done} onclick={close}>Done</button>
 			</div>
 		</div>
@@ -150,10 +152,8 @@
 	.priv-list li b {
 		font-weight: var(--fw-tap);
 	}
+	/* The shared .modal-actions row (app.css); in this column it never shrinks away from a short phone. */
 	.priv-actions {
 		flex: none;
-		display: flex;
-		justify-content: flex-end;
-		margin-top: var(--space-5);
 	}
 </style>

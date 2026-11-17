@@ -2,6 +2,8 @@
 
 > Historical checklist. Note, 2026-11-14: Gemini was removed from the AI chain by the owner's decision, so API-33, API-35 and API-36 no longer describe it (the free chain is GLM, plus an optional custom provider); BUG-API-03 is fixed in `src/lib/server/llm.js`.
 
+> Note, 2026-11-16: the forms, dialogs and content surfaces follow the design system's v19 recipes, so some items below describe the old look. CAL-20: the day's event count is the neutral Label (fill-subtle, ink), not an accent pill. CAL-59: the footer status is a success Badge ("Live", with a check icon) beside the sentence "Synced from the school calendar", not a pill with a glowing dot, and the button reads "Update calendar". AI-02: the briefing tag is a Label. The Ask field is a solid text-field capsule (no glass inside the card), its send button appears only with text, and the answer is bare text with the model name under it, not a tile. The Settings switches are `button role="switch"` with `aria-checked`, and the segmented controls and the accent swatches are radiogroups.
+
 This list is the acceptance gate for the port. The port is not done until every item outside the LEGACY BUGS section passes. Each LEGACY BUG item needs an explicit decision (fix, keep as-is, or drop) recorded against its ID before sign-off. None may be dropped silently.
 
 Unless another file is named, every `src:` line number refers to `legacy/index.html` (1846 lines). Abbreviations: SW = `legacy/serviceWorker.js`, MF = `legacy/manifest.json`, NT = `legacy/netlify.toml`. Function files are under `legacy/netlify/functions/`: `calendar.js`, `summary.js`, `ask.js` and `_llm.js`.

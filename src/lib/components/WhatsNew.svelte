@@ -103,6 +103,7 @@
 	bind:this={dlg}
 	class="modal glass"
 	aria-labelledby="wn-title"
+	aria-describedby="wn-desc"
 	{onclose}
 	onclick={(e) => e.target === e.currentTarget && close()}
 >
@@ -112,10 +113,12 @@
 				class="btn btn--icon modal-close"
 				data-glass-interact
 				aria-label="Close"
+				title="Close"
 				onclick={close}><Icon name="close" size={ICON_TOOLBAR} /></button
 			>
 			<div class="modal-date">What&rsquo;s new</div>
 			<h2 class="modal-title" id="wn-title">{entry.headline}</h2>
+			<p class="sr-only" id="wn-desc">What changed in this version of Spartan Go.</p>
 			<!-- A hairline under a list that scrolls says there is more below (no gradient: the design system bans them). -->
 			<ul
 				class="wn-list"
@@ -133,7 +136,7 @@
 					</li>
 				{/each}
 			</ul>
-			<div class="wn-actions">
+			<div class="modal-actions wn-actions">
 				<button class="btn" data-glass-interact onclick={seeEverything}
 					><span>See everything</span></button
 				>
@@ -209,13 +212,9 @@
 		color: var(--text-primary);
 		overflow-wrap: anywhere;
 	}
+	/* The shared .modal-actions row (app.css); in this column it never shrinks away from a short phone. */
 	.wn-actions {
 		flex: none;
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: flex-end;
-		gap: var(--space-3);
-		margin-top: var(--space-6);
 	}
 	/* On the narrowest phones two pills do not fit side by side: stack them, full width, in reading order. */
 	@media (max-width: 359px) {

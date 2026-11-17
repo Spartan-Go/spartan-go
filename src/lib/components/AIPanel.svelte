@@ -2,13 +2,13 @@
 	import { tick } from 'svelte';
 	import Icon from './Icon.svelte';
 	import { ICON_SM, ICON_TOOLBAR } from '#lib/icons.js';
-	import { lens } from '#lib/glass-lens.js';
 	import { brief, loadBrief } from '#lib/state/brief.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { nowParts } from '#lib/state/clock.svelte.js';
 	import { askLocal, askChips, askFacts } from '#lib/schedule/ask.js';
 	import { askOnDevice } from '#lib/state/ondevice.svelte.js';
 	import { countAsk } from '#lib/state/stats.svelte.js';
+	import { modelLabel } from '#lib/ai/model-label.js';
 
 	/** @type {{ M: import('#lib/schedule/home.js').StageModel, today: {y:number,m:number,d:number} }} */
 	let { M, today } = $props();
@@ -23,7 +23,7 @@
 	/** @type {HTMLInputElement | undefined} */ let input = $state();
 	/** @type {HTMLDivElement | undefined} */ let card = $state();
 	/** @type {HTMLDivElement | undefined} */ let field = $state();
-	/** @type {HTMLDivElement | undefined} */ let answerEl = $state();
+	/** @type {HTMLElement | undefined} */ let answerEl = $state();
 
 	const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 	// The answer lands below the chips. On a phone that is under the bottom
@@ -64,7 +64,10 @@
 					headers: { 'Content-Type': 'application/json' },
 					body: JSON.stringify({ question: q, facts })
 				});
-				text = (await r.json()).answer || null;
+				const j = await r.json();
+				text = j.answer || null;
+				// The label under the reply is the model the server says it used, never what a model says about itself.
+				if (text) src = modelLabel(j.provider);
 			} catch {
 				/* no network or a bad reply: the on-device model may still answer */
 			}
@@ -113,7 +116,7 @@
 	$effect(() => () => timers.forEach(clearTimeout));
 
 	// While the composer is on screen the floating Ask pill would sit on top of
-	// it (glass on glass, and redundant), so app.css hides the pill.
+	// it (redundant, and it would cover the field), so app.css hides the pill.
 	$effect(() => {
 		if (!field) return;
 		const root = document.documentElement;
@@ -130,14 +133,15 @@
 
 <div class="surface card brief aipanel" class:thinking={brief.thinking} bind:this={card}>
 	<div class="brief-head">
-		<span class="brief-badge"><Icon name="spark" size={ICON_SM} /> Today's briefing</span>
+		<span class="label brief-badge"><Icon name="spark" size={ICON_SM} /> Today's briefing</span>
 		<button
 			class="btn btn--icon brief-refresh"
 			class:spin={brief.thinking}
 			data-glass-interact
 			aria-label="Rewrite briefing"
+			title="Rewrite briefing"
 			onclick={() => loadBrief(today, { force: true })}
-			><Icon name="refresh" size={ICON_SM} /></button
+			><Icon name="refresh" size={ICON_TOOLBAR} /></button
 		>
 	</div>
 	{#if brief.text}
@@ -148,28 +152,35 @@
 	{/if}
 
 	<div class="aipanel-split"><span>Ask a follow-up</span></div>
-	<!-- The composer is glass (Standard preset, Clear material, and it stays Clear
-	     while typing), so it sits on a solid well (the ground colour), not on the
-	     white card: glass needs a step to register against. No press glass on it:
-	     it holds a text field. -->
+	<!-- The field is a solid text-field capsule (components/text-field, M10: the one input that may be a pill): the
+	     card's input fill, a 1px edge, a leading glyph. It sits inside a card, so it is never glass. The floating Ask
+	     pill is the glass one. The send button is the panel's one solid primary and only appears with text. -->
 	<div class="ask-card">
-		<div class="ask-field glass" data-material="clear" class:flash bind:this={field} use:lens>
-			<span class="ask-ic"><Icon name="ask" size={ICON_TOOLBAR} /></span>
-			<input
-				bind:this={input}
-				bind:value={question}
-				onkeydown={onKey}
-				type="text"
-				enterkeyhint="go"
-				autocomplete="off"
-				placeholder="Ask anything"
-				aria-label="Ask about your schedule"
-			/>
-			<button class="btn-primary btn--icon" aria-label="Ask" onclick={() => submit(question)}
-				><Icon name="right" size={ICON_TOOLBAR} /></button
-			>
+		<div class="ask-composer" class:flash bind:this={field}>
+			<div class="search ask-search">
+				<span class="icon"><Icon name="ask" size={ICON_SM} /></span>
+				<input
+					class="input input--search"
+					bind:this={input}
+					bind:value={question}
+					onkeydown={onKey}
+					type="text"
+					enterkeyhint="go"
+					autocomplete="off"
+					placeholder="Ask anything"
+					aria-label="Ask about your schedule"
+				/>
+			</div>
+			{#if question.trim()}
+				<button
+					class="btn-primary btn--icon ask-send"
+					aria-label="Ask"
+					title="Ask"
+					onclick={() => submit(question)}><Icon name="send" size={ICON_TOOLBAR} /></button
+				>
+			{/if}
 		</div>
-		<div class="ask-chips">
+		<div class="ask-chips" role="group" aria-label="Suggested questions">
 			{#each chips as c (c)}
 				<!-- A pressable pill is a button (the chip rule). Glow only: the row scrolls sideways. -->
 				<button
@@ -179,20 +190,35 @@
 				>
 			{/each}
 		</div>
-		{#if answer}
-			{#key answer.text}<div
-					class="ask-answer"
-					class:thinking={answer.thinking}
-					aria-live="polite"
-					bind:this={answerEl}
-				>
-					<p class="ask-text">
-						{#if answer.thinking}<span class="ask-spin"><Icon name="refresh" size={ICON_SM} /></span
-							>{/if}{answer.text}
-					</p>
-					{#if answer.src}<div class="ask-src">{answer.src}</div>{/if}
-				</div>{/key}
-		{/if}
+		<!-- The transcript is a log that exists before the first answer, so a screen reader hears each new reply
+		     (a live region has to be in the page before its text changes). The reply is bare text (components/message-bubble):
+		     no tile, no border, at most 90% wide, with the model label under it. {#key} remounts the reply per answer, so
+		     its entrance plays every time (BUG-AI-21). -->
+		<div
+			class="msg-list ask-log"
+			role="log"
+			aria-live="polite"
+			aria-relevant="additions text"
+			aria-label="Answer"
+		>
+			{#if answer}
+				{#key answer.text}
+					<article
+						class="msg-ai ask-answer"
+						class:thinking={answer.thinking}
+						aria-label="Assistant reply"
+						bind:this={answerEl}
+					>
+						<p class="ask-text">
+							{#if answer.thinking}<span class="ask-spin"
+									><Icon name="refresh" size={ICON_SM} /></span
+								>{/if}{answer.text}
+						</p>
+						{#if answer.src}<div class="msg-model">{answer.src}</div>{/if}
+					</article>
+				{/key}
+			{/if}
+		</div>
 	</div>
 </div>
 
@@ -208,17 +234,7 @@
 		justify-content: space-between;
 		gap: var(--space-3);
 	}
-	.brief-badge {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--space-2);
-		font-size: var(--font-size-sm);
-		font-weight: var(--fw-caps);
-		line-height: var(--leading-normal);
-		letter-spacing: var(--tracking-wide);
-		text-transform: uppercase;
-		color: var(--text-secondary);
-	}
+	/* The briefing's tag is the system's Label (.label in app.css); its glyph takes the accent. */
 	.brief-badge :global(svg) {
 		color: var(--accent-text);
 	}
@@ -265,62 +281,44 @@
 		border-top: 0.5px solid var(--border);
 	}
 	/* No box of its own: a grey well here read as a box inside a box inside a box.
-	   The composer, chips and answer sit straight on the white card. */
+	   The field, the chips and the reply sit straight on the white card. The spacing is margins, not a gap,
+	   because the transcript below is in the page (empty) before the first answer and must take no room. */
 	.ask-card {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3);
 	}
-	/* The composer: Standard preset, Clear material, a capsule (radius 28 on a 56px
-	   bar). Its send button is the panel's one solid primary. */
-	.ask-field {
+	/* The composer row: the capsule, then the send button once there is text. The capsule is the system's
+	   text field (44px, radius-pill, 1px edge-strong, the card's fill) and the send button is a 44px solid circle. */
+	.ask-composer {
 		display: flex;
 		align-items: center;
-		gap: var(--space-3);
-		height: var(--space-14);
-		padding: 0 var(--space-2) 0 var(--space-4);
-		border-radius: var(--radius-xl);
-		/* The Standard preset's soft shadow: the capsule's own (.18) is for a bar floating
-		   over content and smeared dark across a card. */
-		box-shadow: var(--glass-shadow-standard);
-		transition: box-shadow var(--t-fast);
+		gap: var(--space-2);
 	}
-	/* The ring follows the chosen accent (BUG-AI-08) and ADDS to the shadow.
-	   The material does not change while typing: it stays Clear. The same ring is
-	   the flash when the Ask pill sends focus here. */
-	.ask-field:focus-within,
-	.ask-field.flash {
-		box-shadow: var(--focus-ring), var(--glass-shadow-standard);
-	}
-	.ask-ic {
-		display: inline-flex;
-		color: var(--text-secondary);
-		flex: 0 0 auto;
-	}
-	.ask-field input {
-		flex: 1;
+	.ask-search {
+		flex: 1 1 auto;
 		min-width: 0;
-		border: none;
-		background: transparent;
-		outline: none;
-		font-size: var(--font-size-base);
-		font-weight: var(--fw-read);
-		letter-spacing: var(--tracking-snug);
-		color: var(--text-primary);
 	}
-	/* The field shows focus as a whole (above), so the input's own ring is off. */
-	.ask-field input:focus-visible {
-		box-shadow: none;
+	/* The ring is the system's (the input's own); the flash is the same ring when the Ask pill sends focus here. */
+	.ask-composer.flash .input {
+		border-color: var(--accent);
+		box-shadow: var(--focus-ring);
 	}
-	.ask-field input::placeholder {
-		color: var(--text-secondary); /* on glass the placeholder is secondary, not tertiary */
+	/* "Ask anything" is the field's only visible prompt, so it stays text-secondary (5.1:1 on white, 4.7:1 on the
+	   fill) rather than the text-field page's text-tertiary (2.4:1 on the light fill). */
+	.ask-search .input::placeholder {
+		color: var(--text-secondary);
+	}
+	.ask-send {
+		width: 44px;
+		height: 44px;
 	}
 	/* Padding keeps the chips' focus rings inside the scroll box. */
 	.ask-chips {
 		display: flex;
 		gap: var(--space-2);
 		padding: var(--space-1);
-		margin: calc(-1 * var(--space-1));
+		margin: calc(var(--space-3) - var(--space-1)) calc(-1 * var(--space-1))
+			calc(-1 * var(--space-1));
 		overflow-x: auto;
 		scrollbar-width: none;
 	}
@@ -330,14 +328,10 @@
 	.ask-chip {
 		flex: 0 0 auto;
 	}
-	/* The answer is a message: solid, the ground colour raised off the white card, a
-	   hairline. {#key} remounts it per answer, so the animation plays every time
-	   (BUG-AI-21). */
+	/* The reply is the system's .msg-ai (app.css): bare text, at most 90% wide. Only its size, its rhythm under the
+	   chips and its entrance are set here. */
 	.ask-answer {
-		background: var(--bg);
-		border: 0.5px solid var(--border);
-		border-radius: var(--radius-md);
-		padding: var(--space-4) var(--space-5);
+		margin-top: var(--space-4);
 		/* Clear of the bottom scroll-edge blur when the answer is scrolled in. */
 		scroll-margin-bottom: calc(var(--edge-h) + var(--space-4));
 		font-size: var(--type-chat);
@@ -352,12 +346,5 @@
 		vertical-align: -0.15em;
 		margin-right: var(--space-2);
 		animation: spin 900ms linear infinite;
-	}
-	/* Where the answer came from sits with the answer it describes. */
-	.ask-src {
-		margin-top: var(--space-3);
-		font-size: var(--type-fine);
-		font-weight: var(--fw-small);
-		color: var(--text-secondary);
 	}
 </style>
