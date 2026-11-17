@@ -34,6 +34,32 @@ export function glyphCells(main, tail) {
 export const mainDigits = (main) => (main.match(/\d/g) ?? []).length;
 
 /**
+ * A count in minutes or in seconds ("12 min", "45 sec"): the two forms the same number changes between, so they share
+ * one size (the countdown is sized from the wider tail) and one capsule width (a one-digit count is held as wide as a
+ * two-digit one, "10 min" to "9 min" and "10 sec" to "9 sec"). Hours and days ("1h 05m", "1d 16h") change far less
+ * often and are sized as they are.
+ * @param {string} tail
+ */
+export const isShortCount = (tail) => tail === 'min' || tail === 'sec';
+
+/**
+ * The tails the countdown's size must be measured with. A minute count and a second count of the same number are not
+ * the same width ("min" and "sec" are different words), and the digits must not change size at the step from "2 min"
+ * to "59 sec": so for either of them both tails are measured and the wider one decides. Any other tail is its own.
+ * @param {string} tail
+ * @returns {string[]}
+ */
+export const sizingTails = (tail) => (isShortCount(tail) ? ['min', 'sec'] : [tail]);
+
+/**
+ * The widest of the measured runs, in em: what the countdown is sized from. Anything that is not a positive number (a
+ * run that has no width yet) is left out, and none at all is 0 (nothing measured: the caller waits).
+ * @param {number[]} widths
+ */
+export const widestEm = (widths) =>
+	Math.max(0, ...widths.filter((w) => Number.isFinite(w) && w > 0));
+
+/**
  * What happens to each slot when the countdown goes from one value to the next. Pure: cells in (from
  * `glyphCells`), keys out, so the animation (src/lib/clock-roll.js) only ever touches the slots that moved.
  *

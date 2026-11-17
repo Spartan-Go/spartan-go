@@ -12,6 +12,8 @@ import {
 	countdownText,
 	countdownParts,
 	countdownSpoken,
+	bigCountdownParts,
+	bigCountdownSpoken,
 	schoolInstant
 } from './time.js';
 import {
@@ -114,21 +116,24 @@ export function stageModel(p) {
 
 /**
  * What the big Home countdown shows, as strings and a boolean, so nothing downstream runs until the text really
- * changes (once a minute). Whole minutes, rounded up, never seconds: to the next bell in school, or in days and
- * hours to the next first bell on a day off.
- *   main, tail   the digits ("12" + "min", "1h" + "05m"); empty when there is no countdown
- *   spoken       "12 minutes", for assistive tech, from the same rounded-up minute
- *   urgent       the last minute of a school countdown (never on a day off: that count is hours, not a bell)
+ * changes (once a minute, and once a second in the last minute). Whole minutes, rounded up: to the next bell in
+ * school, or in days and hours to the next first bell on a day off. With `seconds` the last minute counts seconds
+ * ("45 sec", from bigCountdownParts); without it (the default, which every other caller keeps) it is minutes only.
+ *   main, tail   the digits ("12" + "min", "1h" + "05m", "45" + "sec"); empty when there is no countdown
+ *   spoken       "12 minutes", "45 seconds", for assistive tech, from the same number the digits show
+ *   urgent       the last minute of a school countdown, the whole seconds phase included (never on a day off:
+ *                that count is hours, not a bell)
  *   hasClock     whether there is a countdown at all
  * @param {Pick<StageModel, 'target' | 'nowMin' | 'away'>} M
+ * @param {{ seconds?: boolean }} [opts]
  */
-export function clockModel(M) {
+export function clockModel(M, { seconds = false } = {}) {
 	const mins = M.target !== null ? M.target - M.nowMin : M.away;
-	const parts = mins == null ? null : countdownParts(mins);
+	const parts = mins == null ? null : (seconds ? bigCountdownParts : countdownParts)(mins);
 	return {
 		main: parts?.main ?? '',
 		tail: parts?.tail ?? '',
-		spoken: mins == null ? '' : countdownSpoken(mins),
+		spoken: mins == null ? '' : (seconds ? bigCountdownSpoken : countdownSpoken)(mins),
 		urgent: M.target !== null && mins != null && mins <= 1,
 		hasClock: parts !== null
 	};

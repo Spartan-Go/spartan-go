@@ -144,15 +144,43 @@ which is Adaptive glass's rule (the smallest tint that reaches 4.5:1 against the
 the worst possible photo, so it never has to measure the image; (3) copy on glass is `--text-primary`
 (secondary and accent text are remapped to it inside these surfaces, as in dialogs), and (4) content cards
 stay solid and are never put on a plate. Dialogs keep their own 70% tint over the scrim, and the Ask composer
-sits on a solid card. **The Home countdown** counts whole minutes, rounded up, never seconds
-(`countdownParts` in `src/lib/schedule/time.js`: `12 min`, `1h 05m`, `1d 16h`; the text changes once a minute and
-the element is untouched on the other 59 ticks). It is one element (`role="timer"`, `aria-label` spelled out as
-"12 minutes until the bell", the painted glyphs hidden from assistive tech), shown in one of three looks chosen by
-`src/lib/clock-style.js` and exposed as `data-clock-style`: `solid` (no wallpaper), `glass` (the design system's
-glass digits, cut out of a 1.15x copy of the photo under a light tint, only at 96 px or larger and only where the
-photo behind the clock passes the legibility test in `src/lib/legibility.js`) and `plate` (ink on a Regular glass
-capsule: a busy or bright ground, a screen too narrow for 96 px, reduced transparency, more contrast, forced
-colors). The test reads a 64-cell grid and a 256 px copy of the photo, once per photo and in memory only (the blob: URL
+sits on a solid card. **The Home countdown** counts whole minutes, rounded up (`countdownParts` in `src/lib/schedule/time.js`: `12 min`, `1h 05m`,
+`1d 16h`; the text changes once a minute and the element is untouched on the other 59 ticks), and counts SECONDS only in the
+last minute (`bigCountdownParts` and `bigCountdownSpoken`, asked for through `clockModel(M, { seconds: true })`, which only
+the Stage does: the "Next ... in 56 min" fact, Coming up and the briefing keep the minutes-only functions). The sequence, for
+a clock that moves by whole seconds: `2 min` from 120 s down to 61 s (rounded up as ever), `1 min` at exactly 60 s (there is
+no "60 sec"), then `59 sec` down to `1 sec` (rounded up, capped at 59, so 59.9 s is still `59 sec`), and the period changes
+at the bell; 0, a negative number, NaN and Infinity are `0 min`, and a huge one stops at `999d 23h`. The label spells it out
+("59 seconds until the bell", "1 second until the bell"); the timer stays ONE `role="timer"` element and is not a live
+region, so a screen reader is not spoken to every second; the breathing tail (`urgent`) is on for the whole seconds phase.
+The digit change plays once a second there (350 ms plus the 49 ms lag, so it is over long before the next, and `before()`
+settles anything still in flight). The countdown is sized from the WIDER of the `min` and `sec` tails (`sizingTails` and
+`widestEm` in `src/lib/clock-glyphs.js`: both are measured on hidden probes), and a one-digit count is sized, and its plate
+capsule held, as a two-digit one for `min` and `sec` alike (`isShortCount`), so the numerals never change size or place at
+`2 min` to `59 sec` or `10 sec` to `9 sec`. It is one element (`role="timer"`, `aria-label` spelled out as "12 minutes until
+the bell", the painted glyphs hidden from assistive tech), shown in one of three looks on one of two grounds, chosen by
+`src/lib/clock-style.js`: `data-clock-ground` is `photo` (a wallpaper is on) or `flat` (none), and `data-clock-style` is
+`glass` (digits of 96 px or more: on a photo, the design system's glass digits, cut out of a 1.15x copy of the photo under a
+light tint, only where the photo behind the clock passes the legibility test in `src/lib/legibility.js`; on the flat ground,
+smoked glass in the light theme and milky glass in the dark one, see below), `plate` (ink on a Regular glass capsule: a busy
+or bright photo, a screen too narrow for 96 px, and on a photo also reduced transparency, more contrast and forced colors) or
+`solid` (plain ink digits: reduced transparency, more contrast, forced colors or no `background-clip: text` with no
+wallpaper, and the first frame of a flat ground, before its digits have been measured). **Glass digits with no wallpaper**:
+the design system's Glass text page cuts the digits from a magnified copy of the ground under a light tint, and a light tint
+over a flat `#f5f5f7` or `#1c1c1e` is invisible, so the flat recipe follows its Adaptive glass page instead (a dark wash with
+a light edge on the light ground, a light wash with a dark edge on the dark one, the smallest wash that reaches the
+contrast). Each digit is its own text colour, a translucent wash (`--clock-flat-wash`), over three opaque copies of itself
+drawn behind it by `text-shadow` (the highlight 1.5 px up and left, the shade 1.5 px down and right, the rim 3 px down and
+right), with the Glass text page's soft shadow under the run: no `background-clip`, no pseudo-element, no SVG filter, and
+nothing for `src/lib/glass-ground.js` to register (it does not run on this ground). Because the copies are BEHIND the text,
+every browser paints them the same and a rolling glyph keeps them. Contrast, from the tokens (`src/lib/clock-flat.spec.js`
+reads them out of `app.css`) and from the pixels as drawn (`scripts/clock-smoke.mjs`): light, main digits 5.19:1 against the
+ground and the `min`/`sec` tail 3.62:1; dark, 5.13:1 and 3.97:1 (3:1 is the floor for large text, 4.5:1 the aim). Those are
+the digit's body; its 1.5 px edge, shade and rim are decoration and read lower. On this ground the label under the clock is
+plain text, not a chip, and the layout is the one column it always was. Over a photo the label IS a Regular glass chip and
+follows glass/chips (padding 7px 14px, `--font-size-xs`, `--fw-tap`, no shadow of its own); at the tap weight the last
+minute can no longer be told by weight, so the chip takes a 1.5 px ring (an `outline`, so it survives reduced transparency
+and forced colors). The test reads a 64-cell grid and a 256 px copy of the photo, once per photo and in memory only (the blob: URL
 of the photo, and the analysis, are freed when the wallpaper is removed), over the part of the photo behind the
 digits at every scroll offset where the clock can be seen, and the worst reading decides; its numbers and the
 calibration over 192 real renders are in that file's comment. Glass digits are a **documented exception to the design
@@ -167,7 +195,8 @@ under the clock, which measures 4.46:1 at its worst (a near-black photo in the l
 **Tokens are never read back as text.** The production build respells them (`rgba(...)` becomes `#rrggbbaa`, `780ms`
 becomes `.78s`), so script resolves a colour or a length through the browser (`src/lib/tokens.js`) and parses a time in
 either unit; `scripts/clock-smoke.mjs` is the check that runs a real Chrome against the BUILT app
-(`npm run build && npx vite preview --port 4173`, then `node scripts/clock-smoke.mjs http://localhost:4173`).
+(`npm run build && npx vite preview --port 4173`, then `node scripts/clock-smoke.mjs http://localhost:4173`); it also walks the
+last minute second by second and measures the flat-ground digits' contrast from a screenshot, light and dark.
 **The countdown's change animation** (`src/lib/clock-roll.js`, the numbers in `src/lib/clock-motion.js`, whether it plays
 in `src/lib/clock-gate.js`): it stays inside the design system's motion rule, `--ease-spring`, no overshoot, no highlight, one
 glyph in 0.35 s (`--clock-roll-ms`). When the text changes only the glyphs that changed move (the old one drops and

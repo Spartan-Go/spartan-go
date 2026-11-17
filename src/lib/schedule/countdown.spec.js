@@ -10,6 +10,9 @@ import {
 	countdownParts,
 	countdownText,
 	countdownSpoken,
+	bigCountdownParts,
+	bigCountdownSpoken,
+	lastMinuteSeconds,
 	clockParts,
 	longCountdown,
 	partsInTZ,
@@ -327,5 +330,212 @@ describe('a day off counts between real instants, across the clock changes', () 
 		// Sat 2026-10-31 12:00 PDT to Mon 2026-11-02 8:30 PST: 45 hours 30 minutes
 		const M = stageModel(partsInTZ(new Date('2026-10-31T12:00:00-07:00')));
 		expect(M.away).toBe(45.5 * 60);
+	});
+});
+
+describe('the big header countdown: seconds only in the last minute', () => {
+	/** minutes left, from whole seconds. @param {number} s */
+	const secs = (s) => s / 60;
+	/** the text on the screen. @param {number} mins */
+	const shown = (mins) => {
+		const c = bigCountdownParts(mins);
+		return c.main + ' ' + c.tail;
+	};
+
+	it('shows exactly what the minutes-only countdown shows while 60 seconds or more remain', () => {
+		for (const s of [61, 90, 119, 120, 121, 300, 3599, 3600, 3661, 86400, 100000, 6e6])
+			expect(bigCountdownParts(secs(s))).toEqual(countdownParts(secs(s)));
+		expect(shown(secs(120))).toBe('2 min');
+		expect(shown(secs(61))).toBe('2 min'); // rounded up, as ever
+		expect(shown(secs(60))).toBe('1 min'); // exactly a minute is still the minute form
+		expect(shown(60)).toBe('1h 00m');
+		expect(shown(40 * 60)).toBe('1d 16h');
+	});
+	it('has no "60 sec": 60 seconds is "1 min", and the first second of the last minute is 59', () => {
+		expect(bigCountdownParts(1)).toEqual({ main: '1', tail: 'min' });
+		expect(bigCountdownParts(secs(59))).toEqual({ main: '59', tail: 'sec' });
+		for (let s = 1; s <= 600; s++) expect(shown(secs(s))).not.toBe('60 sec');
+	});
+	it('counts the seconds of the last minute, rounded up and capped at 59', () => {
+		expect(shown(secs(45))).toBe('45 sec');
+		expect(shown(secs(10))).toBe('10 sec');
+		expect(shown(secs(9))).toBe('9 sec');
+		expect(shown(secs(1))).toBe('1 sec');
+		expect(shown(secs(44.2))).toBe('45 sec'); // 44.2 s left: still the 45th second
+		expect(shown(secs(59.9))).toBe('59 sec'); // capped, never "60"
+		expect(shown(secs(59.0001))).toBe('59 sec');
+		expect(shown(secs(58.5))).toBe('59 sec');
+		expect(shown(secs(0.4))).toBe('1 sec'); // never 0 while any time is left
+		expect(shown(1e-6)).toBe('1 sec');
+		expect(shown(Number.MIN_VALUE)).toBe('1 sec');
+	});
+	it('is 0 min at the bell and after it, never negative, never NaN, never Infinity', () => {
+		for (const bad of [0, -0, -SEC, -300, NaN, Infinity, -Infinity, undefined, null, '5', {}]) {
+			expect(bigCountdownParts(/** @type {any} */ (bad))).toEqual({ main: '0', tail: 'min' });
+			expect(bigCountdownSpoken(/** @type {any} */ (bad))).toBe('0 minutes');
+		}
+	});
+	it('stops at 999d 23h for an absurd value, like the minutes-only count', () => {
+		expect(bigCountdownParts(1e12)).toEqual({ main: '999d', tail: '23h' });
+		expect(bigCountdownParts(Number.MAX_VALUE)).toEqual({ main: '999d', tail: '23h' });
+	});
+	it('the exact sequence around the minute, one reading per second, from 125 s to the bell', () => {
+		/** @type {string[]} */
+		const seq = [];
+		for (let s = 125; s >= 0; s--) seq.push(s + 's=' + shown(secs(s)));
+		/** @type {string[]} */
+		const want = [];
+		for (let s = 125; s > 120; s--) want.push(s + 's=3 min'); // 121 to 125 s: the third minute
+		for (let s = 120; s > 60; s--) want.push(s + 's=2 min'); // 61 to 120 s
+		want.push('60s=1 min'); // exactly a minute: still the minute form
+		for (let s = 59; s >= 1; s--) want.push(s + 's=' + s + ' sec'); // the last minute, by the second
+		want.push('0s=0 min'); // the bell
+		expect(seq).toEqual(want);
+	});
+	it('changes its text exactly once per second in the last minute, and once per minute before it', () => {
+		let changes = 0;
+		let prev = '';
+		for (let s = 300; s > 0; s--) {
+			const t = shown(secs(s));
+			if (t !== prev) changes++;
+			prev = t;
+		}
+		// 300 s down to 1 s: "5 min" (300 s only), 4, 3, 2 (each 60 s), then 1 min (60 s, one second), then 59 ... 1 (59 readings)
+		expect(changes).toBe(4 + 1 + 59);
+	});
+	it('matches exact integer arithmetic on the clock’s own float (min + sec / 60), every second of a morning', () => {
+		// The same subtraction the Stage does: target - nowMin, nowMin = hour*60 + min + sec/60. Float noise must never
+		// move a reading by a second, in either direction (45 s must not read 46 sec; 60 s must not read 59 sec).
+		const target = 9 * 60 + 15;
+		for (let s = 9 * 3600 + 14 * 60 - 120; s < target * 60; s++) {
+			const hour = Math.floor(s / 3600),
+				min = Math.floor((s % 3600) / 60),
+				sec = s % 60;
+			const left = target - (hour * 60 + min + sec / 60);
+			const secsLeft = target * 60 - s;
+			const want =
+				secsLeft > 60
+					? Math.ceil(secsLeft / 60) + ' min'
+					: secsLeft === 60
+						? '1 min'
+						: secsLeft + ' sec';
+			if (shown(left) !== want)
+				throw new Error(`${hour}:${min}:${sec} wants ${want}, got ${shown(left)}`);
+		}
+		expect(shown(target - (9 * 60 + 14 + 59 / 60))).toBe('1 sec'); // and the last second reads 1 sec
+	});
+	it('the float noise of a true 60 s is forgiven both ways, and a true 45 s is not 46', () => {
+		expect(shown(1 + 4e-15)).toBe('1 min');
+		expect(shown(1 - 4e-15)).toBe('1 min');
+		expect(shown(0.75 + 4e-15)).toBe('45 sec');
+		expect(shown(0.75 - 4e-15)).toBe('45 sec');
+		expect(lastMinuteSeconds(1)).toBe(0); // the minute form
+		expect(lastMinuteSeconds(1 - 1e-8)).toBe(59);
+	});
+	it('lastMinuteSeconds is 0 outside the last minute and 1 to 59 inside it', () => {
+		for (const m of [1, 1.5, 61, 1e9, 0, -1, NaN, Infinity, undefined, null])
+			expect(lastMinuteSeconds(/** @type {any} */ (m))).toBe(0);
+		for (let s = 1; s <= 59; s++) expect(lastMinuteSeconds(secs(s))).toBe(s);
+	});
+	it('the spoken twin says the same number: "45 seconds", "1 second", then minutes as before', () => {
+		expect(bigCountdownSpoken(secs(45))).toBe('45 seconds');
+		expect(bigCountdownSpoken(secs(2))).toBe('2 seconds');
+		expect(bigCountdownSpoken(secs(1))).toBe('1 second');
+		expect(bigCountdownSpoken(secs(0.4))).toBe('1 second');
+		expect(bigCountdownSpoken(secs(59.9))).toBe('59 seconds');
+		expect(bigCountdownSpoken(secs(60))).toBe('1 minute');
+		expect(bigCountdownSpoken(secs(61))).toBe('2 minutes');
+		expect(bigCountdownSpoken(65)).toBe('1 hour 5 minutes');
+		for (let s = 1; s <= 59; s++) {
+			const spoken = bigCountdownSpoken(secs(s));
+			expect(spoken.match(/\d+/g)).toEqual([String(bigCountdownParts(secs(s)).main)]);
+			expect(spoken).not.toMatch(/\bsec\b/); // spelled out, not abbreviated
+		}
+	});
+	it('leaves every minutes-only export exactly as it was (the Next fact, Coming up and the briefing use them)', () => {
+		for (const m of [0.2, 0.5, 0.99, 1, 1.5, 59.99, 12, 125.5]) {
+			expect(countdownParts(m).tail).not.toBe('sec');
+			expect(countdownText(m)).not.toMatch(/sec/);
+			expect(countdownSpoken(m)).not.toMatch(/second/);
+		}
+		expect(countdownText(secs(45))).toBe('1 min');
+		expect(countdownSpoken(secs(45))).toBe('1 minute');
+	});
+});
+
+describe('the Home clock model with seconds', () => {
+	beforeEach(() => {
+		Object.assign(settings, DEFAULT_SETTINGS);
+		for (const k of Object.keys(customNames)) delete customNames[k];
+	});
+	/** @param {string} iso @param {boolean} [seconds] */
+	const model = (iso, seconds = true) =>
+		clockModel(stageModel(partsInTZ(new Date(iso))), { seconds });
+
+	it('is minutes only by default: the option is the only way to get seconds', () => {
+		// Wed 2026-11-18, Block odd: period 2 ends 10:14:00. At 10:13:15 there are 45 s left.
+		const iso = '2026-11-18T10:13:15-08:00';
+		expect(clockModel(stageModel(partsInTZ(new Date(iso))))).toEqual({
+			main: '1',
+			tail: 'min',
+			spoken: '1 minute',
+			urgent: true,
+			hasClock: true
+		});
+		expect(model(iso, false)).toMatchObject({ main: '1', tail: 'min' });
+	});
+	it('counts seconds in the last minute: "45 sec", "45 seconds", urgent', () => {
+		expect(model('2026-11-18T10:13:15-08:00')).toEqual({
+			main: '45',
+			tail: 'sec',
+			spoken: '45 seconds',
+			urgent: true,
+			hasClock: true
+		});
+		expect(model('2026-11-18T10:13:59-08:00')).toMatchObject({
+			main: '1',
+			tail: 'sec',
+			spoken: '1 second'
+		});
+	});
+	it('is urgent for the whole seconds phase and not before it', () => {
+		expect(model('2026-11-18T10:12:59-08:00')).toMatchObject({
+			main: '2',
+			tail: 'min',
+			urgent: false
+		}); // 61 s
+		expect(model('2026-11-18T10:13:00-08:00')).toMatchObject({
+			main: '1',
+			tail: 'min',
+			urgent: true
+		}); // 60 s
+		for (let s = 1; s <= 59; s++) {
+			const t = '2026-11-18T10:13:' + String(60 - s).padStart(2, '0') + '-08:00';
+			expect(model(t)).toMatchObject({ main: String(s), tail: 'sec', urgent: true });
+		}
+	});
+	it('the timer name is the seconds in words, then what it counts to', () => {
+		const m = model('2026-11-18T10:13:15-08:00');
+		expect(clockName(m.spoken, 'until the bell')).toBe('45 seconds until the bell');
+		expect(clockName(model('2026-11-18T10:13:59-08:00').spoken, 'until the bell')).toBe(
+			'1 second until the bell'
+		);
+	});
+	it('also counts the last minute before the first bell, and never on a day off', () => {
+		// 08:29:20 on a school day: 40 s to the first bell (8:30 on a regular day)
+		const m = model('2026-11-16T08:29:20-08:00');
+		expect(m).toMatchObject({ main: '40', tail: 'sec', spoken: '40 seconds', urgent: true });
+		const off = model('2026-11-14T12:00:10-08:00'); // Saturday: hours to Monday, not a bell
+		expect(off.tail).toMatch(/^\d\dh$/);
+		expect(off.urgent).toBe(false);
+	});
+	it('after the last bell there is still no countdown', () => {
+		expect(clockModel({ target: null, nowMin: 900, away: null }, { seconds: true })).toEqual({
+			main: '',
+			tail: '',
+			spoken: '',
+			urgent: false,
+			hasClock: false
+		});
 	});
 });

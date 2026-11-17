@@ -134,6 +134,8 @@
 	   with and without it). 0.04em is twice the largest overshoot measured over every glyph the clock sets. */
 	--clock-glass-room: 0.04em;
 	--clock-plate-pad: var(--space-6);
+	/* The "until the bell" chip's padding: the design system's 7px 14px (glass/chips), which is not on the spacing ladder. */
+	--clock-label-pad: 7px 14px;
 	/* The change animation (src/lib/clock-roll.js), inside the design system's motion rule (--ease-spring, no
 	   overshoot, 0.35s at most for one glyph). Time for one glyph to roll and settle; the window a glyph rolls
 	   through (this much past its line box on each side, taken back by a negative margin so nothing moves) and
@@ -150,6 +152,34 @@
 	--clock-travel-group: 0.18em;
 	--clock-melt: 8px;
 	--clock-blur: 3px;
+
+	/* ===== THE HOME CLOCK ON THE FLAT GROUND: glass digits with no photo behind them (src/lib/clock-style.js) =====
+	   The design system's Glass text page cuts the digits from a magnified copy of the ground under a light tint, and a
+	   light tint over a flat #f5f5f7 or #1c1c1e ground is invisible. So the flat recipe follows its Adaptive glass page
+	   instead: a dark wash with a light edge on the light ground (smoked glass) and a light wash with a dark edge on the
+	   dark one (milky glass), the smallest wash that reaches the contrast. The digit is its own text colour, a
+	   translucent wash (--clock-flat-wash), over three opaque copies of itself drawn behind it by text-shadow (they are
+	   behind the text, so every browser paints them the same): the HIGHLIGHT copy 1.5px up and left (the lit edge,
+	   --glass-specular's strong inset), the SHADE copy 1.5px down and right (the inner shade, seen through the wash along
+	   the lower edge, and a dark line just outside it), and a RIM copy 3px down and right (the edge's light, the pair of
+	   the specular's weak inset). The wash is over the highlight copy, so the body is (1 - wash) of it: the numbers
+	   below are that composite against the ground, measured in src/lib/clock-flat.spec.js from these very tokens.
+	     light  ground #f5f5f7: highlight = 22% black over it (#bfbfc1); body = 46% black over that = #676768,
+	            5.19:1 on the ground; tail 33% = #808081, 3.62:1.  Shade 55% black (#6e6e6f), rim 80% white (#fdfdfd).
+	     dark   ground #1c1c1e: highlight = 24% white over it (#525254); body = 34% white over that = #8d8d8e,
+	            5.13:1; tail 23% = #7a7a7b, 3.97:1.  Shade 60% black (#0b0b0c), rim 12% white (#373739).
+	   The soft shadow that lifts the run is the Glass text page's own (0 6px 14px), a little stronger in dark like the
+	   capsule shadow (18% light, 40% dark). The main digits are the numerals at 96px or more (3:1 is the floor for
+	   large text, these hold 4.5:1); the min / sec tail is lighter and holds 3:1. */
+	--clock-flat-wash: rgba(0, 0, 0, 0.46);
+	--clock-flat-wash-tail: rgba(0, 0, 0, 0.33);
+	--clock-flat-hi: #bfbfc1;
+	--clock-flat-lo: #6e6e6f;
+	--clock-flat-rim: #fdfdfd;
+	--clock-flat-bevel: 1.5px;
+	--clock-flat-shadow: rgba(0, 0, 0, 0.28);
+	--clock-flat-lift: 6px;
+	--clock-flat-lift-blur: 14px;
 
 	/* ===== v19 ADDITIONS (2026-11-06): ink, selection, controls, press glass, toast, icons, springs ===== */
 	--link: #0055b3; /* link text on every surface, underlined in running text: 6.5:1 on #f5f5f7, 7.1:1 on white */
@@ -417,6 +447,12 @@
 	--clock-glass-tint: rgba(255, 255, 255, 0.18);
 	/* An outside-only edge at 0.18 is the same grey as the fill: it cannot be seen. */
 	--clock-glass-edge: rgba(255, 255, 255, 0.3);
+	--clock-flat-wash: rgba(255, 255, 255, 0.34);
+	--clock-flat-wash-tail: rgba(255, 255, 255, 0.23);
+	--clock-flat-hi: #525254;
+	--clock-flat-lo: #0b0b0c;
+	--clock-flat-rim: #373739;
+	--clock-flat-shadow: rgba(0, 0, 0, 0.5);
 	--viz-1: #3987e5;
 	--viz-2: #d95926;
 	--viz-3: #199e70;
@@ -467,6 +503,12 @@
 		--wallpaper-wash: rgba(0, 0, 0, 0.38);
 		--clock-glass-tint: rgba(255, 255, 255, 0.18);
 		--clock-glass-edge: rgba(255, 255, 255, 0.3);
+		--clock-flat-wash: rgba(255, 255, 255, 0.34);
+		--clock-flat-wash-tail: rgba(255, 255, 255, 0.23);
+		--clock-flat-hi: #525254;
+		--clock-flat-lo: #0b0b0c;
+		--clock-flat-rim: #373739;
+		--clock-flat-shadow: rgba(0, 0, 0, 0.5);
 		--viz-1: #3987e5;
 		--viz-2: #d95926;
 		--viz-3: #199e70;
@@ -1709,12 +1751,16 @@ body:has(dialog[open]) {
 	padding: var(--space-3) var(--space-5);
 	margin-inline: auto;
 }
-/* ===== THE HOME CLOCK (Stage > StageClock) — one element, three looks, all styled here, keyed by
-   data-clock-style (src/lib/clock-style.js chooses it):
-     solid  no wallpaper: big ink digits on the flat ground, the tail in --text-secondary.
-     glass  a wallpaper, digits of 96px or more, a calm ground behind them: the digits are cut out of a
-            magnified copy of the photo (the design system's Glass text page).
-     plate  a wallpaper, but not calm enough or not wide enough: the time in ink on a Regular glass capsule.
+/* ===== THE HOME CLOCK (Stage > StageClock) — one element, three looks on two grounds, all styled here, keyed by
+   data-clock-style and data-clock-ground (src/lib/clock-style.js chooses them):
+     ground  photo (a wallpaper is on) or flat (the page's own ground).
+     glass   digits of 96px or more. On a photo, with a calm ground behind them, they are cut out of a magnified
+             copy of the photo (the design system's Glass text page). On the flat ground, which has nothing to cut
+             them from, they are smoked glass (light) or milky glass (dark), see --clock-flat-wash.
+     plate   a photo that is not calm enough, or digits that cannot be 96px wide: the time in ink on a Regular glass
+             capsule.
+     solid   big ink digits, the tail in --text-secondary: reduced transparency, more contrast, forced colors, no
+             background-clip: text, and the first frame of a flat ground (before the digits have been measured).
    Each glyph is its own slot (.glyph) that paints its own part of the copy, so a slot can be animated alone. */
 .stage-clock {
 	font-family: var(--font-display);
@@ -1780,6 +1826,16 @@ body:has(dialog[open]) {
 	color: var(--text-secondary);
 	margin-top: var(--space-2);
 }
+/* Over a photo the label is a Regular glass chip, and glass/chips has its numbers: padding 7px 14px, font-size-xs,
+   fw-tap, leading-normal, the glass-border-clear edge and the specular pair (both are .glass's), no shadow of its own. */
+.stage-clock-label.glass.plate-chip {
+	padding: var(--clock-label-pad);
+	box-shadow: none;
+	font-size: var(--font-size-xs);
+	font-weight: var(--fw-tap);
+	line-height: var(--leading-normal);
+	letter-spacing: var(--tracking-snug);
+}
 /* The last minute, on every look: the label turns bold. The accent colour of the digits is lost on the glass
    look (transparent digits) and the plate (ink), and the tail's breathing is removed by reduced motion, so the cue
    is neither colour nor motion. It steps up to the title weight, not the tap weight: the label rests at 500 now
@@ -1787,6 +1843,15 @@ body:has(dialog[open]) {
    replaced was 27%; 500 to 700 is 33%. */
 .stage-clock-label.urgent {
 	font-weight: var(--fw-title);
+}
+/* The glass chip already rests at the tap weight (glass/chips), so the weight cannot say "last minute" by itself: the
+   chip takes the 1.5px ring the system draws for a chosen state (glass/chips: aria-pressed "draws a 1.5px ring"). An
+   outline, not the specular's box-shadow, so it survives reduced transparency (which removes ::after) and forced
+   colors. Neither colour nor motion. */
+.stage-clock-label.glass.plate-chip.urgent {
+	font-weight: var(--fw-tap);
+	outline: var(--clock-edge-w) solid var(--text-primary);
+	outline-offset: calc(-1 * var(--clock-edge-w));
 }
 /* The measuring copy: out of the flow, never painted, at the size and weight the glass digits are measured at. */
 .stage-time {
@@ -1815,16 +1880,17 @@ body:has(dialog[open]) {
 	transition: opacity var(--t-med);
 }
 /* With a wallpaper the zone is its own band between two cards: the digits (bare, or on their capsule) and the
-   label chip under them. */
-.stage-time[data-clock-style='glass'],
-.stage-time[data-clock-style='plate'] {
+   label chip under them. On the flat ground it is not a band: the countdown stays in the one column, left aligned,
+   with its label under it as plain text, whatever look the digits take. */
+.stage-time[data-clock-ground='photo'][data-clock-style='glass'],
+.stage-time[data-clock-ground='photo'][data-clock-style='plate'] {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: var(--space-3);
 }
-.stage-time[data-clock-style='glass'] .stage-clock-label,
-.stage-time[data-clock-style='plate'] .stage-clock-label {
+.stage-time[data-clock-ground='photo'][data-clock-style='glass'] .stage-clock-label,
+.stage-time[data-clock-ground='photo'][data-clock-style='plate'] .stage-clock-label {
 	margin-top: 0;
 }
 
@@ -1862,10 +1928,10 @@ body:has(dialog[open]) {
 	-webkit-user-select: none;
 	user-select: none;
 }
-.stage-clock[data-clock-style='glass'] .run {
+.stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .run {
 	filter: drop-shadow(0 6px 14px var(--clock-glass-shadow));
 }
-.stage-clock[data-clock-style='glass'] .g {
+.stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .g {
 	color: transparent;
 	/* The paint box grows to the right and the layout takes it straight back (--clock-glass-room, above): the fill
 	   reaches the whole of the ink, the box the slot is laid out from does not change. */
@@ -1897,7 +1963,7 @@ body:has(dialog[open]) {
    with it. What shows is the outer half, the edge width, with nothing inside. It sits at the glyph's own text origin
    (the slot's window padding), as .ghost does. Needs the glyph not to be a stacking context, which it is not at rest;
    while it rolls it is, so the edge falls back to a plain stroke below (and a ghost has always had one). */
-.stage-clock[data-clock-style='glass'] .g:not(.ghost)::before {
+.stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .g:not(.ghost)::before {
 	content: attr(data-ch);
 	position: absolute;
 	top: var(--clock-win-y);
@@ -1908,14 +1974,38 @@ body:has(dialog[open]) {
 	-webkit-text-stroke: calc(2 * var(--clock-edge-w)) var(--clock-glass-edge);
 	pointer-events: none;
 }
-.stage-clock[data-clock-style='glass'] .g.ghost,
-.stage-clock[data-clock-style='glass'] .glyph[data-rolling] .g {
+.stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .g.ghost,
+.stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .glyph[data-rolling] .g {
 	-webkit-text-stroke: var(--clock-edge-w) var(--clock-glass-edge);
 }
 /* Only the edge copy goes: an outgoing digit (.ghost) is DRAWN by its own ::before (content: attr(data-ch), above), so
    hiding every .g::before in a rolling slot made the leaving digit vanish at the first frame instead of dissolving. */
-.stage-clock[data-clock-style='glass'] .glyph[data-rolling] .g:not(.ghost)::before {
+.stage-clock[data-clock-style='glass'][data-clock-ground='photo']
+	.glyph[data-rolling]
+	.g:not(.ghost)::before {
 	display: none;
+}
+
+/* GLASS ON THE FLAT GROUND: no photo to cut the digits from, so the digit is a translucent wash with a lit edge, an
+   inner shade and a soft shadow (the tokens and the numbers are with --clock-flat-wash above). It is all text-shadow
+   and a text colour: no background-clip, no pseudo-element, no filter but the soft shadow. The copies sit BEHIND the
+   text, so a rolling glyph (a stacking context of its own) keeps its edge and shade the whole roll, and an outgoing
+   glyph (drawn by its own ::before, which inherits both) is the same glass. Nothing here needs the photo's
+   registration (src/lib/glass-ground.js), so on this ground it does not run. */
+.stage-clock[data-clock-style='glass'][data-clock-ground='flat'] .run {
+	filter: drop-shadow(
+		0 var(--clock-flat-lift) var(--clock-flat-lift-blur) var(--clock-flat-shadow)
+	);
+}
+.stage-clock[data-clock-style='glass'][data-clock-ground='flat'] .g {
+	color: var(--clock-flat-wash);
+	text-shadow:
+		calc(-1 * var(--clock-flat-bevel)) calc(-1 * var(--clock-flat-bevel)) 0 var(--clock-flat-hi),
+		var(--clock-flat-bevel) var(--clock-flat-bevel) 0 var(--clock-flat-lo),
+		calc(2 * var(--clock-flat-bevel)) calc(2 * var(--clock-flat-bevel)) 0 var(--clock-flat-rim);
+}
+.stage-clock[data-clock-style='glass'][data-clock-ground='flat'] [data-part='tail'] .g {
+	color: var(--clock-flat-wash-tail);
 }
 
 /* ---- THE CHANGE ANIMATION (src/lib/clock-roll.js; the numbers are in src/lib/clock-motion.js).
