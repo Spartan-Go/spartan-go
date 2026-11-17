@@ -4,9 +4,10 @@
  * minutes-only text itself is in src/lib/schedule/countdown.spec.js.)
  */
 import { describe, it, expect } from 'vitest';
-import { glyphCells, mainDigits } from './clock-glyphs.js';
+import { glyphCells, mainDigits, isShortCount, sizingTails, widestEm } from './clock-glyphs.js';
 import {
 	chooseClockStyle,
+	clockGround,
 	clockSizes,
 	plateMinWidth,
 	GLASS_MIN_PX,
@@ -67,6 +68,69 @@ describe('glyph cells', () => {
 		expect(mainDigits('1h')).toBe(1);
 		expect(mainDigits('16d')).toBe(2);
 	});
+	it('a second count has the same keys as a minute count, so a step between them touches only what differs', () => {
+		const a = glyphCells('2', 'min');
+		const b = glyphCells('59', 'sec');
+		expect(b.map((c) => c.key)).toEqual(['m1', 'm0', 'sep', 't0', 't1', 't2']);
+		expect(a.map((c) => c.key)).toEqual(['m0', 'sep', 't0', 't1', 't2']);
+		// "10 sec" to "9 sec": the units slot stays m0, the tens slot goes; the tail is untouched
+		const keys = (/** @type {string} */ m) => glyphCells(m, 'sec').map((c) => c.key);
+		expect(keys('9')).toEqual(['m0', 'sep', 't0', 't1', 't2']);
+		expect(keys('10')).toEqual(['m1', 'm0', 'sep', 't0', 't1', 't2']);
+		// "45 sec" to "44 sec": one glyph changes
+		const x = glyphCells('45', 'sec');
+		const y = glyphCells('44', 'sec');
+		expect(x.filter((c, i) => c.ch !== y[i].ch).map((c) => c.key)).toEqual(['m0']);
+	});
+});
+
+describe('the count forms: minutes and seconds share one size and one capsule width', () => {
+	it('a minute or a second count is a short count; hours and days are not', () => {
+		expect(isShortCount('min')).toBe(true);
+		expect(isShortCount('sec')).toBe(true);
+		for (const t of ['05m', '16h', '00h', '', 'mins', 'seconds', 'MIN'])
+			expect(isShortCount(t)).toBe(false);
+	});
+	it('the size is measured with BOTH tails for either, so the digits never change size at "2 min" to "59 sec"', () => {
+		expect(sizingTails('min')).toEqual(['min', 'sec']);
+		expect(sizingTails('sec')).toEqual(['min', 'sec']);
+		expect(sizingTails('05m')).toEqual(['05m']);
+		expect(sizingTails('16h')).toEqual(['16h']);
+	});
+	it('the wider tail decides, so the size is the same at "2 min" and at "59 sec"', () => {
+		// A run is its digits (tabular: all one width) plus the gap plus the tail: measured per font in the browser.
+		// These are Nunito 800's, in em: "min" is wider than "sec".
+		const digit = 0.62;
+		const gap = 0.26;
+		const tailW = { min: 1.78, sec: 1.52 };
+		const run = (/** @type {number} */ digits, /** @type {'min' | 'sec'} */ tail) =>
+			digits * digit + gap + tailW[tail];
+		/** the em width the countdown is sized from (StageClock): the widest probe, a one-digit count as two */
+		const sizedFrom = (
+			/** @type {number} */ digits,
+			/** @type {'min' | 'sec'} */ tail,
+			/** @type {boolean} */ both
+		) =>
+			(both ? widestEm([run(digits, 'min'), run(digits, 'sec')]) : run(digits, tail)) +
+			(digits < 2 ? digit : 0);
+		const px = (/** @type {number} */ em, /** @type {number} */ zoneW) =>
+			clockSizes({ zoneW, emW: em, platePad: 24 }).glassPx;
+		for (const zoneW of [300, 330, 350, 358, 400, 600]) {
+			// both tails measured: "2 min" (one digit, held as two) and "59 sec" (two digits) are the same size
+			expect(px(sizedFrom(1, 'min', true), zoneW)).toBe(px(sizedFrom(2, 'sec', true), zoneW));
+			expect(px(sizedFrom(1, 'sec', true), zoneW)).toBe(px(sizedFrom(2, 'min', true), zoneW));
+		}
+		// measured from the tail on screen alone it is NOT: at 350 px the numerals would change size at the step
+		expect(px(sizedFrom(1, 'min', false), 350)).not.toBe(px(sizedFrom(2, 'sec', false), 350));
+	});
+	it('widestEm: the widest, in any order, ignoring a run with no width yet', () => {
+		expect(widestEm([3.4, 3.62])).toBe(3.62);
+		expect(widestEm([3.62, 3.4])).toBe(3.62);
+		expect(widestEm([0, 3.4])).toBe(3.4);
+		expect(widestEm([NaN, 3.4, Infinity])).toBe(3.4);
+		expect(widestEm([])).toBe(0);
+		expect(widestEm([0, 0])).toBe(0);
+	});
 });
 
 describe('sizes and style', () => {
@@ -95,25 +159,39 @@ describe('sizes and style', () => {
 		expect(chooseClockStyle({ ...ok, noGlass: true })).toBe('plate'); // reduced transparency, contrast, forced colors
 		expect(chooseClockStyle({ ...ok, ready: false })).toBe('plate'); // not measured yet
 	});
-	it('is solid exactly when there is no wallpaper', () => {
-		expect(
-			chooseClockStyle({
-				hasWallpaper: false,
-				ready: true,
-				legible: true,
-				glassPx: 150,
-				noGlass: false
-			})
-		).toBe('solid');
-		expect(
-			chooseClockStyle({
-				hasWallpaper: false,
-				ready: false,
-				legible: false,
-				glassPx: 0,
-				noGlass: true
-			})
-		).toBe('solid');
+	it('with no wallpaper the digits are glass too: smoked or milky glass on the flat ground', () => {
+		const flat = { hasWallpaper: false, ready: true, legible: false, glassPx: 150, noGlass: false };
+		expect(chooseClockStyle(flat)).toBe('glass');
+		expect(chooseClockStyle({ ...flat, glassPx: GLASS_MIN_PX })).toBe('glass');
+		// a flat ground has no photo to test: `legible` and the photo being measured never matter to it
+		expect(chooseClockStyle({ ...flat, legible: true })).toBe('glass');
+	});
+	it('with no wallpaper, under 96 px the digits sit on a plate', () => {
+		const flat = { hasWallpaper: false, ready: true, legible: false, glassPx: 150, noGlass: false };
+		expect(chooseClockStyle({ ...flat, glassPx: GLASS_MIN_PX - 1 })).toBe('plate');
+		expect(chooseClockStyle({ ...flat, glassPx: 60 })).toBe('plate');
+	});
+	it('with no wallpaper, reduced transparency, more contrast, forced colors or no background-clip is solid ink', () => {
+		const flat = { hasWallpaper: false, ready: true, legible: false, glassPx: 150, noGlass: false };
+		expect(chooseClockStyle({ ...flat, noGlass: true })).toBe('solid');
+		expect(chooseClockStyle({ ...flat, noGlass: true, glassPx: 40 })).toBe('solid'); // not a capsule either
+	});
+	it('with no wallpaper, before the digits are measured it is solid ink (never a capsule that turns to glass)', () => {
+		const flat = { hasWallpaper: false, ready: false, legible: false, glassPx: 0, noGlass: false };
+		expect(chooseClockStyle(flat)).toBe('solid');
+		expect(chooseClockStyle({ ...flat, noGlass: true })).toBe('solid');
+	});
+	it('the wallpaper path is exactly what it was: plate until ready, then by legibility and size', () => {
+		const photo = { hasWallpaper: true, ready: true, legible: true, glassPx: 120, noGlass: false };
+		expect(chooseClockStyle(photo)).toBe('glass');
+		expect(chooseClockStyle({ ...photo, legible: false })).toBe('plate');
+		expect(chooseClockStyle({ ...photo, ready: false })).toBe('plate');
+		expect(chooseClockStyle({ ...photo, noGlass: true })).toBe('plate'); // a photo falls back to the plate, never solid
+		expect(chooseClockStyle({ ...photo, glassPx: GLASS_MIN_PX - 1 })).toBe('plate');
+	});
+	it('knows the ground: the owner’s photo or the flat page', () => {
+		expect(clockGround(true)).toBe('photo');
+		expect(clockGround(false)).toBe('flat');
 	});
 });
 
@@ -182,6 +260,15 @@ describe('the plate capsule width', () => {
 	});
 	it('9 min and 10 min give the same width: the capsule does not change when a digit leaves', () => {
 		expect(plateMinWidth(q)).toBe(plateMinWidth({ ...q, digits: 2, runW: q.runW + q.digitW }));
+	});
+	it('a second count holds the same way: 10 sec to 9 sec does not snap the capsule narrower', () => {
+		// StageClock passes isShortCount(tail) as `minutes`: true for "min" and for "sec"
+		const sec = { ...q, minutes: isShortCount('sec') };
+		expect(plateMinWidth(sec)).toBe(300 + 60 + 50);
+		expect(plateMinWidth(sec)).toBe(
+			plateMinWidth({ ...sec, digits: 2, runW: sec.runW + sec.digitW })
+		);
+		expect(plateMinWidth({ ...q, minutes: isShortCount('16h') })).toBeNull();
 	});
 	it('holds nothing for hours and days, for the other looks, or with nothing measured', () => {
 		expect(plateMinWidth({ ...q, minutes: false })).toBeNull();

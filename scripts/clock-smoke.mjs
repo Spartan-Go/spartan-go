@@ -16,7 +16,11 @@
  * a digit change plays for a third of a second and leaves nothing behind, a page that has just loaded / a hidden
  * tab / a tab just woken never animates, reduced motion is a short cross-fade, the last minute is marked, the plate
  * does not change width at 9 min, and a trip to another page and back leaves the photo inside the digits registered.
- * Exit code 0 when all pass, 1 otherwise. Everything it starts, it stops.
+ * It also walks the last minute second by second (61 s, 60 s, 59 s, 30 s, 10 s, 9 s, 1 s: the text, the spoken label, the
+ * urgent flag, one roll per step that leaves nothing behind, and no change of size or place at "2 min" to "59 sec"),
+ * and checks the glass digits with NO wallpaper, light and dark: the look, the contrast of the digits against the ground
+ * (read from the real pixels of a screenshot, in the page's own canvas), the roll on the flat ground, and the plain ink
+ * fallbacks. Exit code 0 when all pass, 1 otherwise. Everything it starts, it stops.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -272,6 +276,13 @@ function check(name, pass, detail = '') {
 	console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? '  (' + detail + ')' : ''}`);
 }
 const STYLE = `document.querySelector('.stage-time').dataset.clockStyle`;
+const GROUND = `document.querySelector('.stage-time').dataset.clockGround`;
+/** The countdown as the eye reads it ("59 sec"): the glyphs of the real clock, not the hidden measuring copies. */
+const TEXT = `document.querySelector('.stage-clock').textContent.replace(/\\s+/g, ' ').trim()`;
+const URGENT = `document.querySelector('.stage-clock').classList.contains('urgent')`;
+/** What a change leaves behind, and where the clock sits (a change of size or place would show here). */
+const LEFT = `({ ghosts: document.querySelectorAll('.stage-time .ghost, .stage-time [data-ghost]').length, rolling: document.querySelectorAll('.stage-time [data-rolling]').length, anims: document.getAnimations().filter((a) => { const t = a.effect && a.effect.target; return a.animationName !== 'stageBreathe' && t && t.closest && t.closest('.stage-time'); }).length })`;
+const PLACE = `(() => { const c = document.querySelector('.stage-clock'); const l = document.querySelector('.stage-clock-label').getBoundingClientRect(); return { fs: getComputedStyle(c).fontSize, labelTop: Math.round(l.top * 10) / 10, zoneH: Math.round(document.querySelector('.stage-time').getBoundingClientRect().height * 10) / 10 }; })()`;
 const LABEL = `document.querySelector('.stage-clock').getAttribute('aria-label')`;
 const ZONE_ANIMS = `document.getAnimations().filter((a) => { const t = a.effect && a.effect.target; return t && t.closest && t.closest('.stage-time'); }).length`;
 const WED = at('2026-11-18T10:02:30'); // Wed, Block odd: 12 min to the 10:14 bell
@@ -395,15 +406,19 @@ async function run() {
 		await p.close();
 	}
 
-	// 3. no wallpaper: solid, and it still changes
+	// 3. no wallpaper: glass digits on the flat ground (smoked or milky glass), and they still change
 	{
 		const p = await openPage({ time: WED });
-		check('no wallpaper: the solid look', (await p.eval(STYLE)) === 'solid');
+		check(
+			'no wallpaper: the glass look, on the flat ground',
+			(await p.eval(STYLE)) === 'glass' && (await p.eval(GROUND)) === 'flat',
+			`${await p.eval(STYLE)} / ${await p.eval(GROUND)}`
+		);
 		const roll = await p.eval(
 			`(async () => { await new Promise((r) => setTimeout(r, 1300)); await __advance(60000); return __anims.slice(); })()`
 		);
 		check(
-			'solid digits animate too',
+			'flat glass digits animate too',
 			roll.length > 0 && Math.max(...roll) >= 200 && Math.max(...roll) <= 400,
 			`longest ${Math.max(0, ...roll)} ms`
 		);
@@ -484,9 +499,13 @@ async function run() {
 		const after = await p.eval(
 			`({ urgent: document.querySelector('.stage-clock').classList.contains('urgent'), label: ${LABEL} })`
 		);
+		// 10:12:10 is 110 s before the bell ("2 min"); a minute later 50 s remain: the seconds, urgent
 		check(
-			'2 min is not urgent, 1 min is',
-			!before.urgent && after.urgent && /^1 minute /.test(after.label),
+			'2 min is not urgent, the last minute is (and it counts seconds: 50 seconds)',
+			!before.urgent &&
+				/^2 minutes /.test(before.label) &&
+				after.urgent &&
+				/^50 seconds /.test(after.label),
 			`${before.label} -> ${after.label}`
 		);
 		await p.close();
@@ -719,6 +738,431 @@ async function run() {
 				);
 			await p.close();
 		}
+	}
+
+	// 10. THE LAST MINUTE, by the second. Wed 2026-11-18, Block odd: the 10:14:00 bell. The page opens at 10:12:58 (62 s
+	// left, "2 min") and the fake clock is walked 61 s, 60 s, 59 s, then jumps to 30, 10, 9 and 1 s. Each reading: the
+	// text, the spoken label, the urgent flag; each change plays ONCE and leaves nothing behind; and the numerals never
+	// change size or place at the step from minutes to seconds (the size is taken from the wider of "min" and "sec").
+	/**
+	 * @param {string} name what the walk is on, for the report
+	 * @param {{ width?: number, height?: number, scheme?: 'light' | 'dark', photo?: string | null }} o
+	 */
+	async function secondsWalk(name, { width = 1280, height = 800, scheme = 'light', photo = null }) {
+		const p = await openPage({ width, height, scheme, time: at('2026-11-18T10:12:58'), photo });
+		await sleep(1400); // past the quiet period of a fresh page (1200 ms)
+		const look = String(await p.eval(STYLE));
+		const rest = [];
+		/** @type {{ left: number, text: string, label: string, urgent: boolean, plays: number, again: number, leftBehind: any }[]} */
+		const rows = [];
+		const walk = [
+			[61, 1000], // 62 s -> 61 s: still "2 min", nothing may animate
+			[60, 1000], // "1 min": exactly a minute is still the minute form
+			[59, 1000], // "59 sec"
+			[30, 29000], // a jump into the middle of the seconds
+			[10, 20000], // "10 sec"
+			[9, 1000], // "9 sec": the tens digit leaves
+			[1, 8000] // "1 sec"
+		];
+		rest.push({ at: '62 s', ...(await p.eval(PLACE)), text: String(await p.eval(TEXT)) });
+		for (const [left, step] of walk) {
+			await p.eval(`globalThis.__anims.length = 0`);
+			await p.eval(`__advance(${step})`);
+			await sleep(150);
+			const plays = await p.eval(`__anims.length`);
+			await sleep(1000);
+			rows.push({
+				left,
+				text: String(await p.eval(TEXT)),
+				label: String(await p.eval(LABEL)),
+				urgent: !!(await p.eval(URGENT)),
+				plays,
+				again: await p.eval(`__anims.length`), // nothing may start a second batch of its own
+				leftBehind: await p.eval(LEFT)
+			});
+			rest.push({ at: left + ' s', ...(await p.eval(PLACE)), text: rows[rows.length - 1].text });
+		}
+		const row = (/** @type {number} */ l) =>
+			/** @type {(typeof rows)[number]} */ (rows.find((r) => r.left === l));
+		const where = `${name} (${look})`;
+		check(
+			`${where}: 61 s left is still "2 min", and nothing animates because nothing changed`,
+			row(61).text === '2 min' &&
+				row(61).plays === 0 &&
+				/^2 minutes until/.test(row(61).label) &&
+				!row(61).urgent,
+			`"${row(61).text}", ${row(61).plays} animations, ${row(61).label}`
+		);
+		check(
+			`${where}: exactly 60 s left is "1 min" (there is no "60 sec"), urgent`,
+			row(60).text === '1 min' && row(60).urgent && /^1 minute until/.test(row(60).label),
+			`"${row(60).text}", urgent ${row(60).urgent}, ${row(60).label}`
+		);
+		check(
+			`${where}: the first second of the last minute is "59 sec", spoken "59 seconds until the bell", urgent`,
+			row(59).text === '59 sec' && row(59).urgent && row(59).label === '59 seconds until the bell',
+			`"${row(59).text}", urgent ${row(59).urgent}, ${row(59).label}`
+		);
+		check(
+			`${where}: 30 s, 10 s, 9 s and 1 s read "30 sec", "10 sec", "9 sec", "1 sec" and are urgent`,
+			[30, 10, 9, 1].every((l) => row(l).text === l + ' sec' && row(l).urgent),
+			[30, 10, 9, 1].map((l) => row(l).text).join(', ')
+		);
+		check(
+			`${where}: the label says "1 second until the bell" at the last second, and the timer stays one element`,
+			row(1).label === '1 second until the bell' &&
+				(await p.eval(
+					`document.querySelectorAll('[role=timer]').length === 1 && !document.querySelector('[role=timer]').closest('[aria-live]') && !document.querySelector('[role=timer]').hasAttribute('aria-live')`
+				)),
+			row(1).label
+		);
+		const changed = rows.filter((r) => r.left !== 61);
+		check(
+			`${where}: every change plays once, a roll of a third of a second at most, and leaves nothing behind`,
+			changed.every(
+				(r) =>
+					r.plays > 0 &&
+					r.again === r.plays &&
+					r.leftBehind.ghosts === 0 &&
+					r.leftBehind.rolling === 0 &&
+					r.leftBehind.anims === 0
+			),
+			changed.map((r) => `${r.left}s:${r.plays}/${r.again}`).join(' ')
+		);
+		check(
+			`${where}: the numerals do not change size at "2 min" to "59 sec" or at "10 sec" to "9 sec"`,
+			rest.every((r) => r.fs === rest[0].fs),
+			[...new Set(rest.map((r) => r.fs))].join(' vs ')
+		);
+		check(
+			`${where}: and nothing around the clock moves (the label and the zone keep their place at every step)`,
+			rest.every(
+				(r) => Math.abs(r.labelTop - rest[0].labelTop) < 1 && Math.abs(r.zoneH - rest[0].zoneH) < 1
+			),
+			rest.map((r) => `${r.at}:${r.labelTop}/${r.zoneH}`).join(' ')
+		);
+		await p.close();
+	}
+	await secondsWalk('desktop, no wallpaper', {});
+	await secondsWalk('desktop, no wallpaper, dark', { scheme: 'dark' });
+	await secondsWalk('phone 360, no wallpaper', { width: 360, height: 780 });
+	await secondsWalk('phone 390, calm photo', { width: 390, height: 844, photo: 'calm-dark' });
+	await secondsWalk('desktop, bright photo (plate)', { photo: 'bright' });
+
+	// 10b. the first step INTO the seconds, caught mid-roll: the old and the new text are never two readable numbers
+	// (a change of several glyphs dissolves as a group), and a reading that changes by one digit is a single glyph's roll
+	{
+		const p = await openPage({ time: at('2026-11-18T10:13:00'), photo: null });
+		await sleep(1400);
+		await p.eval(`globalThis.__anims.length = 0`);
+		await p.eval(`__advance(1000)`); // 60 s -> 59 s: "1 min" to "59 sec": five glyphs change at once
+		await sleep(150);
+		const group = await p.eval(`__anims.length`);
+		await sleep(1000);
+		await p.eval(`globalThis.__anims.length = 0`);
+		await p.eval(`__advance(1000)`); // 59 s -> 58 s: one digit
+		await sleep(150);
+		const one = await p.eval(`__anims.length`);
+		check(
+			'a step of one digit ("59 sec" to "58 sec") animates fewer glyphs than the step from "1 min" to "59 sec"',
+			group > one && one > 0,
+			`${group} then ${one} animations`
+		);
+		await p.close();
+	}
+
+	// 10c. reduced motion in the seconds: a 150 ms cross-fade every second, never more
+	{
+		const p = await openPage({
+			time: at('2026-11-18T10:13:20'),
+			media: [{ name: 'prefers-reduced-motion', value: 'reduce' }]
+		});
+		await sleep(1400);
+		const d = await p.eval(
+			`(async () => { __anims.length = 0; await __advance(1000); await new Promise((r) => setTimeout(r, 200)); return { d: __anims.slice(), left: ${LEFT} }; })()`
+		);
+		check(
+			'reduced motion in the last minute is a 150 ms cross-fade, and nothing is left',
+			d.d.length > 0 &&
+				d.d.every((/** @type {number} */ x) => x === 150) &&
+				d.left.ghosts === 0 &&
+				d.left.rolling === 0,
+			JSON.stringify(d)
+		);
+		await p.close();
+	}
+
+	// 10d. the plate keeps its width from "10 sec" to "9 sec" (the capsule must not snap narrower while the digits slide)
+	{
+		const p = await openPage({ time: at('2026-11-18T10:13:49'), photo: 'bright' }); // 11 s left
+		await sleep(1400);
+		const w = `document.querySelector('.plate-clock').getBoundingClientRect().width`;
+		await p.eval(`__advance(1000)`); // 10 sec
+		await sleep(900);
+		const w10 = await p.eval(w);
+		await p.eval(`__advance(1000)`); // 9 sec
+		const w9 = await p.eval(w);
+		const txt = await p.eval(TEXT);
+		check(
+			'the plate capsule does not change width from 10 sec to 9 sec',
+			Math.abs(w10 - w9) < 0.51 && txt === '9 sec',
+			`${w10} -> ${w9}, "${txt}"`
+		);
+		await p.close();
+	}
+
+	// 11. GLASS DIGITS WITH NO WALLPAPER. The look, the contrast of the digits as DRAWN (not as the tokens say: the real
+	// pixels of a screenshot, read back in the page's own canvas), the roll, and the plain ink fallbacks.
+	/**
+	 * The contrast of the main digits and of the tail against the ground, at their weakest point. Two screenshots of the
+	 * clock's zone: the real one, and the same layout with every digit drawn plain (main black, tail grey, no shadow, no
+	 * effect) on white, which is the mask of where the digits are. The mask is eroded by 3 px so the 1.5px edge, shade and
+	 * rim (drawn at the outline, by design not the digit's body) are not counted; what is left is the body of the glyph.
+	 * @param {Awaited<ReturnType<typeof openPage>>} p
+	 */
+	async function digitContrast(p) {
+		const box = await p.eval(
+			`(() => { const r = document.querySelector('.stage-time').getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.left) - 40), y: Math.max(0, Math.floor(r.top + scrollY) - 40), width: Math.ceil(r.width) + 80, height: Math.ceil(r.height) + 80 }; })()`
+		);
+		const shot = async () =>
+			(await p.s('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } })).data;
+		// The ground is the page's --bg (the body itself is transparent; the colour is on <html>), read BEFORE the mask is
+		// applied: the ground fades with a transition, so a read right after the mask is taken off is still its white.
+		const ground = await p.eval(
+			`(() => { const e = document.createElement('i'); e.style.background = 'var(--bg)'; document.body.append(e); const c = getComputedStyle(e).backgroundColor; e.remove(); return c.match(/[\\d.]+/g).map(Number).slice(0, 3); })()`
+		);
+		const real = await shot();
+		await p.eval(`(() => {
+			const st = document.createElement('style'); st.id = 'smoke-mask';
+			st.textContent = 'html, body, .stage-time { background: #fff !important; } body { visibility: hidden !important; } .stage-time, .stage-time * { visibility: visible !important; } .clock-probe-box, .stage-clock-label { display: none !important; } .stage-clock .run { filter: none !important; } .stage-clock .g { color: #000 !important; text-shadow: none !important; background: none !important; } .stage-clock [data-part=tail] .g { color: #808080 !important; } .stage-time, .stage-time * { animation: none !important; }';
+			document.head.append(st);
+		})()`);
+		await sleep(150);
+		const mask = await shot();
+		await p.eval(`document.getElementById('smoke-mask').remove()`);
+		return p.eval(`(async () => {
+			const load = async (b64) => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height); };
+			const A = await load(${JSON.stringify(real)}), M = await load(${JSON.stringify(mask)});
+			const w = A.width, h = A.height;
+			const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+			const lum = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+			const bg = ${JSON.stringify(ground)};
+			const gl = lum(bg[0], bg[1], bg[2]);
+			const ratio = (l) => (Math.max(l, gl) + 0.05) / (Math.min(l, gl) + 0.05);
+			const R = 3; // erosion, px
+			const kind = (i) => { const v = M.data[i]; return v < 60 ? 1 : v > 100 && v < 160 ? 2 : 0; };
+			const out = { main: { n: 0, min: 99 }, tail: { n: 0, min: 99 }, edge: 99 };
+			for (let y = R; y < h - R; y++) for (let x = R; x < w - R; x++) {
+				const k = kind((y * w + x) * 4);
+				if (!k) continue;
+				let inner = true;
+				for (let dy = -R; dy <= R && inner; dy++) for (let dx = -R; dx <= R; dx++) if (kind(((y + dy) * w + x + dx) * 4) !== k) { inner = false; break; }
+				const j = (y * w + x) * 4;
+				const r = ratio(lum(A.data[j], A.data[j + 1], A.data[j + 2]));
+				const o = k === 1 ? out.main : out.tail;
+				if (inner) { o.n++; if (r < o.min) o.min = r; }
+				else if (k === 1 && r < out.edge) out.edge = r;
+			}
+			out.ground = bg.slice(0, 3).join(',');
+			return out;
+		})()`);
+	}
+	for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+		const p = await openPage({ time: WED, scheme });
+		await sleep(600);
+		const look = `${await p.eval(STYLE)}/${await p.eval(GROUND)}`;
+		const c = await digitContrast(p);
+		check(`no wallpaper, ${scheme}: glass digits on the flat ground`, look === 'glass/flat', look);
+		check(
+			`no wallpaper, ${scheme}: the main digits hold at least 4.5:1 against the ground at their weakest point (as drawn)`,
+			c.main.n > 2000 && c.main.min >= 4.5,
+			`${c.main.min.toFixed(2)}:1 over ${c.main.n} px of body, ground rgb(${c.ground})`
+		);
+		check(
+			`no wallpaper, ${scheme}: the "min" tail holds at least 3:1 (lighter than the digits)`,
+			c.tail.n > 1000 && c.tail.min >= 3 && c.tail.min < c.main.min,
+			`${c.tail.min.toFixed(2)}:1 over ${c.tail.n} px`
+		);
+		console.log(
+			`      (the edge of the main digits, the 1.5px lit/shade lines, is as low as ${c.edge.toFixed(2)}:1: decoration, not body)`
+		);
+		await p.close();
+	}
+
+	// 11a. THE LAST MINUTE ON THE FLAT GLASS. The tail is lighter than the digits, and a fade (the old breathing, 1 to
+	// 0.72) took it from 3.62:1 / 3.97:1 to 2.65:1 / 2.63:1 as drawn: under the 3:1 that large text needs (glass/text).
+	// Every breathing animation is frozen at its midpoint, the lowest it reaches, and the tail is measured THERE.
+	for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+		const p = await openPage({ time: at('2026-11-18T10:13:30'), scheme }); // 30 s before the bell
+		await sleep(700);
+		const state = await p.eval(
+			`({ text: ${TEXT}, urgent: ${URGENT}, look: ${STYLE} + '/' + ${GROUND}, breathing: document.getAnimations().filter((a) => a.animationName === 'stageBreathe').length, tailAnim: getComputedStyle(document.querySelector('.stage-clock [data-part=tail]')).animationName })`
+		);
+		await p.eval(
+			`(() => { for (const a of document.getAnimations()) if (a.animationName === 'stageBreathe') { a.pause(); a.currentTime = a.effect.getTiming().duration / 2; } })()`
+		);
+		await sleep(100);
+		const c = await digitContrast(p);
+		check(
+			`flat glass, ${scheme}, last minute ("30 sec"): the digits are the glass look and urgent, and the tail does not breathe`,
+			state.text === '30 sec' &&
+				state.urgent &&
+				state.look === 'glass/flat' &&
+				state.breathing === 0 &&
+				state.tailAnim === 'none',
+			JSON.stringify(state)
+		);
+		check(
+			`flat glass, ${scheme}, last minute: at the lowest point of anything that animates it, the "sec" tail holds at least 3:1 and the digits 4.5:1 (as drawn)`,
+			c.tail.n > 1000 && c.tail.min >= 3 && c.main.n > 2000 && c.main.min >= 4.5,
+			`tail ${c.tail.min.toFixed(2)}:1 over ${c.tail.n} px, digits ${c.main.min.toFixed(2)}:1 over ${c.main.n} px`
+		);
+		await p.close();
+	}
+
+	// 11a2. THE SIZE ON THE FLAT GROUND: the size the solid digits had (the --font-size-clock hero), lifted to the
+	// design system's 96 px minimum for glass digits, never past what the column fits. A phone or a tablet with no
+	// wallpaper is not given the full-column hero a photo gets (115 px at 390 wide), and a desktop is what it was.
+	for (const [w, h, want] of /** @type {[number, number, number | null][]} */ ([
+		[390, 844, 96],
+		[768, 1024, 96],
+		[1440, 900, 136],
+		[360, 740, null]
+	])) {
+		const p = await openPage({ width: w, height: h, time: WED });
+		await sleep(600);
+		const m = await p.eval(`(() => {
+			const z = document.querySelector('.stage-time');
+			const e = document.createElement('i'); e.style.fontSize = 'var(--font-size-clock)'; document.body.append(e);
+			const hero = parseFloat(getComputedStyle(e).fontSize); e.remove();
+			return { look: z.dataset.clockStyle + '/' + z.dataset.clockGround, fs: parseFloat(getComputedStyle(document.querySelector('.stage-clock')).fontSize), fit: parseFloat(z.style.getPropertyValue('--clock-fit-glass')), hero };
+		})()`);
+		const glass = m.look === 'glass/flat';
+		check(
+			`no wallpaper at ${w} wide: glass digits are ${want ?? 'min(fit, max(96, hero))'} px (the hero was ${m.hero} px, the column fits ${m.fit} px)`,
+			glass
+				? Math.abs(m.fs - Math.min(m.fit, Math.max(96, m.hero))) < 0.01 &&
+						m.fs >= 96 &&
+						m.fs <= Math.max(96, m.hero) + 0.01 &&
+						(want === null || Math.abs(m.fs - want) < 0.01)
+				: want === null && m.look === 'plate/flat',
+			JSON.stringify(m)
+		);
+		await p.close();
+	}
+
+	// 11b. the roll on the flat ground, light and dark: it plays, melts only where the browser can, and cleans up, with
+	// none of the photo's registration running (no --ground-* properties, no blob: URL, no photo measured)
+	for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+		const p = await openPage({ time: WED, scheme });
+		await sleep(1400);
+		const roll = await p.eval(
+			`(async () => { await __advance(60000); await new Promise((r) => setTimeout(r, 250)); const mid = { ghosts: document.querySelectorAll('.stage-time .ghost, .stage-time [data-ghost]').length, rolling: document.querySelectorAll('.stage-time [data-rolling]').length }; return { mid, anims: __anims.slice() }; })()`
+		);
+		await sleep(1400);
+		const end = await p.eval(
+			`({ left: ${LEFT}, label: ${LABEL}, zone: [...['--ground-img', '--ground-x', '--ground-y', '--ground-w', '--ground-h']].map((n) => document.querySelector('.stage-time').style.getPropertyValue(n)).join(''), blobs: globalThis.__blobs.made })`
+		);
+		check(
+			`flat glass, ${scheme}: the roll plays for a third of a second (a ghost and a rolling slot exist mid-change)`,
+			roll.mid.ghosts > 0 &&
+				roll.mid.rolling > 0 &&
+				Math.max(0, ...roll.anims) >= 200 &&
+				Math.max(0, ...roll.anims) <= 400,
+			JSON.stringify({ mid: roll.mid, longest: Math.max(0, ...roll.anims) })
+		);
+		check(
+			`flat glass, ${scheme}: afterwards nothing is left behind, and the photo machinery never ran`,
+			end.left.ghosts === 0 &&
+				end.left.rolling === 0 &&
+				end.left.anims === 0 &&
+				end.zone === '' &&
+				end.blobs === 0 &&
+				/^11 minutes/.test(end.label),
+			JSON.stringify(end)
+		);
+		await p.close();
+	}
+
+	// 11c. the plain ink fallbacks: reduced transparency, more contrast and forced colors are solid ink on the flat
+	// ground (as before), and a wallpaper under them is the plate (as before)
+	for (const [what, media] of /** @type {[string, { name: string, value: string }[]][]} */ ([
+		['reduced transparency', [{ name: 'prefers-reduced-transparency', value: 'reduce' }]],
+		['more contrast', [{ name: 'prefers-contrast', value: 'more' }]],
+		['forced colors', [{ name: 'forced-colors', value: 'active' }]]
+	])) {
+		const p = await openPage({ time: WED, media });
+		const flat = String(await p.eval(STYLE));
+		await p.close();
+		const q = await openPage({ time: WED, media, photo: 'calm-dark' });
+		const photo = String(await q.eval(STYLE));
+		await q.close();
+		check(
+			`${what}: no wallpaper is plain ink digits, a wallpaper is the plate`,
+			flat === 'solid' && photo === 'plate',
+			`${flat}, ${photo}`
+		);
+	}
+
+	// 11d. the layout: no wallpaper is still one column with no glass cards, and the label is plain text, not a chip
+	{
+		const p = await openPage({ time: WED });
+		const lay = await p.eval(`(() => {
+			const z = document.querySelector('.stage-time'), l = document.querySelector('.stage-clock-label');
+			const run = document.querySelector('.stage-clock [data-run]').getBoundingClientRect(), zr = z.getBoundingClientRect();
+			return { display: getComputedStyle(z).display, chip: l.classList.contains('glass'), cards: document.querySelectorAll('.stage-plate.glass').length, left: Math.round(run.left - zr.left) <= 24, ground: z.dataset.clockGround };
+		})()`);
+		check(
+			'no wallpaper: the countdown stays in the one column, left aligned, with no glass card and a plain-text label',
+			lay.display === 'block' && !lay.chip && lay.cards === 0 && lay.left && lay.ground === 'flat',
+			JSON.stringify(lay)
+		);
+		await p.close();
+	}
+
+	// 12. the "until the bell" chip over a photo follows glass/chips (7px 14px, xs, tap weight, no extra shadow), and the
+	// last minute is a ring, not a heavier weight
+	{
+		const p = await openPage({ time: at('2026-11-18T10:13:30'), photo: 'calm-dark' });
+		const c = await p.eval(`(() => {
+			const l = document.querySelector('.stage-clock-label'); const s = getComputedStyle(l);
+			return { pad: s.paddingTop + ' ' + s.paddingRight, fs: s.fontSize, fw: s.fontWeight, shadow: s.boxShadow, outline: s.outlineStyle + ' ' + s.outlineWidth, urgent: l.classList.contains('urgent') };
+		})()`);
+		check(
+			'the label chip over a photo: padding 7px 14px, 12px, weight 600, no shadow, and the last minute draws a 1.5px ring (1px on a 1x screen)',
+			c.pad === '7px 14px' &&
+				c.fs === '12px' &&
+				c.fw === '600' &&
+				c.shadow === 'none' &&
+				c.urgent &&
+				/^solid 1(\.5)?px$/.test(c.outline),
+			JSON.stringify(c)
+		);
+		await p.close();
+	}
+
+	// 13. the Settings section captions are Regular glass chips as well: padding 7px 14px and no shadow of their own, and
+	// they keep their own eyebrow type (the shared chip rule sets neither the size nor the weight)
+	{
+		const p = await openPage({ time: WED, photo: 'calm-dark' });
+		await p.goto(ORIGIN + '/settings');
+		const there = await waitFor(p, `!!document.querySelector('h2.eyebrow.glass.plate-chip')`);
+		const c = there
+			? await p.eval(`(() => {
+				const e = document.querySelector('h2.eyebrow.glass.plate-chip'); const s = getComputedStyle(e);
+				return { pad: s.paddingTop + ' ' + s.paddingRight + ' ' + s.paddingBottom + ' ' + s.paddingLeft, shadow: s.boxShadow, caps: s.textTransform, fw: s.fontWeight, radius: parseFloat(s.borderTopLeftRadius) >= e.getBoundingClientRect().height / 2 };
+			})()`)
+			: null;
+		check(
+			'a Settings section caption over a photo: padding 7px 14px, no shadow, still the eyebrow type (caps), still a pill',
+			!!c &&
+				c.pad === '7px 14px 7px 14px' &&
+				c.shadow === 'none' &&
+				c.caps === 'uppercase' &&
+				c.radius,
+			JSON.stringify(c)
+		);
+		await p.close();
 	}
 
 	check('no uncaught page errors', pageErrors.length === 0, pageErrors.join(' | '));

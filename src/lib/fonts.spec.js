@@ -424,11 +424,13 @@ describe('src/app.css', () => {
 	it('draws the glass edge behind the glyph, so the overlapping contours of a variable font never show', () => {
 		const rule = (/** @type {string} */ sel) => rulesOf(css).find((r) => r.sel === sel);
 		// the glyph itself carries no stroke over its fill ...
-		const glyph = rule(".stage-clock[data-clock-style='glass'] .g");
+		const glyph = rule(".stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .g");
 		expect(decl(glyph?.body ?? '', 'background-clip')).toBe('text');
 		expect(decl(glyph?.body ?? '', '-webkit-text-stroke')).toBeUndefined();
 		// ... its edge is a copy of the character behind it, stroked at twice the edge width ...
-		const edge = rule(".stage-clock[data-clock-style='glass'] .g:not(.ghost)::before");
+		const edge = rule(
+			".stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .g:not(.ghost)::before"
+		);
 		expect(decl(edge?.body ?? '', 'content')).toBe('attr(data-ch)');
 		expect(decl(edge?.body ?? '', 'z-index')).toBe('-1');
 		expect(decl(edge?.body ?? '', '-webkit-text-stroke')).toBe(
@@ -447,7 +449,9 @@ describe('src/app.css', () => {
 		expect(room).toMatch(/^[\d.]+em$/);
 		expect(parseFloat(room)).toBeGreaterThanOrEqual(2 * OVERSHOOT_OF_THE_4 - 0.001);
 		// the room is on the glass glyph (the ghost too, which is the same rule) and an equal negative margin takes it back
-		const glyph = rulesOf(css).find((r) => r.sel === ".stage-clock[data-clock-style='glass'] .g");
+		const glyph = rulesOf(css).find(
+			(r) => r.sel === ".stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .g"
+		);
 		expect(decl(glyph?.body ?? '', 'padding-inline-end')).toBe('var(--clock-glass-room)');
 		expect(decl(glyph?.body ?? '', 'margin-inline-end')).toBe('calc(-1 * var(--clock-glass-room))');
 		// and only the glass look has it: the solid and plate digits are painted as text and need none

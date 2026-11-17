@@ -2,8 +2,8 @@
 	import { wallpaper } from '#lib/state/wallpaper.svelte.js';
 	import { wallpaperInfo, releaseWallpaperInfo } from '#lib/state/wallpaper-photo.js';
 	import { clockName } from '#lib/schedule/home.js';
-	import { chooseClockStyle, clockSizes, plateMinWidth } from '#lib/clock-style.js';
-	import { mainDigits } from '#lib/clock-glyphs.js';
+	import { chooseClockStyle, clockGround, clockSizes, plateMinWidth } from '#lib/clock-style.js';
+	import { mainDigits, isShortCount, sizingTails, widestEm } from '#lib/clock-glyphs.js';
 	import { trackGround } from '#lib/glass-ground.js';
 	import {
 		photoRegion,
@@ -19,9 +19,11 @@
 
 	/**
 	 * The big countdown and its label. Three looks, chosen here and exposed as data-clock-style (see
-	 * src/lib/clock-style.js): solid (no wallpaper: today's ink digits), glass (a wallpaper, digits of 96 px or
-	 * more, a photo that passes the legibility test) and plate (ink on a Regular glass capsule). All of the
-	 * styling is in src/app.css, keyed by that attribute.
+	 * src/lib/clock-style.js): glass (digits of 96 px or more: cut from the photo when there is a wallpaper and it
+	 * passes the legibility test, smoked or milky glass on the flat ground when there is none), plate (ink on a
+	 * Regular glass capsule) and solid (ink digits: reduced transparency and the like, and the first frame of a flat
+	 * ground). What the digits sit on is data-clock-ground, photo or flat. All of the styling is in src/app.css,
+	 * keyed by those attributes.
 	 * @type {{ main: string, tail: string, urgent: boolean, label: string, spoken: string }}
 	 */
 	let { main, tail, urgent, label, spoken } = $props();
@@ -88,23 +90,27 @@
 		// fontsEpoch: the digits' width in em is a property of the font, and a late swap to Nunito (or the system face
 		// on a cold load) changes it with no resize and no new text, so it is measured again when a font arrives.
 		void [main, tail, zoneW, vw, vh, wallpaper.src, fontsEpoch()];
-		if (!zone || !wallpaper.src) return;
-		// Measured on the hidden probe, at a fixed 100 px in the glass weight: a glyph's width is not exactly
+		if (!zone) return;
+		// Measured on the hidden probes, at a fixed 100 px in the glass weight: a glyph's width is not exactly
 		// proportional to its size (hinting, rounding), so measuring the real digits at whatever size they happen
-		// to have would size them 2% too wide or too narrow.
-		const run = zone.querySelector('.clock-probe [data-run]');
-		if (!run) return;
-		const fs = parseFloat(getComputedStyle(run).fontSize);
+		// to have would size them 2% too wide or too narrow. A minute or second count has one probe for each tail
+		// (sizingTails) and the WIDER decides, so the digits keep their size at the step from "2 min" to "59 sec".
+		const runs = [...zone.querySelectorAll('.clock-probe [data-run]')];
+		if (!runs.length) return;
+		const fs = parseFloat(getComputedStyle(runs[0]).fontSize);
 		if (!fs) return;
-		const rr = run.getBoundingClientRect();
-		emW = rr.width / fs;
-		runEm = rr.height / fs;
-		maxScroll = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+		const rects = runs.map((r) => r.getBoundingClientRect());
+		emW = widestEm(rects.map((r) => r.width / fs));
+		runEm = widestEm(rects.map((r) => r.height / fs));
 		// The character box (.g), not its slot: the slot has the window padding around it (app.css).
-		const d = [...run.querySelectorAll('[data-part="main"] .g')].find((e) =>
+		const d = [...runs[0].querySelectorAll('[data-part="main"] .g')].find((e) =>
 			/\d/.test(e.textContent ?? '')
 		);
 		digitEm = d ? d.getBoundingClientRect().width / fs : 0;
+		// Where the clock is on the page and where the photo is: only the photo needs them (the legibility test and the
+		// photo inside the digits). On the flat ground there is nothing to register and nothing to look at.
+		if (!wallpaper.src) return;
+		maxScroll = Math.max(0, document.documentElement.scrollHeight - innerHeight);
 		const z = zone.getBoundingClientRect();
 		spot = { x: z.left + scrollX, y: z.top + scrollY };
 		const img = document.querySelector('.wallpaper img');
@@ -122,9 +128,10 @@
 	const sizes = $derived(
 		clockSizes({
 			zoneW,
-			// A one-digit minute (9 min) is sized as a two-digit one, so the clock does not swell at the end of every
-			// period. Hours and days change far less often and are sized as they are.
-			emW: emW + (tail === 'min' && mainDigits(main) < 2 ? digitEm : 0),
+			// A one-digit minute or second (9 min, 9 sec) is sized as a two-digit one, so the clock does not swell at the
+			// end of every period or at the end of every ten seconds. Hours and days change far less often and are
+			// sized as they are.
+			emW: emW + (isShortCount(tail) && mainDigits(main) < 2 ? digitEm : 0),
 			platePad
 		})
 	);
@@ -174,10 +181,12 @@
 		return { ...stats, rest: rest.stats, region: rest.region, legible: legible(stats) };
 	});
 
+	const groundKind = $derived(clockGround(!!wallpaper.src));
 	const style = $derived(
 		chooseClockStyle({
 			hasWallpaper: !!wallpaper.src,
-			ready: photo !== undefined,
+			// On a photo: the photo has been measured. On the flat ground: the digits have been (their size is known).
+			ready: wallpaper.src ? photo !== undefined : sizes.glassPx > 0,
 			legible: !!verdict?.legible && !!photo?.url,
 			glassPx: sizes.glassPx,
 			noGlass
@@ -186,8 +195,9 @@
 	/** Until the photo has been measured the look is not known: hold the clock back, do not flash a look. */
 	const pending = $derived(!!wallpaper.src && photo === undefined);
 
-	// The plate keeps the width of a two-digit minute at 9 min (plateMinWidth, src/lib/clock-style.js): without it
-	// the capsule would snap narrower in the first frame of "10 min" to "9 min", while the digits are still sliding.
+	// The plate keeps the width of a two-digit minute at 9 min, and of a two-digit second at 9 sec (plateMinWidth,
+	// src/lib/clock-style.js): without it the capsule would snap narrower in the first frame of "10 min" to "9 min",
+	// while the digits are still sliding.
 	// Set straight on the element, not through state, so it is already in place when the change animation measures.
 	$effect(() => {
 		void [main, tail, style, zoneW, theme, fontsEpoch()];
@@ -200,7 +210,7 @@
 			face && run && digit && cs
 				? plateMinWidth({
 						plate: style === 'plate',
-						minutes: tail === 'min',
+						minutes: isShortCount(tail),
 						digits: mainDigits(main),
 						runW: run.getBoundingClientRect().width,
 						digitW: digit.getBoundingClientRect().width,
@@ -216,15 +226,18 @@
 		else zone.style.setProperty('--clock-plate-min', min + 'px');
 	});
 
+	// The photo inside the digits (src/lib/glass-ground.js): only the glass look ON A PHOTO has one. On the flat ground
+	// nothing is registered, so nothing observes, listens or measures.
 	const ground = $derived({
-		enabled: style === 'glass',
+		enabled: style === 'glass' && !!wallpaper.src,
 		photo: photo ? { w: photo.w, h: photo.h } : null,
 		url: photo?.url ?? ''
 	});
 
 	// The countdown is one element: role="timer" has no live announcements by default (aria-live is off), so a
-	// screen reader gives the time when you reach it and does not speak every minute; the glyphs are painted
-	// and hidden from it, so the digits are never read twice. The visible label below is part of the name.
+	// screen reader gives the time when you reach it and does not speak every minute, or, in the last minute, every
+	// second; the glyphs are painted and hidden from it, so the digits are never read twice. The visible label below
+	// is part of the name ("45 seconds until the bell").
 	const name = $derived(clockName(spoken, label));
 </script>
 
@@ -233,6 +246,7 @@
 <div
 	class="stage-time"
 	data-clock-style={style}
+	data-clock-ground={groundKind}
 	data-clock-pending={pending ? '' : undefined}
 	data-clock-stats={import.meta.env.DEV && verdict
 		? JSON.stringify({
@@ -249,22 +263,35 @@
 	style:--clock-fit-plate={sizes.platePx ? sizes.platePx + 'px' : undefined}
 >
 	<div class={['clock-face', style === 'plate' && 'glass plate plate-clock']}>
-		<div class="stage-clock" class:urgent role="timer" aria-label={name} data-clock-style={style}>
+		<div
+			class="stage-clock"
+			class:urgent
+			role="timer"
+			aria-label={name}
+			data-clock-style={style}
+			data-clock-ground={groundKind}
+		>
 			<ClockDigits {main} {tail} still={pending} />
 		</div>
 	</div>
-	{#if wallpaper.src}
-		<!-- Never shown: the same digits at a fixed size, to measure how wide they are in em. The box is 0 by 0
-		     and clips, so the wide copy can never add scrollable width to the page. -->
-		<div class="clock-probe-box" aria-hidden="true">
+	<!-- Never shown: the same digits at a fixed size, to measure how wide they are in em (one copy for each tail the
+	     size must cover: "min" and "sec" for a minute or second count). The box is 0 by 0 and clips, so a wide copy
+	     can never add scrollable width to the page. -->
+	<div class="clock-probe-box" aria-hidden="true">
+		{#each sizingTails(tail) as t (t)}
 			<div class="stage-clock clock-probe" data-clock-style="probe">
-				<ClockDigits {main} {tail} still />
+				<ClockDigits {main} tail={t} still />
 			</div>
-		</div>
-	{/if}
-	<!-- The text is in a span: a child of .glass is raised above its ::before tint, a bare text node is not. -->
+		{/each}
+	</div>
+	<!-- The text is in a span: a child of .glass is raised above its ::before tint, a bare text node is not. A glass
+	     chip is for a label floating over a photo: on the flat ground the label is plain text. -->
 	<div
-		class={['stage-clock-label', urgent && 'urgent', style !== 'solid' && 'glass plate plate-chip']}
+		class={[
+			'stage-clock-label',
+			urgent && 'urgent',
+			wallpaper.src && style !== 'solid' && 'glass plate plate-chip'
+		]}
 		aria-hidden="true"
 	>
 		<span>{label}</span>

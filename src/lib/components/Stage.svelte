@@ -24,14 +24,14 @@
 		fmtDate(M.p.y, M.p.m, M.p.d, { weekday: 'long', month: 'long', day: 'numeric' })
 	);
 
-	// The big clock counts down in whole minutes (rounded up, never seconds). clockModel gives strings and a
-	// boolean, so nothing downstream runs (or touches the DOM) until the text really changes, once a minute.
-	const clock = $derived(clockModel(M));
+	// The big clock counts down in whole minutes (rounded up), and in seconds only in the last minute. clockModel gives
+	// strings and a boolean, so nothing downstream runs (or touches the DOM) until the text really changes.
+	const clock = $derived(clockModel(M, { seconds: true }));
 	const main = $derived(clock.main);
 	const tail = $derived(clock.tail);
 	// "12 minutes", spelled out for assistive tech: the digits say "12 min", the timer says the same thing in words.
 	const spoken = $derived(clock.spoken);
-	// The last minute: the tail breathes, calmly (the digits already say "1 min").
+	// The last minute: the tail breathes, calmly (the digits already say "45 sec").
 	const urgent = $derived(clock.urgent);
 	const hasClock = $derived(clock.hasClock);
 

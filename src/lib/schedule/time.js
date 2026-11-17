@@ -188,6 +188,48 @@ export function countdownSpoken(minsLeft) {
 	return unit(m, 'minute');
 }
 
+/**
+ * THE BIG HEADER COUNTDOWN ONLY. Minutes while 60 seconds or more remain (exactly countdownParts), then, once LESS
+ * than a minute is left, the seconds: `{ main: '45', tail: 'sec' }`. Everything else that talks about a countdown
+ * (the "Next ... in 56 min" fact, Coming up, the briefing) keeps countdownParts / countdownText: minutes only.
+ *
+ * The sequence, for a count that moves by whole seconds (the app's clock does):
+ *   120 s, 61 s   "2 min"       (rounded up, as ever)
+ *   60 s          "1 min"       exactly a minute is still the minute form: there is no "60 sec"
+ *   59 s ... 1 s  "59 sec" ... "1 sec"
+ *   0, below, NaN "0 min"       (the period has changed by then; never negative, never NaN)
+ * Between whole seconds the count is rounded UP, as the minutes are, so it never reads 0 while any time is left,
+ * and capped at 59: 59.9 s left is "59 sec", not "60 sec". The same float forgiveness as wholeMinutesLeft (60 ns),
+ * in both directions, so a true 60 s that the clock's `min + sec / 60` float made 59.999999999999 or 60.000000000001
+ * is "1 min", and a true 45 s that came out as 45.00000000000001 is "45 sec", not "46 sec".
+ * @param {number} minsLeft
+ * @returns {number} whole seconds, 1 to 59, while less than a minute remains; 0 when it does not (the minute form)
+ */
+export function lastMinuteSeconds(minsLeft) {
+	if (!Number.isFinite(minsLeft) || minsLeft <= 0) return 0;
+	if (minsLeft >= 1 - 1e-9) return 0;
+	return Math.min(59, Math.max(1, Math.ceil(minsLeft * 60 - 60e-9)));
+}
+
+/**
+ * The big countdown: countdownParts, except that the last minute counts seconds ("45" + "sec").
+ * @param {number} minsLeft
+ */
+export function bigCountdownParts(minsLeft) {
+	const s = lastMinuteSeconds(minsLeft);
+	return s > 0 ? { main: String(s), tail: 'sec' } : countdownParts(minsLeft);
+}
+
+/**
+ * The big countdown spelled out for a screen reader: countdownSpoken, except "45 seconds" and "1 second" in the
+ * last minute. Says what the digits say.
+ * @param {number} minsLeft
+ */
+export function bigCountdownSpoken(minsLeft) {
+	const s = lastMinuteSeconds(minsLeft);
+	return s > 0 ? s + ' second' + (s === 1 ? '' : 's') : countdownSpoken(minsLeft);
+}
+
 /** @param {Intl.DateTimeFormatOptions} opts @param {number} y @param {number} m @param {number} d */
 export const fmtDate = (y, m, d, opts) =>
 	new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { ...opts, timeZone: 'UTC' });
