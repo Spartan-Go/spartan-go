@@ -11,15 +11,16 @@ export const APP_VERSION = '2.3';
 export const CHANGELOG = [
 	{
 		v: '2.3',
-		date: 'November 14, 2026',
-		title:
-			'The countdown counts minutes, goes glass over a calm wallpaper, and melts as it changes',
+		date: 'November 17, 2026',
+		title: 'A glass countdown, the design system’s fonts, and a layout that fits big screens',
 		size: 'small',
 		items: [
-			'<b>No seconds.</b> The big countdown and the “in 12 min” in the Next card count whole minutes, rounded up, so they never say 0 min before the bell and the number only changes once a minute.',
-			'<b>A glass countdown over wallpapers.</b> With a wallpaper on, the countdown digits are cut out of your photo, as in the design system’s glass text. When the photo behind the clock is too bright or too busy for that, or the screen is too narrow for big digits, they sit on a glass capsule instead; reduced transparency and high contrast always give the solid capsule.',
+			'<b>Minutes, then seconds.</b> The big countdown counts whole minutes, rounded up, so it never says 0 min before the bell. In the last minute it counts seconds, so you can watch the bell come. The “in 12 min” in the Next card stays in minutes.',
+			'<b>A glass countdown.</b> With a wallpaper on, the digits are cut out of your photo, as in the design system’s glass text. With no wallpaper they are smoked glass on the plain page. When a photo is too bright or too busy for that, or the screen is too narrow for big digits, they sit on a glass capsule instead; reduced transparency and high contrast give plain solid digits.',
 			'<b>A liquid glass change.</b> When the countdown ticks over, only the digits that changed move: the old one melts away and the new one drops in, in a third of a second. With reduced motion it is a short fade, and it never plays while the tab is in the background.',
-			'<b>The design system’s fonts.</b> Quicksand sets the text and Nunito sets the titles and every number that ticks or lines up, such as the countdown, the bell times and the calendar days. Both come with the app, so nothing is loaded from another site and they work offline.'
+			'<b>The design system’s fonts.</b> Quicksand sets the text and Nunito sets the titles and every number that ticks or lines up, such as the countdown, the bell times and the calendar days. Both come with the app, so nothing is loaded from another site and they work offline.',
+			'<b>Updated controls.</b> Settings switches, segmented choices, the Ask field and its answers, dialogs, notices and the focus ring follow the design system’s newest rules, and every control can be used from the keyboard.',
+			'<b>Made for bigger screens.</b> The page uses more of a large monitor, the Home title and the countdown sit side by side, Settings and the Calendar fit the window with the sidebar on, and text steps up a size on big screens. Phones look the same as before.'
 		]
 	},
 	{
