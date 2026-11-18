@@ -90,6 +90,7 @@
 		font-family: var(--font-numeric);
 		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
+		line-height: var(--leading-fine);
 		color: var(--text-secondary);
 		font-variant-numeric: tabular-nums;
 		padding-top: 2px;

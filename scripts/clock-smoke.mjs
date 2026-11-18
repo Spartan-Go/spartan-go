@@ -377,7 +377,7 @@ async function run() {
 		);
 		check(
 			'and the room for it takes nothing from the layout (slot width = the glyph advance)',
-			ink.drift < 0.01,
+			ink.drift < 0.02, // one layout unit is 1/64 px: the zone is a fraction of the column, so its left edge is not a whole pixel
 			`${ink.drift.toFixed(4)}px`
 		);
 		// While a slot rolls, the outgoing digit must still be drawn: it is its own ::before, and the glass edge's
@@ -934,7 +934,7 @@ async function run() {
 		const real = await shot();
 		await p.eval(`(() => {
 			const st = document.createElement('style'); st.id = 'smoke-mask';
-			st.textContent = 'html, body, .stage-time { background: #fff !important; } body { visibility: hidden !important; } .stage-time, .stage-time * { visibility: visible !important; } .clock-probe-box, .stage-clock-label { display: none !important; } .stage-clock .run { filter: none !important; } .stage-clock .g { color: #000 !important; text-shadow: none !important; background: none !important; } .stage-clock [data-part=tail] .g { color: #808080 !important; } .stage-time, .stage-time * { animation: none !important; }';
+			st.textContent = 'html, body, .stage-time { background: #fff !important; } body { visibility: hidden !important; } .stage-time, .stage-time * { visibility: visible !important; } .clock-probe-box { display: none !important; } .stage-clock-label, .stage-clock-label * { visibility: hidden !important; } .stage-clock .run { filter: none !important; } .stage-clock .g { color: #000 !important; text-shadow: none !important; background: none !important; } .stage-clock [data-part=tail] .g { color: #808080 !important; } .stage-time, .stage-time * { animation: none !important; }';
 			document.head.append(st);
 		})()`);
 		await sleep(150);
@@ -1129,9 +1129,9 @@ async function run() {
 			return { pad: s.paddingTop + ' ' + s.paddingRight, fs: s.fontSize, fw: s.fontWeight, shadow: s.boxShadow, outline: s.outlineStyle + ' ' + s.outlineWidth, urgent: l.classList.contains('urgent') };
 		})()`);
 		check(
-			'the label chip over a photo: padding 7px 14px, 12px, weight 600, no shadow, and the last minute draws a 1.5px ring (1px on a 1x screen)',
+			'the label chip over a photo: padding 7px 14px, 15px on a desktop (the hero label role; 12px on a phone, scripts/layout-smoke.mjs), weight 600, no shadow, and the last minute draws a 1.5px ring (1px on a 1x screen)',
 			c.pad === '7px 14px' &&
-				c.fs === '12px' &&
+				c.fs === '15px' &&
 				c.fw === '600' &&
 				c.shadow === 'none' &&
 				c.urgent &&

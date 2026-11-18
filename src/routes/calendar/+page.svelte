@@ -21,6 +21,11 @@
 	const events = $derived(eventsInMonth(month.year, month.month0));
 	const selected = $derived(ui.calSelected ?? (ui.calOffset === 0 ? today : null));
 	const detail = $derived(selected ? dayDetail(selected.y, selected.m, selected.d) : null);
+	// How many week rows the month has (4 to 6): the cell height on a desktop is the window's height shared out over them.
+	const weekRows = $derived(Math.ceil((grid.lead + grid.cells.length) / 7));
+	// A mouse picks a day, a finger taps one.
+	const picks =
+		typeof matchMedia !== 'undefined' && matchMedia('(pointer: fine)').matches ? 'Select' : 'Tap';
 	const isSel = (/** @type {number} */ d) =>
 		!!selected && selected.y === month.year && selected.m === month.month0 + 1 && selected.d === d;
 
@@ -44,14 +49,18 @@
 
 	/** @type {HTMLDivElement | undefined} */
 	let detailCard = $state();
+	/** @type {HTMLDivElement | undefined} */
+	let calWrap = $state();
 	/**
 	 * Select a day. On a single-column layout the detail card sits below the
-	 * grid, so bring it into view (clear of the Ask pill) or the tap seems to do nothing.
+	 * grid, so bring it into view (clear of the Ask pill) or the tap seems to do nothing. Whether the layout is one
+	 * column is read from the layout itself: it switches on the width the page has (a container query), which is not
+	 * the window's width when a sidebar is on.
 	 * @param {number} d
 	 */
 	function pick(d) {
 		ui.calSelected = { y: month.year, m: month.month0 + 1, d };
-		if (!matchMedia('(max-width: 820px)').matches) return;
+		if (!calWrap || getComputedStyle(calWrap).gridTemplateColumns.split(' ').length > 1) return;
 		const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		requestAnimationFrame(() =>
 			detailCard?.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })
@@ -71,7 +80,7 @@
 
 <svelte:head><title>Calendar · Spartan Go</title></svelte:head>
 
-<div class="cal-wrap">
+<div class="cal-wrap" bind:this={calWrap}>
 	<div class="surface card cal-main">
 		<div class="cal-head">
 			<button
@@ -82,16 +91,21 @@
 				onclick={() => shift(-1)}><Icon name="left" size={ICON_TOOLBAR} /></button
 			>
 			<h1 class="m">{grid.title}</h1>
-			<button class="btn btn--compact cal-today-btn" data-glass-interact onclick={goToday}
-				><span>Today</span></button
-			>
-			<button
-				class="btn btn--icon"
-				data-glass-interact
-				aria-label="Next month"
-				title="Next month"
-				onclick={() => shift(1)}><Icon name="right" size={ICON_TOOLBAR} /></button
-			>
+			<!-- Today and Next are one group, so that on a desktop the month's name can sit on the middle of the grid
+			     (Previous on one side, this group on the other, the same width of room each). On a phone the group is
+			     not a box (display: contents), and the header is the row it was. Tab order: Previous, Today, Next. -->
+			<div class="cal-head-end">
+				<button class="btn btn--compact cal-today-btn" data-glass-interact onclick={goToday}
+					><span>Today</span></button
+				>
+				<button
+					class="btn btn--icon"
+					data-glass-interact
+					aria-label="Next month"
+					title="Next month"
+					onclick={() => shift(1)}><Icon name="right" size={ICON_TOOLBAR} /></button
+				>
+			</div>
 		</div>
 
 		<div class="cal-stats">
@@ -116,7 +130,7 @@
 		<div class="dow">
 			{#each DOW as d (d)}<span>{d}</span>{/each}
 		</div>
-		<div class="grid">
+		<div class="grid" style:--cal-rows={weekRows}>
 			{#each { length: grid.lead }, i (i)}<div class="cell empty"></div>{/each}
 			{#each grid.cells as c (c.key)}
 				<!-- A real button, so every day is keyboard-reachable (part of BUG-CAL-16). -->
@@ -164,7 +178,7 @@
 	<div class="cal-side">
 		<div class="surface card cal-detail" bind:this={detailCard}>
 			{#if !detail}
-				<div class="faint">Tap any day to see its schedule and events.</div>
+				<div class="faint">{picks} any day to see its schedule and events.</div>
 			{:else}
 				<div class="dd-head">
 					<span class="dd-dow">{detail.dow}</span><span class="dd-day">{detail.day}</span>
@@ -240,14 +254,21 @@
 </div>
 
 <style>
+	/* One column, then two once the PAGE is 840px wide (a container query on .page, src/app.css): the month's day cell
+	   needs about 64px for its numeral, its count and its word, and the month is 1.75 of the 2.75 columns, so 840 is the
+	   least that gives it that. It is the width the page has, not the window: a sidebar takes 252px of the window, and
+	   at 900px that left the cells 45px wide with their numerals drawn over their counts. A phone never reaches it. */
 	.cal-wrap {
 		display: grid;
 		gap: var(--space-5);
-		grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr);
 		align-items: start;
 	}
+	/* The month card is a size container too: its cells follow what it is given (the compact cell, below). */
 	.cal-main {
 		min-width: 0;
+		container-type: inline-size;
+		container-name: month;
 	}
 	.cal-side {
 		display: flex;
@@ -255,9 +276,13 @@
 		gap: var(--space-5);
 		min-width: 0;
 	}
-	@media (max-width: 820px) {
+	@container page (min-width: 840px) {
 		.cal-wrap {
-			grid-template-columns: minmax(0, 1fr);
+			grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+			gap: var(--card-gap);
+		}
+		.cal-side {
+			gap: var(--card-gap);
 		}
 	}
 	.cal-head {
@@ -266,6 +291,10 @@
 		justify-content: space-between;
 		gap: var(--space-3);
 		margin-bottom: var(--space-4);
+	}
+	/* Not a box on a phone: Previous, the month, Today and Next are the row they always were. */
+	.cal-head-end {
+		display: contents;
 	}
 	.cal-head .m {
 		font-family: var(--font-display);
@@ -277,7 +306,7 @@
 		white-space: nowrap;
 		flex: 1;
 	}
-	.cal-head > :global(.btn) {
+	.cal-head :global(.btn) {
 		flex: 0 0 auto;
 	}
 	.cal-head .m {
@@ -321,6 +350,7 @@
 		text-align: center;
 		font-size: var(--font-size-2xs);
 		font-weight: var(--fw-caps);
+		line-height: var(--leading-caps);
 		color: var(--text-secondary);
 		text-transform: uppercase;
 		letter-spacing: var(--tracking-wide);
@@ -545,6 +575,7 @@
 	.dd-dow {
 		font-size: var(--font-size-sm);
 		font-weight: var(--fw-caps);
+		line-height: var(--leading-caps);
 		letter-spacing: var(--tracking-wide);
 		text-transform: uppercase;
 		color: var(--text-secondary);
@@ -577,6 +608,7 @@
 		font-family: var(--font-numeric);
 		font-size: var(--type-fine);
 		font-weight: var(--fw-small);
+		line-height: var(--leading-fine);
 		color: var(--text-secondary);
 		font-variant-numeric: tabular-nums;
 		margin-top: var(--space-1);
@@ -690,6 +722,7 @@
 		font-family: var(--font-numeric);
 		font-size: var(--type-fine);
 		font-weight: var(--fw-tap);
+		line-height: var(--leading-fine);
 		color: var(--text-secondary);
 		white-space: nowrap;
 		font-variant-numeric: tabular-nums;
@@ -701,5 +734,99 @@
 	}
 	.ev-more {
 		margin-top: var(--space-3);
+	}
+
+	/* ===== A DESKTOP CALENDAR ===== */
+	/* The month card is a size container. When it is not wide enough for a cell's full chrome (the two-column layout at its
+	   narrowest, where a cell is about 64px) it takes the phone's compact cell: the numeral, the count as a dot, the spine,
+	   no word. The word is in the day's detail card and the legend carries the type. A cell needs about 76px for the full
+	   chrome (a two-digit numeral and a two-digit count side by side, with the spine's room), and the card's content is 7
+	   cells and 6 gaps of 4px: 7 x 76 + 24 = 556. Only above the phone (651px), where the phone's own rules above are what
+	   draws it, so a phone is exactly as it was. */
+	@media (min-width: 651px) {
+		@container month (max-width: 556px) {
+			.cell {
+				padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+			}
+			.spine {
+				top: var(--space-1);
+				bottom: var(--space-1);
+			}
+			.dnum {
+				font-size: var(--font-size-sm);
+			}
+			.clabel {
+				display: none;
+			}
+			.evcount {
+				top: auto;
+				bottom: var(--space-1);
+				right: var(--space-1);
+				min-width: 0;
+				width: 6px;
+				height: 6px;
+				padding: 0;
+				background: var(--warning);
+				font-size: 0;
+			}
+		}
+	}
+	/* A mouse answers a day, an event and an event row in one way: a step of fill (the system's hover fill), and the
+	   hairline of a bordered tile gets stronger as well. The ring of today and of the selected day are shadows, so the fill
+	   never replaces them. Nothing on touch. */
+	@media (hover: hover) {
+		.cell:hover:not(.empty) {
+			background: var(--fill);
+		}
+	}
+	@media (min-width: 861px) and (pointer: fine) {
+		/* The month's name is the page's title (Section title, 28) and sits on the middle of the grid under it: the grid is
+		   Previous | the month | Today and Next, with the same room on each side. The card beside it titles its own day one
+		   rung down (Sub-section, 22), so no card on the page out-ranks the page. */
+		.cal-head {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+			gap: var(--space-3);
+		}
+		.cal-head > :global(.btn:first-child) {
+			justify-self: start;
+		}
+		.cal-head-end {
+			display: flex;
+			align-items: center;
+			justify-self: end;
+			gap: var(--space-2);
+		}
+		.cal-head .m {
+			flex: none;
+			font-size: var(--font-size-2xl);
+			line-height: var(--leading-snug);
+			letter-spacing: var(--tracking-tighter);
+		}
+		.cal-today-btn {
+			margin-right: 0;
+			min-height: 36px; /* the same height as the arrow buttons beside it (.btn--icon is 36) */
+		}
+		.dd-day {
+			font-size: var(--font-size-xl);
+			line-height: var(--leading-normal);
+			letter-spacing: var(--tracking-tight);
+		}
+		/* The month follows the window's height: the rows share what is left of the window under the card's header and above its
+		   legend and footer (about 5 x 80 = 400px of chrome, the capsule's room included), between a least (72px, three lines
+		   of a cell's chrome) and a most (112px), so a short window shows the month and a tall one is not left with a small grid
+		   in a big page. */
+		.cell {
+			aspect-ratio: auto;
+			height: clamp(
+				var(--cal-cell-min),
+				calc((100svh - 5 * var(--space-20)) / var(--cal-rows, 6)),
+				var(--cal-cell-max)
+			);
+		}
+		/* A date is at most "27 Wed" (about 42px): the old 96px column cost every title about 40px. */
+		.ev-row {
+			grid-template-columns: var(--space-14) 1fr;
+		}
 	}
 </style>

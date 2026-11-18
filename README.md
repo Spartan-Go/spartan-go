@@ -59,10 +59,20 @@ src/lib/            adminView.js (the owner's dashboard as pure functions: reads
                     the Impact sentences; tested), components/admin/ (its SVG chart and bar lists, no chart library)
 src/routes/         Home, /calendar, /settings, /api/{calendar,summary,ask}, /api/stats/{config,ping,summary},
                     and /admin (the owner's dashboard, not linked from the app)
-scripts/            seed-stats.mjs (fake usage counts for trying the dashboard: `npm run stats:seed`)
+scripts/            seed-stats.mjs (fake usage counts for trying the dashboard: `npm run stats:seed`),
+                    clock-smoke.mjs and layout-smoke.mjs (real-Chrome checks of the countdown and of the desktop layout,
+                    against the production build: `CDP_PORT=9631 node scripts/layout-smoke.mjs http://127.0.0.1:4311`)
 src/lib/assets/fonts/ the two font files; static/licenses/OFL.txt is their licence
 static/             icons, manifest, and the service worker (offline support)
 ```
+
+**Desktop layout:** the content box is one token, `--page-max` (1240px, 1400px from a 1680px window, 1560px from
+2200px), shared by the capsule, `<main>` and every grid; with the sidebar the cap is on the box after the sidebar's
+offset, centred in the free area. A page is a size container (`@container page`), so every layout switch (Home's two
+columns at 800px, the Calendar's at 840px, Settings' two and three columns at 840px and 1360px) follows the width the page
+is given, not the window's; the Home hero is its own container (`hero`, a composition from 640px). The type roles
+(`--type-body`, `--type-secondary`, `--type-fine`) are the desktop column on a fine pointer from 861px and step one rung up
+from 1680px. `src/lib/layout.spec.js` pins the stylesheets and `scripts/layout-smoke.mjs` measures the result.
 
 **Changing bell times:** edit `SCHEDULE` in `src/lib/schedule/data.js`, then run
 `npm test`.
@@ -178,12 +188,17 @@ ground and the `min`/`sec` tail 3.62:1; dark, 5.13:1 and 3.97:1 (3:1 is the floo
 does not breathe on this look: the breathing fades it to 72%, which measured 2.65:1 and 2.63:1 as drawn, under that floor, so
 there it holds still and the last minute is told by the seconds ticking and the label's weight (the smoke test freezes every
 breathing animation at its midpoint and measures the tail there). The size on this ground is the size the solid digits had
-(`--font-size-clock`, 64 px to 136 px by width), lifted to the design system's 96 px minimum for glass digits and never past
-what the column fits (`--clock-glass-min`, equal to `GLASS_MIN_PX`): 96 px on a phone or a tablet, 136 px on a desktop, not
-the full-column 115 px a photo gets at 390 wide. Those are
+(`--font-size-clock`, 64 px to 136 px by width, and to 150 px from a 1680 px window: the one numeral cap, which is
+`GLASS_MAX_PX`), lifted to the design system's 96 px minimum for glass digits and never past what the column fits
+(`--clock-glass-min`, equal to `GLASS_MIN_PX`): 96 px on a phone or a tablet, 136 px on a desktop (150 from 1680 px), not
+the full-column 115 px a photo gets at 390 wide. On a desktop a photo's digits have the same cap, so a wallpaper does not
+change the size of the countdown. Those are
 the digit's body; its 1.5 px edge, shade and rim are decoration and read lower. On this ground the label under the clock is
-plain text, not a chip, and the layout is the one column it always was. Over a photo the label IS a Regular glass chip and
-follows glass/chips (padding 7px 14px, `--font-size-xs`, `--fw-tap`, no shadow of its own; the padding and the missing
+plain text, not a chip. On a phone the layout is the one column it always was; in a hero column 640 px wide or more (a
+container query on the Home stage, so a sidebar's 252 px is already taken out) the head and the countdown sit side by
+side, with the day bar and the week under them (with a wallpaper: the glass head card and the bare countdown side by side,
+the glass foot card under them, and the digits never inside a glass card). Over a photo the label IS a Regular glass chip and
+follows glass/chips (padding 7px 14px, `--font-size-xs` on a phone and `--font-size-md` on a desktop, `--fw-tap`, no shadow of its own; the padding and the missing
 shadow are the shared `.glass.plate-chip` rule, so the Settings section captions, which are the same kind of chip, have them
 too, and keep their own eyebrow type); at the tap weight the last
 minute can no longer be told by weight, so the chip takes a 1.5 px ring (an `outline`, so it survives reduced transparency

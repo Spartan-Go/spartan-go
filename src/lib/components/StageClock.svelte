@@ -200,20 +200,29 @@
 	// while the digits are still sliding.
 	// Set straight on the element, not through state, so it is already in place when the change animation measures.
 	$effect(() => {
-		void [main, tail, style, zoneW, theme, fontsEpoch()];
+		// sizes.platePx: the digits' size is the token or what the column fits, whichever is less (the Home composition's
+		// cell is a fraction of the column, so on a desktop the fit is the smaller). It is worked out from the digits
+		// that change, so for the length of one frame the page still holds the size of the frame before (the digit
+		// measured for the new count is not in yet), and a width taken from the page then is the wrong one. The widths are
+		// therefore taken at the size the digits WILL have: the measured width, scaled by wanted over actual.
+		void [main, tail, style, zoneW, theme, fontsEpoch(), sizes.platePx];
 		if (!zone) return;
 		const face = zone.querySelector('.clock-face');
 		const run = face?.querySelector('[data-run]');
 		const digit = run?.querySelector('[data-part="main"] .g');
 		const cs = face ? getComputedStyle(face) : null;
+		const fsNow = run ? parseFloat(getComputedStyle(run).fontSize) : 0;
+		const tokenFs = parsePx(computedTokens(zone, { fs: ['font-size', '--font-size-clock'] }).fs);
+		const fsWant = tokenFs !== null && sizes.platePx > 0 ? Math.min(tokenFs, sizes.platePx) : fsNow;
+		const k = fsNow > 0 && fsWant > 0 ? fsWant / fsNow : 1;
 		const min =
 			face && run && digit && cs
 				? plateMinWidth({
 						plate: style === 'plate',
 						minutes: isShortCount(tail),
 						digits: mainDigits(main),
-						runW: run.getBoundingClientRect().width,
-						digitW: digit.getBoundingClientRect().width,
+						runW: run.getBoundingClientRect().width * k,
+						digitW: digit.getBoundingClientRect().width * k,
 						// padding and border, both sides: the capsule is border-box, so its width is the run plus these
 						frameW:
 							parseFloat(cs.paddingLeft) +

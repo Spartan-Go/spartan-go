@@ -408,7 +408,7 @@
 		</section>
 	{/if}
 
-	<section class="group">
+	<section class="group group--wide">
 		{@render caption('My classes')}
 		<div class="surface card">
 			<div class="desc lead">
@@ -575,6 +575,7 @@
 </div>
 
 <style>
+	/* One readable column (--content-max, 920) on a phone, a tablet and any page narrower than 1000px. */
 	.settings-wrap {
 		max-width: var(--content-max);
 		margin: 0 auto;
@@ -774,6 +775,7 @@
 	.cl-label {
 		font-size: var(--font-size-sm);
 		font-weight: var(--fw-tap);
+		line-height: var(--leading-caps);
 		color: var(--text-secondary);
 	}
 	.cl-two {
@@ -854,6 +856,66 @@
 			display: grid;
 			grid-template-columns: repeat(4, 44px);
 			justify-content: space-between;
+		}
+	}
+
+	/* ===== A WIDE PAGE: two columns of cards, on the page's own edge ===== */
+	/* Settings is a page of cards and controls that is scanned, not a text that is read, and a card of rows with a control
+	   at the far end is a field of empty space between a label and its control when it is wide (576px of it in a 920px
+	   column on a 1240px page, and a page 2900px tall). From a PAGE 1000px wide (a container query on .page: a sidebar
+	   takes 252px of the window) the cards are two columns of the page's own box, so the title and the cards start on the
+	   capsule's edge and end on the content's, and a card's rows are about 480px wide. The columns are CSS columns, not a
+	   grid with a column of its own: the document order is the reading order (the left column from the top, then the
+	   right), the tab order is the document's, and each card is whole in one column. The title, the classes card (three
+	   fields across) and the credits span both columns. */
+	@container page (min-width: 840px) {
+		.settings-wrap {
+			display: block;
+			max-width: none;
+			columns: 2;
+			column-gap: var(--space-8);
+		}
+		.settings-wrap > * {
+			break-inside: avoid;
+			margin-bottom: var(--space-8);
+		}
+		.settings-wrap > .set-title,
+		.settings-wrap > .group--wide,
+		.settings-wrap > .footer {
+			column-span: all;
+		}
+		.settings-wrap > .footer {
+			margin-bottom: 0;
+		}
+		.names-grid {
+			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+	/* From a page 1360px wide (a 1680px window with the top bar, and the sidebar's 252px more) the cards are three
+	   columns of about 440px: at two, a column was 760px and a row's label and its control were 460px apart. */
+	@container page (min-width: 1360px) {
+		.settings-wrap {
+			columns: 3;
+		}
+	}
+	/* The title is a plate over a photo (a Regular glass chip, 12px 24px of padding for 13px captions), which on a 28px
+	   heading was 56px tall and moved every card 35px down when a wallpaper was set. On a desktop it takes the chip's
+	   padding at heading scale (4px by 16px), and without a wallpaper it reserves the same 4px above and below, so a
+	   wallpaper changes the title's look and nothing's place (nor the captions', below). */
+	@media (min-width: 861px) and (pointer: fine) {
+		.set-title {
+			padding-block: var(--space-1);
+			border-block: 0.5px solid transparent; /* the chip's hairline edge, so it adds nothing when it appears */
+		}
+		.set-title.glass.plate-title {
+			padding-inline: var(--space-4);
+		}
+		/* The section captions are chips over a photo (7px 14px and a hairline edge, 33px high for 17px of text), so they
+		   take the same room without one, and no card moves when a wallpaper is set. */
+		.group > h2.eyebrow:not(.glass) {
+			padding: var(--glass-chip-pad);
+			padding-inline: 0;
+			border-block: 0.5px solid transparent;
 		}
 	}
 </style>

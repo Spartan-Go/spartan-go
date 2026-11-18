@@ -272,6 +272,15 @@
 	--type-chat: var(--font-size-chat); /* Chat reply: 16 */
 	--type-secondary: var(--font-size-md); /* Secondary text: 15 */
 	--type-fine: var(--font-size-sm); /* Fine print: 13 */
+	/* The Home hero's roles. On a phone and a tablet they are what the hero always had (the Hero display rung, the
+	   Secondary text under the title and the fine print under the numerals); the desktop column sets them below. */
+	--type-hero-title: var(--font-size-6xl);
+	--type-hero-lead: var(--type-secondary);
+	--type-hero-label: var(--type-fine);
+	/* The leading of small text. A phone leaves it to the body (1.65), as it always did; the desktop column sets the
+	   role's own (typography.md: fine print 1.5, uppercase and smallest labels 1.3). */
+	--leading-fine: var(--leading-loose);
+	--leading-caps: var(--leading-loose);
 	--gutter: clamp(
 		var(--space-4),
 		5vw,
@@ -366,7 +375,13 @@
 	--space-14: 56px;
 	--space-20: 80px;
 	--content-max: 920px;
-	--page-max: 1240px; /* the capsule and the page content share this edge */
+	--page-max: 1240px; /* the capsule and the page content share this edge; it steps up on a big window (width tiers below) */
+	/* The gap between cards in a desktop layout: one step, in both directions, on every page (Home's two columns and
+	   the Calendar's). The hero's own blocks are this far apart as well. A phone's stacked cards keep their own gaps. */
+	--card-gap: var(--space-6);
+	/* The Calendar's day cell on a desktop: its height follows the window between these (72 and 112). */
+	--cal-cell-min: calc(var(--space-14) + var(--space-4));
+	--cal-cell-max: calc(var(--space-14) * 2);
 	--radius-xs: 8px;
 	--radius-sm: 12px;
 	--radius-md: 16px;
@@ -578,13 +593,59 @@
 
 /* The desktop column of the type roles (typography.md): a fine pointer on a wide
    window. Tablets and phones keep the phone column. 861px is also where the side
-   nav can appear. */
+   nav can appear. The Home hero's own roles and the leading of small text move with it (the hero tokens and
+   --leading-fine / --leading-caps are defined with the other roles above: on a phone they are what the hero and the
+   small text always had). */
 @media (min-width: 861px) and (pointer: fine) {
 	:root {
 		--type-body: var(--font-size-md); /* 15 */
 		--type-chat: var(--font-size-md); /* 15 */
 		--type-secondary: var(--font-size-sm); /* 13 */
 		--type-fine: var(--font-size-xs); /* 12 */
+		/* The Home hero on a desktop is a page, not a landing page: the title is the system's Page display rung (56),
+		   the line under it is a Lead (19, the same on every platform) and the label under the numerals is Secondary
+		   text one rung up from the fine print the phone gives it. */
+		--type-hero-title: var(--font-size-5xl);
+		--type-hero-lead: var(--font-size-lg);
+		--type-hero-label: var(--font-size-md);
+		/* Small text takes its role's leading (typography.md): fine print 1.5, uppercase and smallest labels 1.3. */
+		--leading-fine: var(--leading-relaxed);
+		--leading-caps: var(--leading-normal);
+	}
+}
+/* A big window with a fine pointer: the desktop column steps ONE rung up, to the system's own phone, tablet and site
+   column (body 17, chat 16, secondary 15, fine print 13), through the same role tokens, so every text that is a
+   role steps together and nothing is invented. Bigger than the desktop column, so after it. */
+@media (min-width: 1680px) and (pointer: fine) {
+	:root {
+		--type-body: var(--font-size-base); /* 17 */
+		--type-chat: var(--font-size-chat); /* 16 */
+		--type-secondary: var(--font-size-md); /* 15 */
+		--type-fine: var(--font-size-sm); /* 13 */
+	}
+}
+/* ===== WIDTH TIERS. One token, --page-max, is the content box: the capsule, <main> and every grid read it, so the
+   capsule's edge and the content's edge stay one line. 1240 up to 1679 (the capsule's own cap in the system), 1400
+   from 1680 (the system's hero and showcase cap), 1560 from 2200 (a dashboard or app screen is 100% wide with 24 to
+   40px of side padding, layout-and-spacing). The numeral grows with it: 150 is the most the countdown ever is, and
+   it is GLASS_MAX_PX in src/lib/clock-style.js (src/lib/clock-flat.spec.js keeps the two equal). Phones and tablets
+   never reach 1680. Declared after the base tokens it overrides. ===== */
+@media (min-width: 1680px) {
+	:root {
+		--page-max: 1400px;
+		--font-size-clock: clamp(64px, 11vw, 150px);
+	}
+}
+@media (min-width: 2200px) {
+	:root {
+		--page-max: 1560px;
+	}
+}
+/* The sidebar is 200px at 900px and under (components/sidebar: "@media (max-width: 900px) { --side-w: 200px }"), so a
+   narrow desktop window gives the page the 20px back. The sidebar is hidden below 861px, so no phone reads this. */
+@media (max-width: 900px) {
+	:root {
+		--side-w: 200px;
 	}
 }
 
@@ -611,7 +672,9 @@ body {
 	font-family: var(--font-body);
 	font-weight: var(--fw-read);
 	font-synthesis: none;
-	font-size: var(--font-size-base);
+	/* The Body role (typography.md): 17 on a phone, tablet and site, 15 on a desktop UI, 17 again on a big window. Text
+	   that sets no size of its own takes it, so no node can fall back to the phone's size on a desktop. */
+	font-size: var(--type-body);
 	line-height: var(--leading-loose);
 	letter-spacing: var(--tracking-snug);
 	color: var(--text-primary);
@@ -891,6 +954,7 @@ textarea {
 	font-family: var(--font-numeric);
 	font-size: var(--type-fine);
 	font-weight: var(--fw-small);
+	line-height: var(--leading-fine);
 	color: var(--text-secondary);
 	font-variant-numeric: tabular-nums;
 }
@@ -1245,13 +1309,23 @@ textarea {
 	border-radius: var(--radius-xs);
 	background: var(--input-bg, var(--surface));
 	color: var(--text-primary);
-	font-size: var(--font-size-base);
+	font-size: var(--type-body);
 	font-weight: var(--fw-read);
 	line-height: var(--leading-normal);
 	transition: border-color 0.12s var(--ease);
 }
 .card .input {
 	--input-bg: var(--bg);
+}
+/* A fine pointer is a different control from a finger. The 17px text and the 44px height are for iOS (a field under
+   17px makes Safari zoom on focus) and for a thumb (the 44px target); a mouse UI takes the Body role (15, or 17 on a
+   big window) in a 40px field (layout-and-spacing: "Pointer-only UIs can use 28 to 40px controls"). A phone, a tablet
+   and any coarse pointer keep 44 and 17: --type-body is 17 there. */
+@media (min-width: 861px) and (pointer: fine) {
+	.input {
+		min-height: var(--space-10);
+		padding-block: var(--space-2);
+	}
 }
 .input::placeholder {
 	color: var(--text-tertiary); /* the one text use of tertiary */
@@ -1553,8 +1627,9 @@ textarea {
 }
 .sb-version {
 	padding: 0 10px;
-	font-size: var(--font-size-xs);
+	font-size: var(--type-fine);
 	font-weight: var(--fw-small);
+	line-height: var(--leading-fine);
 	color: var(--text-secondary);
 }
 
@@ -1687,8 +1762,9 @@ textarea {
 
 /* ===== LAYOUT — 16 offset + 56 bar + 28 gap = 100px under the capsule ===== */
 /* The content box is the capsule's box: the fluid gutter in from each edge (about 20 on a
-   phone; the bar itself sits 16 from the edge), never wider than --page-max, on every page
-   (Settings narrows itself to a prose column). */
+   phone; the bar itself sits 16 from the edge), never wider than --page-max, on every page. Its width steps up on
+   a big window (see the width tiers above), and a page is a size container (below): what a page does is decided by
+   the width it is given, never by the window, because a sidebar takes 252px of the window. */
 main {
 	width: min(100%, calc(var(--page-max) + 2 * var(--gutter)));
 	margin: 0 auto;
@@ -1697,8 +1773,21 @@ main {
 		calc(var(--space-20) + var(--space-3) + env(safe-area-inset-bottom, 0px))
 		max(var(--gutter), env(safe-area-inset-left, 0px));
 }
-/* Side nav, wide screens: the capsule gives way to the sidebar. Below 861px the
-   header comes back and the page is the top-nav layout. */
+/* The page: the one size container every layout switch reads (@container page). Inline-size only, so its height is
+   its content's. It has no fixed descendant (the pill, the toast and the dialogs are outside <main>), except on
+   /admin, which is not a container (below). */
+.page {
+	container-type: inline-size;
+	container-name: page;
+}
+/* The owner's /admin page draws its own bar with position: fixed, and containment would make the page that bar's
+   containing block (a fixed box inside a layout-contained one is placed against it, not the window). It switches
+   no layout on the page's width, so it is not a container. */
+main.bare > .page {
+	container-type: normal;
+}
+/* Side nav, wide screens: the capsule gives way to the sidebar. Below 861px the header comes back and the page is
+   the top-nav layout. */
 @media (min-width: 861px) {
 	[data-nav='side'] .site-header {
 		display: none;
@@ -1706,15 +1795,30 @@ main {
 	[data-nav='side'] .site-sidebar {
 		display: flex;
 	}
-	[data-nav='side'] main {
+	/* The cap belongs to the CONTENT box, after the sidebar's offset: <main> is the whole window, padded by the sidebar
+	   on the left (--side-content: 16 + the sidebar + 16) and by the gutter on the right, and the page inside it is
+	   --page-max wide at most and centred in what is left. So the sidebar takes room and never takes the cap: the page is
+	   as wide as the free area allows, up to the same cap as with the top bar, and it sits between the sidebar and the
+	   window edge, not centred on the window with the sidebar's width cut out of it. */
+	[data-nav='side'] main:not(.bare) {
+		width: auto;
+		margin: 0;
 		padding-left: var(--side-content);
+		padding-right: max(var(--gutter), env(safe-area-inset-right, 0px));
 		padding-top: var(--space-20);
 	}
+	[data-nav='side'] main:not(.bare) > .page {
+		max-width: var(--page-max);
+		margin-inline: auto;
+	}
+	/* The band ends where the page begins. The system draws it 280 wide over 252 of padding (components/sidebar), so its
+	   last 28px lay over the first letters of every page at windows up to about 1330, and the leading glyphs were soft.
+	   The page starts at --side-content, so the band is that wide: its masks are all clear by its right edge. */
 	[data-nav='side'] .nav-band {
 		top: 0;
 		bottom: 0;
 		right: auto;
-		width: 280px;
+		width: var(--side-content);
 		height: auto;
 		--dir: right;
 	}
@@ -1722,7 +1826,8 @@ main {
 		display: block;
 	}
 	/* The Ask pill and the toast centre on the content column, not on the screen: from the sidebar's right side to the
-	   page's right gutter (the column the page itself uses; 836 at 1440, where the screen's centre is 720). */
+	   page's right gutter, which is the column the page itself is centred in (836 at 1440, where the screen's centre is
+	   720). */
 	[data-nav='side'] .ask-fab,
 	[data-nav='side'] .toast {
 		left: var(--side-content);
@@ -2161,8 +2266,9 @@ body:has(dialog[open]) {
 	animation: stageBreathe 2.4s var(--ease) infinite;
 }
 .stage-clock-label {
-	font-size: var(--type-fine);
+	font-size: var(--type-hero-label);
 	font-weight: var(--fw-small);
+	line-height: var(--leading-fine);
 	color: var(--text-secondary);
 	margin-top: var(--space-2);
 }
@@ -2174,6 +2280,22 @@ body:has(dialog[open]) {
 	font-weight: var(--fw-tap);
 	line-height: var(--leading-normal);
 	letter-spacing: var(--tracking-snug);
+}
+/* On a desktop the label is the hero's own role, Secondary text (15), in the chip as on the flat ground: it names the
+   numerals, and 12px under a 150px numeral is a ratio of 12 to 1. The chip's padding is the system's and stays.
+   It also belongs to the numerals, not to the day bar under them: the numerals' line box is 1.05 tall and carries about
+   a fifth of the numeral's size of empty space under the digits (27px at 136), so the label is pulled up into it and
+   sits about 23px under the ink (the digits' soft shadow is gone by 20px: the label keeps 4.5:1). */
+@media (min-width: 861px) and (pointer: fine) {
+	.stage-clock-label.glass.plate-chip {
+		font-size: var(--type-hero-label);
+	}
+	.stage-time[data-clock-ground='flat'] .stage-clock-label {
+		margin-top: calc(-1 * var(--space-1));
+	}
+	.stage-time[data-clock-ground='photo'][data-clock-style='glass'] .stage-clock-label {
+		margin-top: calc(-1 * var(--space-2));
+	}
 }
 /* The last minute, on every look: the label turns bold. The accent colour of the digits is lost on the glass
    look (transparent digits) and the plate (ink), and the tail's breathing is removed by reduced motion, so the cue
@@ -2254,6 +2376,15 @@ body:has(dialog[open]) {
 	font-size: min(var(--font-size-clock), var(--clock-fit-plate, var(--font-size-clock)));
 	color: var(--text-primary);
 }
+/* The ink digits (reduced transparency, more contrast, forced colors, no background-clip: text, and the first frame
+   of a flat ground) are sized by the token alone, which is a size for the WINDOW. In the hero's composition they have
+   a cell that is a fraction of their column, so they are also never wider than it (--clock-fit-glass is the column's
+   fit, set on the zone whatever the look). Nothing changes until the zone has been measured. */
+@container hero (min-width: 640px) {
+	.stage-clock[data-clock-style='solid'] {
+		font-size: min(var(--font-size-clock), var(--clock-fit-glass, var(--font-size-clock)));
+	}
+}
 
 /* GLASS: digits cut out of the photo. The glyph paints, from the top: the glass tint, the theme's wash (the
    ground it copies is the photo UNDER the wash, which is what the real page shows), then the photo itself,
@@ -2266,6 +2397,18 @@ body:has(dialog[open]) {
 	letter-spacing: var(--tracking-tightest);
 	-webkit-user-select: none;
 	user-select: none;
+}
+/* On a desktop every look has ONE cap: the token (136, and 150 from 1680, which is GLASS_MAX_PX), or what the column fits
+   if that is less. A photo's digits used to run to the script's 150 while the solid ones stopped at the token, so a
+   wallpaper changed the countdown by a tenth. The 96px floor of glass digits is kept (the look is only chosen when the
+   column fits 96). A phone and a tablet keep the full column. */
+@media (min-width: 861px) and (pointer: fine) {
+	.stage-clock[data-clock-style='glass'][data-clock-ground='photo'] {
+		font-size: min(
+			var(--clock-fit-glass, var(--clock-glass-min)),
+			max(var(--clock-glass-min), var(--font-size-clock))
+		);
+	}
 }
 .stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .run {
 	filter: drop-shadow(0 6px 14px var(--clock-glass-shadow));

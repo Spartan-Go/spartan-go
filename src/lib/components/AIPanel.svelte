@@ -312,6 +312,13 @@
 		width: 44px;
 		height: 44px;
 	}
+	/* The field is 40px on a desktop (app.css, .input), so the button beside it is too. */
+	@media (min-width: 861px) and (pointer: fine) {
+		.ask-send {
+			width: var(--space-10);
+			height: var(--space-10);
+		}
+	}
 	/* Padding keeps the chips' focus rings inside the scroll box. */
 	.ask-chips {
 		display: flex;

@@ -22,7 +22,11 @@
 
 /** The smallest size glass digits are allowed at (the design system: 96 px or larger). */
 export const GLASS_MIN_PX = 96;
-/** The size the reference page draws them at, and the most they grow to. */
+/**
+ * The size the reference page draws them at, and the most they grow to. It is ONE number with the countdown's token:
+ * the biggest cap of --font-size-clock is this, from 1680px (src/app.css, "WIDTH TIERS"), so every look (ink, glass on a
+ * photo, glass on the flat ground, the plate) is never bigger than it, and src/lib/layout.spec.js fails if the two differ.
+ */
 export const GLASS_MAX_PX = 150;
 
 /**

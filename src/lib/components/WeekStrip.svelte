@@ -168,4 +168,17 @@
 	.wk-cell:not(.today):hover .d b {
 		color: var(--text-primary);
 	}
+	/* And the day itself answers a mouse the way every row does (the system's hover fill, as the navigation's rows and
+	   the Calendar's cells and events): a plate behind the cell, drawn as a shadow that reaches a step past it, so the cell
+	   takes no room and the five columns keep lining up with the day bar. On a usual weekday the cell has no word, so
+	   without this the letter was the only thing that changed. Nothing on touch. */
+	@media (hover: hover) {
+		.wk-cell:hover {
+			background: var(--nav-hover);
+		}
+		/* Not while it has the keyboard ring, which is a shadow as well and must stay. */
+		.wk-cell:hover:not(:focus-visible) {
+			box-shadow: 0 0 0 var(--space-1) var(--nav-hover);
+		}
+	}
 </style>

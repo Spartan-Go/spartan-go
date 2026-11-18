@@ -47,6 +47,13 @@
 	.ev-item:hover {
 		border-color: var(--edge-strong);
 	}
+	/* The hairline alone was a step from 5% to 12% black, which nobody sees; the row takes the system's hover fill as
+	   well, like the Calendar's events. Nothing on touch. */
+	@media (hover: hover) {
+		.ev-item:hover {
+			background: var(--fill);
+		}
+	}
 	/* A fixed label column, wide enough for "TOMORROW", so every title starts on
 	   the same x. */
 	.d {
@@ -54,6 +61,7 @@
 		min-width: 0;
 		font-size: var(--font-size-2xs);
 		font-weight: var(--fw-caps);
+		line-height: var(--leading-caps);
 		color: var(--text-secondary);
 		text-transform: uppercase;
 		letter-spacing: var(--tracking-wide);

@@ -594,7 +594,8 @@ describe('the Ask pill and the side-nav column (glass/button)', () => {
 		const d = declsOf(both?.body ?? '');
 		expect(d.get('left')).toBe('var(--side-content)');
 		expect(d.get('right')).toBe('var(--gutter)'); // without it they centred 10px right of the page
-		const main = side.find((b) => b.sel === "[data-nav='side'] main");
+		// the page is the free area's width at most --page-max, centred in it (src/lib/layout.spec.js pins the rest)
+		const main = side.find((b) => b.sel === "[data-nav='side'] main:not(.bare)");
 		expect(declsOf(main?.body ?? '').get('padding-left')).toBe('var(--side-content)');
 	});
 });
