@@ -257,6 +257,7 @@
 	--prose-max: 68ch;
 	/* App tokens added by the v19 migration */
 	--fab-h: 48px; /* the Ask pill: glass/button's 48px capsule; the toast sits above it */
+	--control-h: 36px; /* a button, an icon button and a nav link with a pointer (components/bars); 44px on touch, below */
 	--toast-offset: calc(
 		var(--space-6) + var(--fab-h) + var(--space-3)
 	); /* 24 + 48 + 12: clear of the Ask pill */
@@ -628,7 +629,7 @@
    capsule's edge and the content's edge stay one line. 1240 up to 1679 (the capsule's own cap in the system), 1400
    from 1680 (the system's hero and showcase cap), 1560 from 2200 (a dashboard or app screen is 100% wide with 24 to
    40px of side padding, layout-and-spacing). The numeral grows with it: 150 is the most the countdown ever is, and
-   it is GLASS_MAX_PX in src/lib/clock-style.js (src/lib/clock-flat.spec.js keeps the two equal). Phones and tablets
+   it is GLASS_MAX_PX in src/lib/clock-style.js (src/lib/layout.spec.js keeps the two equal). Phones and tablets
    never reach 1680. Declared after the base tokens it overrides. ===== */
 @media (min-width: 1680px) {
 	:root {
@@ -1071,8 +1072,8 @@ textarea {
 .btn--icon {
 	--gi-grow: 3px;
 	flex: 0 0 auto;
-	width: 36px;
-	height: 36px;
+	width: var(--control-h);
+	height: var(--control-h);
 	padding: 0;
 }
 .btn svg,
@@ -1336,7 +1337,7 @@ textarea {
 	gap: var(--space-2);
 }
 .field label {
-	font-size: var(--font-size-sm);
+	font-size: var(--type-fine);
 	font-weight: var(--fw-tap);
 	line-height: var(--leading-normal);
 }
@@ -1351,7 +1352,7 @@ textarea {
 }
 .field-error,
 .field-hint {
-	font-size: var(--font-size-sm);
+	font-size: var(--type-fine);
 	font-weight: var(--fw-small);
 	line-height: var(--leading-relaxed);
 }
@@ -1513,7 +1514,8 @@ textarea {
 .navbtn {
 	display: inline-flex;
 	align-items: center;
-	min-height: 36px; /* components/bars: buttons in the bar are 36px with a pointer, 44px on touch (below) */
+	/* components/bars: buttons in the bar are 36px with a pointer, 44px on touch (below) */
+	min-height: var(--control-h);
 	color: var(--text-secondary);
 	font-size: var(--font-size-md);
 	font-weight: var(--fw-tap);

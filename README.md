@@ -69,8 +69,9 @@ static/             icons, manifest, and the service worker (offline support)
 **Desktop layout:** the content box is one token, `--page-max` (1240px, 1400px from a 1680px window, 1560px from
 2200px), shared by the capsule, `<main>` and every grid; with the sidebar the cap is on the box after the sidebar's
 offset, centred in the free area. A page is a size container (`@container page`), so every layout switch (Home's two
-columns at 800px, the Calendar's at 840px, Settings' two and three columns at 840px and 1360px) follows the width the page
-is given, not the window's; the Home hero is its own container (`hero`, a composition from 640px). The type roles
+columns at 800px, the Calendar's at 840px, Settings' two and three columns at 700px and 1360px) follows the width the page
+is given, not the window's; the Home hero is its own container (`hero`, a composition from 640px, on any pointer: a tablet
+too, with a long name clamped to three lines from a 651px window). The type roles
 (`--type-body`, `--type-secondary`, `--type-fine`) are the desktop column on a fine pointer from 861px and step one rung up
 from 1680px. `src/lib/layout.spec.js` pins the stylesheets and `scripts/layout-smoke.mjs` measures the result.
 

@@ -20,8 +20,13 @@
  * viewport (at 1280x720 the hero, the day bar and the week above the fold and the facts at least partly; at 1440x900 the
  * briefing begins above it); the type step and the numeral cap; a long period name; the Calendar (cells, the month's
  * name on the middle of its grid, the window-height cell, no collisions at any width); Settings (the page's edge, two
- * columns, the gap between a label and its control, the 40px field); and the phone. Exit code 0 when all pass, 1
- * otherwise. Everything it starts, it stops.
+ * columns, the gap between a label and its control, the 40px field); a tablet with a coarse pointer (a long name, the
+ * hero's three lines); the end of each page clear of the Ask pill; a long word in the Today rail; the accent swatch's
+ * focus ring; and the phone. Exit code 0 when all pass, 1 otherwise. Everything it starts, it stops.
+ *
+ * Chrome's own on-device AI card (Settings > Offline) appears in the second page load of a profile that can run it, and
+ * it is 125px of page. Every page here gets a LanguageModel of its own (none, or one that can be downloaded), so a run
+ * measures the same page on every machine.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -113,7 +118,7 @@ const send = (method, params = {}, sessionId) =>
 /**
  * A fresh page (its own browser context, so its storage is empty) with a fake school clock, in a navigation, with or
  * without a wallpaper and a long period name.
- * @param {{ width: number, height: number, path?: string, nav?: 'top' | 'side', photo?: string | null, scheme?: 'light' | 'dark', media?: { name: string, value: string }[], names?: Record<string, string>, time?: number }} o
+ * @param {{ width: number, height: number, path?: string, nav?: 'top' | 'side', photo?: string | null, scheme?: 'light' | 'dark', media?: { name: string, value: string }[], names?: Record<string, string>, time?: number, touch?: boolean, ondevice?: 'unavailable' | 'downloadable' }} o
  */
 async function openPage({
 	width,
@@ -124,7 +129,9 @@ async function openPage({
 	scheme = 'light',
 	media = [],
 	names = {},
-	time = MON
+	time = MON,
+	touch = false,
+	ondevice = 'unavailable'
 }) {
 	const { browserContextId } = await send('Target.createBrowserContext');
 	const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
@@ -153,11 +160,20 @@ async function openPage({
 		width,
 		height,
 		deviceScaleFactor: 1,
-		mobile: width < 700
+		mobile: touch || width < 700
 	});
+	// A tablet: a coarse pointer and no hover, the way an iPad reports them (the desktop column is for a fine pointer)
+	if (touch) {
+		await s('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+		media = [{ name: 'pointer', value: 'coarse' }, { name: 'hover', value: 'none' }, ...media];
+	}
 	await s('Emulation.setEmulatedMedia', {
 		media: 'screen',
 		features: [{ name: 'prefers-color-scheme', value: scheme }, ...media]
+	});
+	// The page's own on-device model: none, or one that could be downloaded (the Offline card).
+	await s('Page.addScriptToEvaluateOnNewDocument', {
+		source: `globalThis.LanguageModel = { availability: async () => ${JSON.stringify(ondevice)}, create: async () => { throw new Error('not here'); } };`
 	});
 	const page = {
 		/** @param {string} expr */
@@ -183,6 +199,19 @@ async function openPage({
 			});
 			await s('Page.navigate', { url });
 			await Promise.race([loaded, sleep(30000)]);
+		},
+		/** A screenshot of a rectangle, as base64: two of them are the same when no pixel moved. @param {{ x: number, y: number, width: number, height: number }} clip */
+		async shot(clip) {
+			const r = await s('Page.captureScreenshot', {
+				format: 'png',
+				clip: { ...clip, scale: 1 }
+			});
+			return /** @type {string} */ (r.data);
+		},
+		/** One key press, as a keyboard sends it. @param {string} key @param {number} vk */
+		async press(key, vk) {
+			for (const type of ['keyDown', 'keyUp'])
+				await s('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: vk });
 		},
 		async close() {
 			await send('Target.closeTarget', { targetId }).catch(() => {});
@@ -225,17 +254,23 @@ async function openPage({
 	return page;
 }
 
-/** A 1280x800 calm dark photo, in a canvas, as a JPEG data URL. @param {string} kind */
+/** A 1280x800 calm dark photo (or a near-white one), in a canvas, as a JPEG data URL. @param {string} kind */
 function drawPhoto(kind) {
 	const c = document.createElement('canvas');
 	c.width = 1280;
 	c.height = 800;
 	const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
-	const k = g.createLinearGradient(0, 0, 0, 800);
-	k.addColorStop(0, kind === 'calm-dark' ? '#26303f' : '#26303f');
-	k.addColorStop(1, '#1c2430');
-	g.fillStyle = k;
-	g.fillRect(0, 0, 1280, 800);
+	if (kind === 'bright') {
+		// a near-white photo: the glass digits cannot be read on it, so the countdown takes the solid plate
+		g.fillStyle = '#f2f4f6';
+		g.fillRect(0, 0, 1280, 800);
+	} else {
+		const k = g.createLinearGradient(0, 0, 0, 800);
+		k.addColorStop(0, '#26303f');
+		k.addColorStop(1, '#1c2430');
+		g.fillStyle = k;
+		g.fillRect(0, 0, 1280, 800);
+	}
 	return Promise.resolve(c.toDataURL('image/jpeg', 0.82));
 }
 
@@ -301,7 +336,7 @@ const HOME = `(() => {
 		label: R(q('.stage-clock-label')), rail: R(q('.stage-rail')), week: R(q('.stage-week')), foot: R(heroBlock), facts: R(q('.stage-facts')),
 		brief: R(q('.area-ai')), title: R(q('.stage-title')), side: R(q('.stage-side')),
 		digitsInGlass: !!(time && time.closest('.glass')), clockStyle: time && time.dataset.clockStyle, ground: time && time.dataset.clockGround,
-		titleFs: fs('.stage-title'), metaFs: fs('.stage-meta'), labelFs: fs('.stage-clock-label'), numeralFs: fs('.stage-clock'),
+		titleFs: fs('.stage-title'), noteFs: fs('.wk-cell .t'), metaFs: fs('.stage-meta'), labelFs: fs('.stage-clock-label'), numeralFs: fs('.stage-clock'),
 		titleLines: (() => { const t = q('.stage-title'); return t ? Math.round(t.getBoundingClientRect().height / (parseFloat(getComputedStyle(t).fontSize) * parseFloat(getComputedStyle(t).lineHeight) / parseFloat(getComputedStyle(t).fontSize))) : 0; })(),
 		numeralInk: (() => { const run = q('.stage-clock [data-run]'); return run ? R(run) : null; })()
 	};
@@ -335,10 +370,21 @@ const SET = `(() => {
 		const l = r.querySelector('.lbl'), c = r.querySelector('.seg, .switch, .swatches, .btn, .badge, .wall-actions');
 		if (!l || !c) return null;
 		const a = l.getBoundingClientRect(), b = c.getBoundingClientRect(), d = r.querySelector('.desc'), dd = d ? d.getBoundingClientRect() : a;
+		if (b.top > Math.max(a.bottom, dd.bottom) - 2) return null; // a stacked row: the control is under its label
 		return b.left - Math.max(a.right, dd.right);
 	}).filter((x) => x !== null);
 	const inp = q('.input');
+	const lab = q('.field label');
+	const stackRow = q('.setting.stack');
+	const stacked = !!stackRow && getComputedStyle(stackRow).flexDirection === 'column';
+	// how far apart the two columns end, above the classes card (the cards cannot be split, so this is what is left)
+	const wide = q('.group--wide'); const wt = wide ? wide.getBoundingClientRect().top + scrollY : 0;
+	const wl = wrap.getBoundingClientRect().left;
+	const before = [...document.querySelectorAll('.settings-wrap > section.group')].filter((g) => g !== wide && g.getBoundingClientRect().top + scrollY < wt).map((g) => ({ l: g.getBoundingClientRect().left, b: g.getBoundingClientRect().bottom + scrollY }));
+	const lb = Math.max(0, ...before.filter((g) => g.l < wl + 5).map((g) => g.b)), rb = Math.max(0, ...before.filter((g) => g.l >= wl + 5).map((g) => g.b));
 	return {
+		stacked, labelFs: lab ? parseFloat(getComputedStyle(lab).fontSize) : null, hole: Math.abs(lb - rb),
+		offline: [...document.querySelectorAll('.eyebrow')].some((e) => /offline/i.test(e.textContent)),
 		wrap: R(wrap), title: R(q('.set-title')), columns: getComputedStyle(wrap).columnCount, gapMax: Math.max(...gaps),
 		input: inp ? { h: inp.getBoundingClientRect().height, fs: parseFloat(getComputedStyle(inp).fontSize), minH: parseFloat(getComputedStyle(inp).minHeight) } : null,
 		groups: [...document.querySelectorAll('.settings-wrap > .group')].map((g) => R(g)), docH: document.documentElement.scrollHeight
@@ -418,6 +464,11 @@ async function run() {
 				hm.ordered
 			);
 			check(
+				`${tag}: the week strip's notes are ${w >= 1680 ? 13 : 12}px (Fine print: the role, so they step with the column)`,
+				hm.noteFs === (w >= 1680 ? 13 : 12),
+				String(hm.noteFs)
+			);
+			check(
 				`${tag}: the title is 56px, the line under it 19, the label 15`,
 				hm.titleFs === 56 && hm.metaFs === 19 && hm.labelFs === 15,
 				`${hm.titleFs}/${hm.metaFs}/${hm.labelFs}`
@@ -495,10 +546,10 @@ async function run() {
 					hw.facts.t < h,
 					`facts top ${hw.facts.t}`
 				);
-			// one numeral cap: the photo's digits and the flat ground's are within a tenth of each other
+			// one numeral cap, one cell: the photo's digits and the flat ground's are the same size
 			check(
-				`${tag}: a wallpaper changes the countdown by less than a tenth (${hm.numeralFs} flat, ${hw.numeralFs} photo, ${hw.clockStyle})`,
-				Math.abs(hm.numeralFs - hw.numeralFs) / hm.numeralFs <= 0.1
+				`${tag}: a wallpaper does not change the countdown (${hm.numeralFs} flat, ${hw.numeralFs} photo, ${hw.clockStyle})`,
+				Math.abs(hm.numeralFs - hw.numeralFs) <= 1 && hw.clockStyle === 'glass'
 			);
 			check(
 				`${tag} + wallpaper: no horizontal scroll`,
@@ -568,8 +619,13 @@ async function run() {
 			);
 			check(
 				`${tag}: no row has a 500px field of nothing between its label and its control, and the page is not 2000px tall`,
-				t.gapMax < 420 && t.docH < 2000,
-				`gap ${Math.round(t.gapMax)}, page ${t.docH}`
+				t.gapMax < 420 && t.docH < 2000 && !t.offline,
+				`gap ${Math.round(t.gapMax)}, page ${t.docH}, offline card ${t.offline}`
+			);
+			check(
+				`${tag}: a form label is ${w >= 1680 ? 13 : 12}px (Fine print: the role, so it steps with the column)`,
+				t.labelFs === (w >= 1680 ? 13 : 12),
+				String(t.labelFs)
 			);
 			check(
 				`${tag}: a field is 40px high and ${w >= 1680 ? 17 : 15}px on a mouse`,
@@ -702,6 +758,208 @@ async function run() {
 				),
 			JSON.stringify({ without: a.groups.slice(0, 3), with: b.groups.slice(0, 3) })
 		);
+	}
+
+	// 6c. a tablet (a coarse pointer): the head is half a column there as on a desktop, so a long name is the same three
+	// lines, inside its card, with and without a wallpaper (it was ten lines and cut at the card's edge)
+	{
+		const long = 'Advanced Placement Environmental Science and Society Seminar for Gifted Juniors';
+		for (const [w, h] of /** @type {[number, number][]} */ ([
+			[768, 1024],
+			[1024, 768],
+			[1180, 820]
+		]))
+			for (const photo of /** @type {(string | null)[]} */ ([null, 'calm-dark'])) {
+				const tag = `${w}x${h} touch${photo ? ' + wallpaper' : ''}`;
+				const p = await openPage({
+					width: w,
+					height: h,
+					touch: true,
+					photo,
+					names: { PERIOD_3: long }
+				});
+				const hm = await p.eval(HOME);
+				const inside = await p.eval(
+					`(() => { const t = document.querySelector('.stage-title'); const c = t.closest('.stage-plate'); const a = t.getBoundingClientRect(), b = c.getBoundingClientRect(); return a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && t.scrollWidth <= t.clientWidth + 1; })()`
+				);
+				check(
+					`${tag}: a 78-character period name is at most three title lines (44px), whole inside its card, and the page does not scroll sideways`,
+					hm.titleLines <= 3 &&
+						hm.titleFs === 44 &&
+						inside &&
+						!(await p.eval(`document.documentElement.scrollWidth > innerWidth`)),
+					`${hm.titleLines} lines, ${hm.titleFs}px, inside ${inside}`
+				);
+				check(
+					`${tag}: the head and the countdown are side by side once the stage is 640px wide (${Math.round(hm.areaMain.w)}px)`,
+					hm.areaMain.w >= 640 ? hm.head.r <= hm.time.l + 1 : hm.title.b <= hm.clock.t + 1,
+					JSON.stringify({ head: hm.head, time: hm.time })
+				);
+				await p.close();
+			}
+		// and the normal names stay one line, in the roles of the desktop hero
+		const p = await openPage({ width: 1024, height: 768, touch: true });
+		const hm = await p.eval(HOME);
+		check(
+			'1024x768 touch: "Period 3" is one line of the Page display rung, the line under it a Lead (19), the label 15',
+			hm.titleLines === 1 && hm.titleFs > 48 && hm.metaFs === 19 && hm.labelFs === 15,
+			JSON.stringify({
+				lines: hm.titleLines,
+				title: hm.titleFs,
+				meta: hm.metaFs,
+				label: hm.labelFs
+			})
+		);
+		await p.close();
+	}
+
+	// 6d. Settings in a narrow window with the sidebar (a page 700 to 870px wide): two columns, and a column under 420px
+	// takes the phone's row; below 700 one column whose rows keep a gap under 420
+	for (const [w, h, cols, stacked] of /** @type {[number, number, string, boolean][]} */ ([
+		[1024, 768, '2', true],
+		[1100, 800, '2', true],
+		[1280, 720, '2', false],
+		[900, 760, 'auto', false],
+		[861, 700, 'auto', false]
+	])) {
+		const tag = `${w}x${h} side`;
+		const p = await openPage({ width: w, height: h, nav: 'side', path: '/settings' });
+		const t = await p.eval(SET);
+		const c = await p.eval(COMMON);
+		check(
+			`${tag}: Settings has ${cols === '2' ? 'two columns' : 'one column'} for a page ${Math.round(c.page.w)}px wide, ${stacked ? 'with the phone row in a column under 420px' : 'with a row of label and control'}`,
+			t.columns === cols && t.stacked === stacked && !c.hscroll,
+			JSON.stringify({ columns: t.columns, stacked: t.stacked, page: c.page.w })
+		);
+		check(
+			`${tag}: no row has a 420px field of nothing between its label and its control${cols === '2' ? ' and the page is under 2300px' : ''}`,
+			t.gapMax < 420 && (cols !== '2' || t.docH < 2300),
+			`gap ${Math.round(t.gapMax)}, page ${t.docH}`
+		);
+		await p.close();
+	}
+	// with Chrome's on-device AI card (Settings > Offline) there are five cards before the classes card: the layout holds
+	for (const [nav, w, h] of /** @type {['top' | 'side', number, number][]} */ ([
+		['top', 1440, 900],
+		['side', 1280, 720],
+		['side', 1024, 768]
+	])) {
+		const p = await openPage({
+			width: w,
+			height: h,
+			nav,
+			path: '/settings',
+			ondevice: 'downloadable'
+		});
+		const t = await p.eval(SET);
+		const c = await p.eval(COMMON);
+		check(
+			`${w}x${h} ${nav} + the Offline card: two columns, nothing sideways, the page under 2400px, the columns no more than 250px apart`,
+			t.offline && t.columns === '2' && !c.hscroll && t.docH < 2400 && t.hole <= 250,
+			JSON.stringify({ offline: t.offline, columns: t.columns, page: t.docH, hole: t.hole })
+		);
+		await p.close();
+	}
+
+	// 6e. the end of a page is clear of the Ask pill: scroll to the end until the page stops growing (the Privacy card's
+	// note arrives when the card is scrolled into view, and the page is 70px longer than it first was), then the last
+	// element ends above the pill
+	for (const nav of /** @type {const} */ (['top', 'side']))
+		for (const path of ['/settings', '/calendar'])
+			for (const [w, h] of SIZES) {
+				const p = await openPage({ width: w, height: h, nav, path });
+				/** @type {any} */ let end;
+				let last = -1;
+				for (let i = 0; i < 6; i++) {
+					end = await p.eval(`(async () => {
+						window.scrollTo({ top: 1e7, behavior: 'instant' });
+						await new Promise((r) => setTimeout(r, 450));
+						const pill = document.querySelector('.ask-fab').getBoundingClientRect();
+						const page = document.querySelector('.page');
+						const kids = [...page.querySelectorAll('.footer, .cal-wrap, .cal-side, .settings-wrap > *')].filter((e) => e.getBoundingClientRect().height);
+						const bottom = Math.max(...kids.map((e) => e.getBoundingClientRect().bottom));
+						return { pillTop: pill.top, bottom, h: document.documentElement.scrollHeight, y: scrollY, max: document.documentElement.scrollHeight - innerHeight };
+					})()`);
+					if (end.h === last && end.y >= end.max - 1) break;
+					last = end.h;
+				}
+				check(
+					`${w}x${h} ${nav} ${path}: at the end of the page the last element ends 8px or more above the Ask pill`,
+					end.bottom <= end.pillTop - 8,
+					JSON.stringify(end)
+				);
+				await p.close();
+			}
+
+	// 6f. one long word as a period name does not push the Today rail past its card (a column is never narrower than its
+	// longest word unless it says minmax(0, 1fr))
+	for (const nav of /** @type {const} */ (['top', 'side'])) {
+		const p = await openPage({
+			width: 1280,
+			height: 720,
+			nav,
+			names: { PERIOD_3: 'Supercalifragilisticexpialidociousness' }
+		});
+		const c = await p.eval(COMMON);
+		const over = await p.eval(
+			`(() => { const r = document.querySelector('.day-rail'); const b = r.getBoundingClientRect(); return [...r.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > b.right + 0.5).length; })()`
+		);
+		check(
+			`1280x720 ${nav}: a 38-letter word as a period name stays inside the Today rail and the page does not scroll sideways`,
+			over === 0 && !c.hscroll,
+			`${over} boxes past the card, scrollW ${c.scrollW}`
+		);
+		await p.close();
+	}
+
+	// 6g. the accent swatch has a focus ring (a box-shadow on ::after, not an outline): Tab to it and a pixel moves
+	for (const [nav, w, h] of /** @type {['top' | 'side', number, number][]} */ ([
+		['top', 1440, 900],
+		['side', 1024, 768]
+	])) {
+		const p = await openPage({ width: w, height: h, nav, path: '/settings' });
+		const at = async () =>
+			p.eval(
+				`(() => { const e = document.querySelector('.swatch-btn[aria-checked=true]'); e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return { x: r.left - 14, y: r.top - 14, width: r.width + 28, height: r.height + 28 }; })()`
+			);
+		await at();
+		await sleep(150);
+		const before = await p.shot(await at());
+		let focused = false;
+		for (let i = 0; i < 80 && !focused; i++) {
+			await p.press('Tab', 9);
+			await sleep(30);
+			focused = await p.eval(`document.activeElement.classList.contains('swatch-btn')`);
+		}
+		await sleep(250);
+		const ring = await p.eval(
+			`(() => { const e = document.activeElement; return { visible: e.matches(':focus-visible'), shadow: getComputedStyle(e, '::after').boxShadow }; })()`
+		);
+		const after = await p.shot(await at());
+		check(
+			`${w}x${h} ${nav}: the accent swatch has a visible focus ring on Tab (a ring on ::after, and its pixels change)`,
+			focused && ring.visible && ring.shadow !== 'none' && before !== after,
+			JSON.stringify({ focused, ring, same: before === after })
+		);
+		await p.close();
+	}
+
+	// 6h. the plate: a near-white photo cannot carry the glass digits, so they sit on a solid plate that is a card round
+	// them, and is a little smaller than the flat and glass digits by its own padding (never under 80% of them)
+	for (const nav of /** @type {const} */ (['top', 'side'])) {
+		const flat = await openPage({ width: 1440, height: 900, nav });
+		const pl = await openPage({ width: 1440, height: 900, nav, photo: 'bright' });
+		const a = await flat.eval(HOME);
+		const b = await pl.eval(HOME);
+		check(
+			`1440x900 ${nav} + a bright photo: the countdown is on the solid plate, between 80% and 100% of the flat size (${a.numeralFs} flat, ${b.numeralFs} plate)`,
+			b.clockStyle === 'plate' &&
+				b.numeralFs <= a.numeralFs + 1 &&
+				b.numeralFs >= 0.8 * a.numeralFs,
+			`${b.clockStyle}`
+		);
+		await flat.close();
+		await pl.close();
 	}
 
 	// 7. reduced transparency and more contrast: the composition and the digits hold without glass

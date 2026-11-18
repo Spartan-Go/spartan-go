@@ -81,7 +81,9 @@
 	}
 	.rail-row {
 		display: grid;
-		grid-template-columns: 62px 3px 1fr;
+		/* The name column is minmax(0, 1fr), not 1fr: a column's least width is its longest word's, and a period named
+		   by the student as one long word pushed the row past the card (docW 1312 in a 1280px window). */
+		grid-template-columns: 62px 3px minmax(0, 1fr);
 		gap: var(--space-3);
 		padding: var(--space-2) 0;
 		align-items: stretch;
@@ -98,6 +100,10 @@
 	}
 	.rail-row .spine {
 		border-radius: var(--radius-pill);
+	}
+	.rail-row .n,
+	.rail-row .r {
+		overflow-wrap: anywhere;
 	}
 	.rail-row .n {
 		font-size: var(--type-body);

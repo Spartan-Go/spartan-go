@@ -450,8 +450,8 @@ describe('layout follows the width the page is given: container queries, at docu
 		const src = read('src/routes/calendar/+page.svelte');
 		expect(src).toMatch(/gridTemplateColumns\.split\(' '\)\.length > 1/);
 	});
-	it('Settings: two balanced CSS columns from a page 840px wide, three from 1360; the title, the classes card and the credits span both', () => {
-		const at = ['@container page (min-width: 840px)'];
+	it('Settings: two balanced CSS columns from a page 700px wide, three from 1360; the title, the classes card and the credits span both', () => {
+		const at = ['@container page (min-width: 700px)'];
 		const w = rule(settings, '.settings-wrap', at);
 		expect(w.get('columns')).toBe('2');
 		// and three from a page 1360px wide, where two columns left a label and its control 460px apart
@@ -470,8 +470,31 @@ describe('layout follows the width the page is given: container queries, at docu
 		expect(rule(settings, '.names-grid', at).get('grid-template-columns')).toBe(
 			'repeat(3, minmax(0, 1fr))'
 		);
+		// a margin at the end of a column is cut off, so the credits keep a gap of their own
+		expect(rule(settings, '.settings-wrap > .footer', at).get('margin-top')).toBe('var(--space-2)');
 		// below that it is the one readable column it was
 		expect(rule(settings, '.settings-wrap').get('max-width')).toBe('var(--content-max)');
+	});
+	it('Settings: 700px is the least a column of two can be, and a column under 420px takes the phone row', () => {
+		// the eight swatches in one row (8 x 28 + 7 x 8) in a column of (700 - 32) / 2 less 40px of card padding
+		const col = (700 - 32) / 2;
+		expect(col - 40).toBeGreaterThanOrEqual(8 * 28 + 7 * 8);
+		// a page 1360px wide has columns of (1360 - 2 x 32) / 3: wider than the stack's 420, so three never stack
+		expect((1360 - 2 * 32) / 3).toBeGreaterThan(420);
+		// a card is a size container only where there are columns: a phone's card is the plain block it was
+		expect(rule(settings, '.group').has('container-type')).toBe(false);
+		const at = ['@container page (min-width: 700px)'];
+		expect(rule(settings, '.group', at).get('container-type')).toBe('inline-size');
+		expect(rule(settings, '.group', at).get('container-name')).toBe('group');
+		const stack = ['@container group (max-width: 420px)'];
+		const row = rule(settings, '.setting.stack', stack);
+		expect(row.get('flex-direction')).toBe('column');
+		expect(row.get('align-items')).toBe('stretch');
+		expect(rule(settings, '.setting.stack .seg', stack).get('width')).toBe('100%');
+		// the same declarations as the phone's own viewport rule
+		const phone = rule(settings, '.setting.stack', ['@media (max-width: 520px)']);
+		for (const k of ['flex-direction', 'align-items', 'gap'])
+			expect(row.get(k), k).toBe(phone.get(k));
 	});
 	it('Settings keeps the document order: the same sections, in the same order, with the classes card marked wide', () => {
 		const src = read('src/routes/settings/+page.svelte');
@@ -492,7 +515,7 @@ describe('layout follows the width the page is given: container queries, at docu
 		);
 	});
 	it('every container query in the app is at a documented width', () => {
-		const DOCUMENTED = new Set(['640px', '800px', '840px', '556px', '1360px']);
+		const DOCUMENTED = new Set(['640px', '700px', '800px', '840px', '556px', '1360px', '420px']);
 		for (const rel of [
 			'src/app.css',
 			'src/routes/+page.svelte',
@@ -515,7 +538,7 @@ describe('the Home hero is a composition from 640px, in the same order', () => {
 		const at = ['@container hero (min-width: 640px)'];
 		const g = rule(stage, '.stage-plate.has-clock:not(:global(.glass))', at);
 		expect(g.get('display')).toBe('grid');
-		expect(g.get('grid-template-columns')).toBe('minmax(0, 1fr) minmax(0, 1.1fr)');
+		expect(g.get('grid-template-columns')).toMatch(/^minmax\(0, 0\.9fr\) minmax\(0, 1\.1fr\)/);
 		expect(g.get('grid-template-areas')).toBe("'eyebrow time' 'head time' 'rail rail' 'week week'");
 		expect(g.get('gap')).toBe('var(--card-gap)');
 	});
@@ -555,16 +578,43 @@ describe('the Home hero is a composition from 640px, in the same order', () => {
 			for (const [k, v] of decls(b.body))
 				if (/^grid-template-columns$/.test(k)) expect(v, b.sel).not.toMatch(/max-content|auto/);
 	});
-	it('a long name is clamped to three lines and steps down a rung, on a desktop only', () => {
-		const t = rule(stage, '.stage-title', [DESKTOP]);
+	it('a long name is clamped to three lines and steps down a rung, from 651px on any pointer, and never on a portrait phone', () => {
+		const at = ['@media (min-width: 651px)'];
+		const t = rule(stage, '.stage-title', at);
 		expect(t.get('-webkit-line-clamp')).toBe('3');
 		expect(t.get('line-clamp')).toBe('3');
-		expect(rule(stage, ".stage-title[data-len='l']", [DESKTOP]).get('font-size')).toBe(
+		expect(t.get('overflow')).toBe('hidden');
+		expect(rule(stage, '.stage-title', at).get('overflow-wrap')).toBe('anywhere');
+		expect(rule(stage, '.stage-meta', at).get('overflow-wrap')).toBe('anywhere');
+		expect(rule(stage, ".stage-title[data-len='l']", at).get('font-size')).toBe(
 			'var(--font-size-4xl)'
 		);
-		expect(rule(stage, '.stage-meta', [DESKTOP]).get('line-clamp')).toBe('2');
-		// the phone's rule has none of it
+		expect(rule(stage, '.stage-meta', at).get('line-clamp')).toBe('2');
+		// the phone's rule has none of it, and the gate is not the pointer: an iPad's head is half a column too
 		expect(rule(stage, '.stage-title').has('-webkit-line-clamp')).toBe(false);
+		expect(rule(stage, '.stage-title', [DESKTOP]).has('-webkit-line-clamp')).toBe(false);
+		// 651 is the first width a portrait phone never reaches (the phone's widest test width is 650)
+		expect(651).toBeGreaterThan(650);
+	});
+	it("the composition's roles are the desktop hero's on any pointer: the head is half a column on a tablet as well", () => {
+		const g = rule(stage, '.stage-main', ['@container hero (min-width: 640px)']);
+		expect(g.get('--type-hero-title')).toBe('var(--font-size-5xl)');
+		expect(g.get('--type-hero-lead')).toBe('var(--font-size-lg)');
+		expect(g.get('--type-hero-label')).toBe('var(--font-size-md)');
+		// the same values as the desktop column's tokens, so a desktop and a tablet that compose look the same
+		const d = rule(app, ':root', [DESKTOP]);
+		for (const k of ['--type-hero-title', '--type-hero-lead', '--type-hero-label'])
+			expect(g.get(k), k).toBe(d.get(k));
+	});
+	it('with and without a wallpaper the countdown has the same cell, so its size does not depend on the ground', () => {
+		const flat = rule(stage, '.stage-plate.has-clock:not(:global(.glass))', [
+			'@container hero (min-width: 640px)'
+		]).get('grid-template-columns');
+		const photo = rule(stage, '.stage-main--split', ['@container hero (min-width: 640px)']).get(
+			'grid-template-columns'
+		);
+		expect(flat).toBeTruthy();
+		expect(flat).toBe(photo);
 	});
 	it("the label is the numerals', not the day bar's: pulled up into their line box, on a desktop", () => {
 		expect(
@@ -664,5 +714,88 @@ describe('Settings: the title chip does not move the page', () => {
 		expect(rule(settings, '.set-title.glass.plate-title', [DESKTOP]).get('padding-inline')).toBe(
 			'var(--space-4)'
 		);
+	});
+});
+
+// =====================================================================================================================
+describe("the second pass: what a verifier found after the first: a tablet, a long word, a token, a column's width", () => {
+	it('the Today rail takes a long word: its name column may shrink to nothing and the word wraps inside the card', () => {
+		const rail = blocks(noComments(styleOf('src/lib/components/DayRail.svelte')));
+		// 1fr is minmax(auto, 1fr): a column is never narrower than its longest word, so one long name pushed the row past
+		// the card (docW 1312 in a 1280px window)
+		expect(rule(rail, '.rail-row').get('grid-template-columns')).toBe('62px 3px minmax(0, 1fr)');
+		expect(rule(rail, '.rail-row .n').get('overflow-wrap')).toBe('anywhere');
+		expect(rule(rail, '.rail-row .r').get('overflow-wrap')).toBe('anywhere');
+	});
+
+	it('36px is one token, --control-h, and a button, an icon button, a nav link and the Today button take it', () => {
+		expect(rootTokens.get('--control-h')).toBe('36px');
+		expect(rule(app, '.btn--icon').get('width')).toBe('var(--control-h)');
+		expect(rule(app, '.navbtn').get('min-height')).toBe('var(--control-h)');
+		expect(rule(cal, '.cal-today-btn', [DESKTOP]).get('min-height')).toBe('var(--control-h)');
+		// no raw 36px size is left in the app's sheet or the Calendar's (the What's-new icon tile is a tile, not a control)
+		expect(appCss).not.toMatch(/(?:width|height):\s*36px/);
+		expect(noComments(styleOf('src/routes/calendar/+page.svelte'))).not.toMatch(/36px/);
+	});
+
+	it('form labels, hints and the class form take the role tokens, so they step with the rest of a big window', () => {
+		expect(rule(app, '.field label').get('font-size')).toBe('var(--type-fine)');
+		expect(rule(app, '.field-hint').get('font-size')).toBe('var(--type-fine)');
+		expect(rule(app, '.field-error').get('font-size')).toBe('var(--type-fine)');
+		expect(rule(settings, '.cl-label').get('font-size')).toBe('var(--type-fine)');
+		const wk = blocks(noComments(styleOf('src/lib/components/WeekStrip.svelte')));
+		expect(rule(wk, '.wk-cell .t').get('font-size')).toBe('var(--type-fine)');
+		// its reserved line follows the role, so a row of notes never changes height with the step
+		expect(rule(wk, '.wk-cell .t').get('min-height')).toBe(
+			'calc(var(--type-fine) * var(--leading-normal))'
+		);
+	});
+
+	it('the roles move the phone nowhere: --type-fine is 13 and --type-secondary 15 until a fine pointer on 861px', () => {
+		// a size moved onto a role must be the size it was on a phone, or the phone changed
+		expect(px(`var(--type-fine)`, rootTokens)).toBe(13);
+		expect(px(`var(--type-secondary)`, rootTokens)).toBe(15);
+	});
+
+	it("the controls and the system's own recipes keep their size on every platform (docs/design-deviations.md lists them)", () => {
+		const doc = read('docs/design-deviations.md');
+		expect(doc).toMatch(/Component recipes/);
+		// the recipes the system gives their own size in components/*: segmented (xs), callout (md), the message label (xs)
+		expect(rule(app, '.seg button').get('font-size')).toBe('var(--font-size-xs)');
+		expect(rule(app, '.msg-model').get('font-size')).toBe('var(--font-size-xs)');
+		expect(rule(app, '.callout').get('font-size')).toBe('var(--font-size-md)');
+	});
+
+	it("the page ends clear of the Ask pill: <main>'s bottom padding is more than the pill, its offset and a gap", () => {
+		const m = rule(app, 'main');
+		const pad = (m.get('padding') ?? '').replace(/\s+/g, ' ');
+		// padding: top right bottom left; the bottom term is calc(var(--space-20) + var(--space-3) + env(...))
+		expect(pad).toContain(
+			'calc(var(--space-20) + var(--space-3) + env(safe-area-inset-bottom, 0px))'
+		);
+		const space = new Map([
+			...rootTokens,
+			['--space-20', '80px'],
+			['--space-3', '12px'],
+			['--space-6', '24px']
+		]);
+		// --toast-offset is 24 + 48 + 12: the pill's top edge and a gap, measured from the viewport's bottom
+		expect(px('calc(var(--space-20) + var(--space-3))', space)).toBeGreaterThanOrEqual(
+			px(rootTokens.get('--toast-offset') ?? '', space)
+		);
+	});
+
+	it("the accent swatch's focus ring is drawn on ::after, just outside the ring that marks it chosen", () => {
+		const ring = rule(settings, '.swatch-btn:focus-visible::after');
+		expect(ring.get('box-shadow')).toBe('var(--focus-ring)');
+		expect(ring.get('content')).toBe("''");
+		// the swatch's own box-shadow is switched off, so the pseudo-element's ring is the one cue
+		expect(rule(settings, '.swatch-btn:focus-visible').get('box-shadow')).toBe('none');
+	});
+
+	it('a wallpaper and the flat ground fit the countdown to the same cell (the plate is a card, so its digits are smaller)', () => {
+		// the plate's chip has padding the other two looks do not: this is the one place the size differs by look
+		const plate = rule(app, ".stage-clock[data-clock-style='plate']");
+		expect(plate.get('font-size') ?? '').toContain('var(--clock-fit-plate');
 	});
 });

@@ -107,11 +107,11 @@
 		background: var(--ring-track);
 	}
 	.wk-cell .t {
-		font-size: var(--font-size-sm);
+		font-size: var(--type-fine);
 		font-weight: var(--fw-tap);
 		line-height: var(--leading-normal);
 		color: var(--text-secondary);
-		min-height: calc(var(--font-size-sm) * var(--leading-normal));
+		min-height: calc(var(--type-fine) * var(--leading-normal));
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;

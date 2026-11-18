@@ -773,7 +773,7 @@
 		gap: var(--space-2);
 	}
 	.cl-label {
-		font-size: var(--font-size-sm);
+		font-size: var(--type-fine);
 		font-weight: var(--fw-tap);
 		line-height: var(--leading-caps);
 		color: var(--text-secondary);
@@ -862,18 +862,27 @@
 	/* ===== A WIDE PAGE: two columns of cards, on the page's own edge ===== */
 	/* Settings is a page of cards and controls that is scanned, not a text that is read, and a card of rows with a control
 	   at the far end is a field of empty space between a label and its control when it is wide (576px of it in a 920px
-	   column on a 1240px page, and a page 2900px tall). From a PAGE 1000px wide (a container query on .page: a sidebar
-	   takes 252px of the window) the cards are two columns of the page's own box, so the title and the cards start on the
-	   capsule's edge and end on the content's, and a card's rows are about 480px wide. The columns are CSS columns, not a
-	   grid with a column of its own: the document order is the reading order (the left column from the top, then the
-	   right), the tab order is the document's, and each card is whole in one column. The title, the classes card (three
-	   fields across) and the credits span both columns. */
-	@container page (min-width: 840px) {
+	   column on a 1240px page, and a page 2900px tall). From a PAGE 700px wide (a container query on .page: a sidebar
+	   takes 252px of the window, so this is a 972px window with it and a 740px one without) the cards are two columns
+	   of the page's own box, so the title and the cards start on the capsule's edge and end on the content's, and a card's
+	   rows are 334px or more wide. 700 is the least that holds the eight swatches in a row (8 x 28 + 7 x 8 = 280, in a
+	   column of 334 less its 40px of padding); a page narrower than that is the single column above, where a card is under
+	   700px wide and the gap in a row stays under 400. The columns are CSS columns, not a grid with a column of its own: the document
+	   order is the reading order (the left column from the top, then the right), the tab order is the document's, and
+	   each card is whole in one column. The title, the classes card (three fields across) and the credits span both
+	   columns. When the optional Offline card is there the two columns end up to 220px apart before the classes card:
+	   five cards that cannot be split or reordered have no better division (the reading order is a contract). */
+	@container page (min-width: 700px) {
 		.settings-wrap {
 			display: block;
 			max-width: none;
 			columns: 2;
 			column-gap: var(--space-8);
+		}
+		/* A card is a size container only once there are columns, so a phone's card is the plain block it always was. */
+		.group {
+			container-type: inline-size;
+			container-name: group;
 		}
 		.settings-wrap > * {
 			break-inside: avoid;
@@ -884,11 +893,42 @@
 		.settings-wrap > .footer {
 			column-span: all;
 		}
+		/* A margin at the end of a column is cut off where the columns end, so the credits take the gap of their own. */
 		.settings-wrap > .footer {
+			margin-top: var(--space-2);
 			margin-bottom: 0;
 		}
 		.names-grid {
 			grid-template-columns: repeat(3, minmax(0, 1fr));
+		}
+	}
+	/* A column this narrow (a page 700 to 870px wide) takes a phone's row: the control goes under its label, full width.
+	   420 is under the 432px a column has when there are three (a page 1360px wide), so those never take it. */
+	@container group (max-width: 420px) {
+		.setting.stack {
+			flex-direction: column;
+			align-items: stretch;
+			gap: var(--space-3);
+		}
+		.setting.stack .seg {
+			width: 100%;
+			flex-wrap: nowrap;
+		}
+		.setting.stack .seg button {
+			flex: 1 1 0;
+			padding: 0 var(--space-2);
+		}
+		.setting.stack .swatches {
+			display: flex;
+			flex-wrap: nowrap;
+			justify-content: space-between;
+		}
+		/* Eight 44px touch targets do not fit one row of a column this narrow either: 4 + 4, as on a phone. */
+		@media (pointer: coarse) {
+			.setting.stack .swatches {
+				display: grid;
+				grid-template-columns: repeat(4, 44px);
+			}
 		}
 	}
 	/* From a page 1360px wide (a 1680px window with the top bar, and the sidebar's 252px more) the cards are three

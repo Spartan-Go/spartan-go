@@ -270,10 +270,13 @@
 	}
 
 	/* ===== A DESKTOP IS NOT A STRETCHED PHONE: the hero in a wide column ===== */
-	/* On a desktop the title is the page's own headline, so a name the student chose can never decide the height of
-	   the hero (src/lib/hero.js): the long tier is one rung smaller, and the title and the line under it stop at three
-	   and two lines. The descenders get room inside the clip. */
-	@media (min-width: 861px) and (pointer: fine) {
+	/* On a desktop, a tablet and a phone on its side the title is the page's own headline, so a name the student chose
+	   can never decide the height of the hero (src/lib/hero.js): the long tier is one rung smaller, and the title and
+	   the line under it stop at three and two lines. The descenders get room inside the clip. The gate is the window's
+	   width and not the pointer, because the head is a half-width column on an iPad as on a desktop (a 70-character name
+	   was ten lines tall and cut at the card's edge there); 651px is the first width a portrait phone never reaches (the
+	   phone column stays as it was). */
+	@media (min-width: 651px) {
 		.stage-title,
 		.stage-meta {
 			display: -webkit-box;
@@ -304,12 +307,20 @@
 	   The columns are fractions of the column and never the numerals' own width, so the zone the numerals are fitted
 	   to (StageClock.svelte measures it) does not depend on the size they end up at. */
 	@container hero (min-width: 640px) {
+		/* The head is half a column here, on a tablet as on a desktop: the roles of a desktop hero (the Page display rung,
+		   a Lead under it, Secondary text under the numerals), whatever the pointer. */
+		.stage-main {
+			--type-hero-title: var(--font-size-5xl);
+			--type-hero-lead: var(--font-size-lg);
+			--type-hero-label: var(--font-size-md);
+		}
 		/* Without a wallpaper (one plate): eyebrow over the head on the left, the countdown on the right across both, and
 		   the day bar and the week under them. The head sits on the numerals' baseline: its last line is level with the
 		   label. */
 		.stage-plate.has-clock:not(:global(.glass)) {
 			display: grid;
-			grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+			/* the same columns as the wallpaper's split below, so the numerals have the same cell on either ground */
+			grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
 			grid-template-rows: auto 1fr;
 			grid-template-areas:
 				'eyebrow time'

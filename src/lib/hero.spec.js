@@ -26,11 +26,12 @@ describe('titleTier: a long period name never makes the hero taller', () => {
 		expect(titleTier('    ')).toBe('s');
 		expect(titleTier(/** @type {any} */ (undefined))).toBe('s');
 	});
-	it('the stylesheet steps the long tier down one rung and clamps the title, on a desktop only', () => {
+	it('the stylesheet steps the long tier down one rung and clamps the title, from 651px and on any pointer (a tablet too), never on a portrait phone', () => {
 		const stage = read('src/lib/components/Stage.svelte');
 		expect(stage).toContain('data-len={titleTier(M.title)}');
-		const m = stage.match(/@media \(min-width: 861px\) and \(pointer: fine\) \{[\s\S]*?\n\t\}\n/);
-		expect(m, 'a desktop block in Stage.svelte').toBeTruthy();
+		// the gate is the window's width, not the pointer: an iPad's head is half a column, as a desktop's is
+		const m = stage.match(/@media \(min-width: 651px\) \{[\s\S]*?\n\t\}\n/);
+		expect(m, 'a block from 651px in Stage.svelte').toBeTruthy();
 		const block = m ? m[0] : '';
 		expect(block).toMatch(/\.stage-title\[data-len='l'\][^}]*font-size: var\(--font-size-4xl\)/);
 		expect(block).toMatch(/-webkit-line-clamp: 3/);

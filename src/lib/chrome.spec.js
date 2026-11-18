@@ -472,7 +472,11 @@ describe('the skip link, the landmark and the wordmark (components/bars)', () =>
 // =====================================================================================================================
 describe('navigation targets (components/bars and components/sidebar)', () => {
 	it('makes the bar links 36px with a pointer and 44px on touch', () => {
-		expect(rule('.navbtn').get('min-height')).toBe('36px');
+		// 36px is one token, --control-h: the nav link, the icon button and the Calendar's Today button take it
+		expect(rule(':root').get('--control-h')).toBe('36px');
+		expect(rule('.navbtn').get('min-height')).toBe('var(--control-h)');
+		expect(rule('.btn--icon').get('width')).toBe('var(--control-h)');
+		expect(rule('.btn--icon').get('height')).toBe('var(--control-h)');
 		expect(rule('.navbtn').get('display')).toBe('inline-flex');
 		expect(rule('.navbtn', (at) => at[0] === '@media (pointer: coarse)').get('min-height')).toBe(
 			'44px'

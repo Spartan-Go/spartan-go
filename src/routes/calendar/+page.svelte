@@ -805,7 +805,8 @@
 		}
 		.cal-today-btn {
 			margin-right: 0;
-			min-height: 36px; /* the same height as the arrow buttons beside it (.btn--icon is 36) */
+			/* the same height as the arrow buttons beside it (.btn--icon) */
+			min-height: var(--control-h);
 		}
 		.dd-day {
 			font-size: var(--font-size-xl);
