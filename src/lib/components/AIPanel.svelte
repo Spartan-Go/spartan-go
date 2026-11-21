@@ -9,6 +9,7 @@
 	import { askOnDevice } from '#lib/state/ondevice.svelte.js';
 	import { countAsk } from '#lib/state/stats.svelte.js';
 	import { modelLabel } from '#lib/ai/model-label.js';
+	import { revealOnKeyFocus } from '#lib/focus-reveal.js';
 
 	/** @type {{ M: import('#lib/schedule/home.js').StageModel, today: {y:number,m:number,d:number} }} */
 	let { M, today } = $props();
@@ -186,6 +187,7 @@
 				<button
 					class="btn btn--compact ask-chip"
 					data-glass-interact="glow"
+					onfocus={revealOnKeyFocus}
 					onclick={() => submit(c)}><span>{c}</span></button
 				>
 			{/each}
@@ -309,8 +311,8 @@
 		color: var(--text-secondary);
 	}
 	.ask-send {
-		width: 44px;
-		height: 44px;
+		width: var(--target-touch);
+		height: var(--target-touch);
 	}
 	/* The field is 40px on a desktop (app.css, .input), so the button beside it is too. */
 	@media (min-width: 861px) and (pointer: fine) {
@@ -319,11 +321,13 @@
 			height: var(--space-10);
 		}
 	}
-	/* Padding keeps the chips' focus rings inside the scroll box. */
+	/* Padding keeps the chips' focus rings inside the scroll box, and the scroll-padding is the room a chip is scrolled
+	   to when it takes keyboard focus (revealOnKeyFocus), so its ring is whole and the next chip shows its edge. */
 	.ask-chips {
 		display: flex;
 		gap: var(--space-2);
 		padding: var(--space-1);
+		scroll-padding-inline: var(--space-3);
 		margin: calc(var(--space-3) - var(--space-1)) calc(-1 * var(--space-1))
 			calc(-1 * var(--space-1));
 		overflow-x: auto;

@@ -16,7 +16,7 @@
 			{#each cells as c (c.k)}
 				<div class="fcell">
 					<div class="k">{c.k}</div>
-					<div class="v">{c.v}</div>
+					<div class="v" class:digits={c.num}>{c.v}</div>
 					{#if c.ws}
 						<!-- The compact count ("1h 40m") is for the eye; a screen reader gets it spelled out. -->
 						<div class="w">

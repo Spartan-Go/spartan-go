@@ -19,7 +19,7 @@
  *  - every failure (offline, blocked storage, server down) is swallowed, and none of it waits on the screen.
  */
 import { KEYS, loadJSON, saveJSON, loadText } from './storage.js';
-import { showToast } from '#lib/toast.svelte.js';
+import { showToast, dialogOpen } from '#lib/toast.svelte.js';
 import { PRIVACY } from '#lib/privacy.js';
 import { settings, customNames, customMeta } from './settings.svelte.js';
 import { wallpaper } from './wallpaper.svelte.js';
@@ -254,10 +254,6 @@ export async function checkCollecting() {
 }
 
 let running = false;
-
-/** A modal dialog is open (the What's new card, an event, the update log): a note shown now would be hidden behind it. */
-const dialogOpen = () =>
-	typeof document !== 'undefined' && !!document.querySelector('dialog[open]');
 
 /** Chrome can leave "is the on-device model ready?" unanswered for a long time. The count does not wait for it. */
 export const ONDEVICE_WAIT_MS = 2000;

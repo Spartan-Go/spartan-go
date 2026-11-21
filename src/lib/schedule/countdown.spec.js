@@ -192,6 +192,55 @@ describe('the old mm:ss function is untouched (the offline Ask engine still uses
 	});
 });
 
+describe('the Facts card: a value that is a figure is flagged, so it is set in the figure face', () => {
+	beforeEach(() => {
+		Object.assign(settings, DEFAULT_SETTINGS);
+		for (const k of Object.keys(customNames)) delete customNames[k];
+	});
+	/** @param {string} iso */
+	const cellsAt = (iso) => {
+		const p = partsInTZ(new Date(iso));
+		return facts(stageModel(p), { y: p.y, m: p.m, d: p.d });
+	};
+
+	it('flags the time of "Out at" and the date of "Summer", never the name of the next class, and a day off only for a date', () => {
+		/** @type {Record<string, { flagged: number, plain: number }>} */
+		const seen = {};
+		for (let day = 0; day < 300; day += 2) {
+			const t = Date.UTC(2026, 7, 20 + day, 17, 0, 0); // 10:00 in the morning, school time
+			for (const c of cellsAt(new Date(t).toISOString())) {
+				const key =
+					c.k === 'Next' || c.k === 'Out at' || c.k === 'Summer'
+						? c.k
+						: /^Next day off$/.test(c.k)
+							? c.k
+							: 'other';
+				const n = (seen[key] ??= { flagged: 0, plain: 0 });
+				if (c.num) n.flagged++;
+				else n.plain++;
+				if (key === 'Out at') expect(c.v, c.v).toMatch(/^\d{1,2}:\d\d [AP]M$/);
+				if (key === 'Summer') expect(c.num, c.v).toBe(true); // a date (it needs the live calendar's last day, so it is rare here)
+				if (key === 'Next day off') expect(c.num === true, c.v).toBe(/\d/.test(c.v));
+			}
+		}
+		expect(seen['Out at'], 'Out at').toBeDefined();
+		expect(seen['Out at'].plain).toBe(0); // a time, always flagged
+		expect(seen['Next'].flagged).toBe(0); // a class's name (a student may rename it) is text
+		expect(seen['Next day off'], 'a day off is on screen on some days').toBeDefined();
+	});
+
+	it('flags the "Summer" date in the model (its last day comes from the live calendar feed, which these tests do not load)', () => {
+		const home = readFileSync(new URL('./home.js', import.meta.url), 'utf8');
+		const summer = home.slice(home.indexOf("k: 'Summer'"), home.indexOf("k: 'Summer'") + 260);
+		expect(summer).toContain('num: true');
+	});
+
+	it('flags the "Out at" of the next school day too (a weekend)', () => {
+		const sat = cellsAt('2026-11-21T10:00:00-08:00');
+		expect(sat.find((c) => c.k === 'Out at')?.num).toBe(true);
+	});
+});
+
 describe('the Next card: "in 12 min" has no seconds', () => {
 	beforeEach(() => {
 		Object.assign(settings, DEFAULT_SETTINGS);

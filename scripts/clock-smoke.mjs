@@ -110,7 +110,7 @@ const send = (method, params = {}, sessionId) =>
 
 /**
  * A fresh page (its own browser context, so its storage is empty) with a fake clock and the hooks the checks read.
- * @param {{ width?: number, height?: number, scheme?: 'light' | 'dark', media?: { name: string, value: string }[], time: number, photo?: string | null, settle?: number }} o
+ * @param {{ width?: number, height?: number, scheme?: 'light' | 'dark', media?: { name: string, value: string }[], time: number, photo?: string | null, settle?: number, dpr?: number }} o
  */
 async function openPage({
 	width = 1280,
@@ -119,7 +119,8 @@ async function openPage({
 	media = [],
 	time,
 	photo = null,
-	settle = 500
+	settle = 500,
+	dpr = 1
 }) {
 	const { browserContextId } = await send('Target.createBrowserContext');
 	const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
@@ -144,7 +145,7 @@ async function openPage({
 	await s('Emulation.setDeviceMetricsOverride', {
 		width,
 		height,
-		deviceScaleFactor: 1,
+		deviceScaleFactor: dpr,
 		mobile: width < 700
 	});
 	await s('Emulation.setEmulatedMedia', {
@@ -1083,6 +1084,138 @@ async function run() {
 		);
 		await p.close();
 	}
+
+	// 11b2. THE ROLL HAS NO SEAMS. Nunito is a variable font, whose glyphs are built from overlapping contours, and a
+	// -webkit-text-stroke draws every contour: while a glyph rolled in or the old one left, the rim was such a stroke, and the
+	// 5 showed a triangle, the 9 a line inside it and the e a rectangle for the 350ms of the change (settled frames were
+	// clean, their rim being a stroked copy BEHIND the glyph). A rolling or leaving glyph has no rim now, and it fades in
+	// over 120ms when the glyph settles. Proved as drawn: "1 min" to "59 sec" changes every glyph at once; the roll is
+	// frozen at 60, 120, 200 and 300ms (every animation paused and seeked, at 2x), and each frame is taken twice, as it is
+	// and with every rim removed (the copies behind the glyphs hidden, every stroke 0). A rim is a bright line, so the two
+	// must not differ anywhere by more than rendering noise: the noise measured between the same frame taken twice is at
+	// most 5 of 255 in a channel, the old stroke differed by 17 to 220 over thousands of pixels in every frame, and the
+	// limit is 12.
+	/**
+	 * How many pixels differ by more than `limit` in some channel, between two screenshots of the same size (base64 PNG).
+	 * @param {Awaited<ReturnType<typeof openPage>>} p @param {string} a @param {string} b @param {number} limit
+	 */
+	const differing = (p, a, b, limit) =>
+		p.eval(`(async () => {
+			const load = async (b64) => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height).data; };
+			const A = await load(${JSON.stringify(a)}), B = await load(${JSON.stringify(b)});
+			let n = 0;
+			for (let i = 0; i < A.length; i += 4) if (Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > ${limit}) n++;
+			return n;
+		})()`);
+	for (const [w, h] of /** @type {[number, number][]} */ ([
+		[1440, 900],
+		[390, 844]
+	]))
+		for (const scheme of /** @type {const} */ (['light', 'dark']))
+			for (const ground of /** @type {const} */ (['flat', 'photo'])) {
+				const where = `${w}px, ${ground} ground, ${scheme}`;
+				const p = await openPage({
+					width: w,
+					height: h,
+					scheme,
+					dpr: 2,
+					time: at('2026-11-18T10:13:00'),
+					photo: ground === 'photo' ? 'calm-dark' : null
+				});
+				await sleep(1400);
+				const look = `${await p.eval(STYLE)}/${await p.eval(GROUND)}`;
+				await p.eval(`__advance(1000)`); // "1 min" to "59 sec": 5 9 s e c arrive, 1 m i n leave
+				await sleep(30);
+				await p.eval(`document.getAnimations().forEach((a) => { try { a.pause(); } catch {} })`);
+				const box = await p.eval(
+					`(() => { const r = document.querySelector('.stage-time').getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.left) - 30), y: Math.max(0, Math.floor(r.top + scrollY) - 30), width: Math.ceil(r.width) + 60, height: Math.ceil(r.height) + 60 }; })()`
+				);
+				const shot = async () =>
+					(await p.s('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } })).data;
+				/** @type {{ t: number, rolling: number, ghosts: number, strokes: number, rims: number, differing: number }[]} */
+				const frames = [];
+				for (const t of [60, 120, 200, 300]) {
+					await p.eval(
+						`document.getAnimations().forEach((a) => { try { a.currentTime = ${t}; } catch {} })`
+					);
+					await sleep(180);
+					const info = await p.eval(
+						`({ rolling: document.querySelectorAll('.stage-time [data-rolling]').length, ghosts: document.querySelectorAll('.stage-time .g.ghost').length, strokes: [...document.querySelectorAll('.stage-time .g')].filter((g) => parseFloat(getComputedStyle(g).webkitTextStrokeWidth) > 0).length, rims: [...document.querySelectorAll('.stage-time .glyph[data-rolling] .g:not(.ghost)')].filter((g) => getComputedStyle(g, '::before').opacity !== '0').length })`
+					);
+					const drawn = await shot();
+					await p.eval(`(() => {
+						const st = document.createElement('style'); st.id = 'smoke-norim';
+						st.textContent = '.stage-time .g:not(.ghost)::before { display: none !important; } .stage-time .g { -webkit-text-stroke: 0 !important; }';
+						document.head.append(st);
+					})()`);
+					await sleep(120);
+					const bare = await shot();
+					await p.eval(`document.getElementById('smoke-norim').remove()`);
+					frames.push({ t, ...info, differing: await differing(p, drawn, bare, 12) });
+				}
+				check(
+					`${where}: the roll frozen at 60, 120, 200 and 300ms draws no rim on a rolling or leaving glyph (the same pixels, within noise, with every rim removed, so no seam)`,
+					look === `glass/${ground}` &&
+						frames.every(
+							(f) =>
+								f.rolling >= 4 &&
+								f.ghosts >= 3 &&
+								f.strokes === 0 &&
+								f.rims === 0 &&
+								f.differing === 0
+						),
+					look + ' ' + JSON.stringify(frames)
+				);
+				await p.close();
+			}
+	// ... and, in a roll that is not frozen, the rim is hidden while the glyphs roll, fades in over 120ms (not at once) when
+	// they settle, and is simply there with reduced motion; afterwards nothing is left rolling
+	for (const ground of /** @type {const} */ (['flat', 'photo']))
+		for (const reduce of [false, true]) {
+			const p = await openPage({
+				time: at('2026-11-18T10:13:00'),
+				photo: ground === 'photo' ? 'calm-dark' : null,
+				media: reduce ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : []
+			});
+			await sleep(1400);
+			await p.eval(`__advance(1000)`);
+			// the rim of every settled-or-settling glyph, sampled through the 350ms roll and the 120ms fade
+			const samples = await p.eval(`(async () => {
+				const rim = () => [...document.querySelectorAll('.stage-clock:not(.clock-probe) [data-run] .g:not(.ghost)')].map((g) => +getComputedStyle(g, '::before').opacity);
+				const out = [];
+				const t0 = performance.now();
+				while (performance.now() - t0 < 900) { out.push({ t: Math.round(performance.now() - t0), min: Math.min(...rim()), max: Math.max(...rim()) }); await new Promise((r) => setTimeout(r, 12)); }
+				return out;
+			})()`);
+			const rest = await p.eval(
+				`({ rolling: document.querySelectorAll('.stage-time [data-rolling]').length, ghosts: document.querySelectorAll('.stage-time .ghost, .stage-time [data-ghost]').length, text: ${TEXT} })`
+			);
+			const partial = samples.filter(
+				(/** @type {{ min: number, max: number }} */ x) => x.min > 0.02 && x.max < 0.98
+			);
+			check(
+				reduce
+					? `${ground} ground, reduced motion: the rim is there at once, with no fade (a transition of 0)`
+					: `${ground} ground: the rim is hidden while the glyphs roll, partway for a moment as they settle, and full by the end`,
+				rest.rolling === 0 &&
+					rest.ghosts === 0 &&
+					rest.text === '59 sec' &&
+					(reduce
+						? samples.every((/** @type {{ min: number }} */ x) => x.min === 1)
+						: samples[0].max === 0 &&
+							partial.length >= 2 &&
+							samples.at(-1).min === 1 &&
+							samples.at(-1).max === 1),
+				JSON.stringify({
+					n: samples.length,
+					partial: partial.length,
+					first: samples[0],
+					last: samples.at(-1),
+					rest
+				})
+			);
+			await p.close();
+		}
 
 	// 11c. the plain ink fallbacks: reduced transparency, more contrast and forced colors are solid ink on the flat
 	// ground (as before), and a wallpaper under them is the plate (as before)

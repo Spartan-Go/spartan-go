@@ -33,7 +33,7 @@
 		align-items: baseline;
 		gap: var(--space-3);
 		width: 100%;
-		padding: 10px var(--space-3);
+		padding: var(--pad-control) var(--space-3);
 		text-align: left;
 		border-radius: var(--radius-xs);
 		border: 0.5px solid var(--edge);
@@ -55,13 +55,18 @@
 		}
 	}
 	/* A fixed label column, wide enough for "TOMORROW", so every title starts on
-	   the same x. */
+	   the same x. The label is set in the numeric face ("in 2 days" changes in place). Blink rounds a font's descent to
+	   whole pixels, and at 11px Nunito's is 4 where Quicksand's was 3, so with the same line height the label hung a pixel
+	   lower on the title's baseline and made every row a pixel taller: --figure-trim-2xs comes off its line height (half
+	   a pixel on each side), and a row is the height it was. */
 	.d {
+		font-family: var(--font-numeric);
+		font-variant-numeric: tabular-nums;
 		flex: 0 0 var(--space-20);
 		min-width: 0;
 		font-size: var(--font-size-2xs);
 		font-weight: var(--fw-caps);
-		line-height: var(--leading-caps);
+		line-height: calc(var(--leading-caps) * 1em - var(--figure-trim-2xs));
 		color: var(--text-secondary);
 		text-transform: uppercase;
 		letter-spacing: var(--tracking-wide);
@@ -81,7 +86,7 @@
 	}
 	@media (pointer: coarse) {
 		.ev-item {
-			min-height: 44px;
+			min-height: var(--target-touch);
 		}
 	}
 </style>

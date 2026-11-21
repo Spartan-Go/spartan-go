@@ -6,21 +6,24 @@
 	 * bars show, so the bars are decorative.
 	 *
 	 * `color` is any CSS colour; the default is the first chart colour. Nothing is added to what the rows say.
+	 * `numeric`: the names are figures that line up in a column (app versions), so they take the numeric face; a list of
+	 * class or teacher names stays in the text face.
 	 */
 
 	/**
 	 * @type {{
-	 *   rows: { key: string, label: string, figure: string, detail?: string, fill: number, color?: string, dot?: boolean }[]
+	 *   rows: { key: string, label: string, figure: string, detail?: string, fill: number, color?: string, dot?: boolean }[],
+	 *   numeric?: boolean
 	 * }}
 	 */
-	let { rows } = $props();
+	let { rows, numeric = false } = $props();
 </script>
 
 <ul class="meters">
 	{#each rows as r (r.key)}
 		<li>
 			<div class="top">
-				<span class="label">
+				<span class="label" class:digits={numeric}>
 					{#if r.dot}<i class="dot" style:background={r.color ?? 'var(--viz-1)'}></i>{/if}{r.label}
 				</span>
 				<span class="fig"

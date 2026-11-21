@@ -385,6 +385,7 @@ const SET = `(() => {
 	return {
 		stacked, labelFs: lab ? parseFloat(getComputedStyle(lab).fontSize) : null, hole: Math.abs(lb - rb),
 		offline: [...document.querySelectorAll('.eyebrow')].some((e) => /offline/i.test(e.textContent)),
+		swatchRows: (() => { const rows = {}; for (const b of document.querySelectorAll('.swatch-btn')) { const t = Math.round(b.getBoundingClientRect().top); rows[t] = (rows[t] || 0) + 1; } return Object.values(rows); })(),
 		wrap: R(wrap), title: R(q('.set-title')), columns: getComputedStyle(wrap).columnCount, gapMax: Math.max(...gaps),
 		input: inp ? { h: inp.getBoundingClientRect().height, fs: parseFloat(getComputedStyle(inp).fontSize), minH: parseFloat(getComputedStyle(inp).minHeight) } : null,
 		groups: [...document.querySelectorAll('.settings-wrap > .group')].map((g) => R(g)), docH: document.documentElement.scrollHeight
@@ -631,6 +632,12 @@ async function run() {
 				`${tag}: a field is 40px high and ${w >= 1680 ? 17 : 15}px on a mouse`,
 				!!t.input && near(t.input.h, 40, 1.5) && t.input.fs === (w >= 1680 ? 17 : 15),
 				JSON.stringify(t.input)
+			);
+			// the eight accent swatches are one row, or two even ones: a wrap never leaves one, two or three alone
+			check(
+				`${tag}: the accent swatches are one row of eight or two rows of four, never an orphan`,
+				t.swatchRows.length === 1 ? t.swatchRows[0] === 8 : t.swatchRows.join('+') === '4+4',
+				t.swatchRows.join('+')
 			);
 			// reading order: the first group is above the second in the left column
 			check(
@@ -1003,6 +1010,23 @@ async function run() {
 			`${hm.metaFs}/${hm.labelFs}`
 		);
 		check(`${tag}: no horizontal scroll`, !c.hscroll, String(c.scrollW));
+		// the Ask chips scroll sideways: Tab to each one and all of it is inside the row (the browser's own scroll on
+		// focus left the fourth chip a quarter showing)
+		await p.eval(`document.querySelector('.ask-search input').focus()`);
+		/** @type {{ left: number, right: number }[]} */ const chips = [];
+		for (let i = 0; i < 6; i++) {
+			await p.press('Tab', 9);
+			await sleep(150);
+			const m = await p.eval(
+				`(() => { const a = document.activeElement; if (!a.classList.contains('ask-chip')) return null; const r = a.getBoundingClientRect(), q = a.parentElement.getBoundingClientRect(); return { left: r.left - q.left, right: q.right - r.right }; })()`
+			);
+			if (m) chips.push(m);
+		}
+		check(
+			`${tag}: Tab to each Ask chip shows all of it inside the sideways row`,
+			chips.length >= 3 && chips.every((m) => m.left >= -0.5 && m.right >= -0.5),
+			JSON.stringify(chips)
+		);
 		await p.close();
 		// over a photo the label is a glass chip and keeps the system's 12px on a phone
 		const pp = await openPage({ width: w, height: h, photo: 'calm-dark' });
@@ -1021,6 +1045,11 @@ async function run() {
 			JSON.stringify(t.input)
 		);
 		check(`${tag}: Settings is one column`, t.columns === 'auto', t.columns);
+		check(
+			`${tag}: the accent swatches are one row of eight or two rows of four`,
+			t.swatchRows.length === 1 ? t.swatchRows[0] === 8 : t.swatchRows.join('+') === '4+4',
+			t.swatchRows.join('+')
+		);
 		await ps.close();
 		const pc = await openPage({ width: w, height: h, path: '/calendar' });
 		const k = await pc.eval(CAL);
@@ -1030,6 +1059,32 @@ async function run() {
 			JSON.stringify({ cols: k.cols, cell: k.cell && [k.cell.w, k.cell.h] })
 		);
 		await pc.close();
+	}
+
+	// 8. a toast fired while a dialog is open waits for it to close: it covered the dialog's Done button, and the page behind
+	// a modal is inert, so it was never announced. (Copying the link behind the Privacy dialog stands in for the async
+	// toasts: the on-device AI's "ready", a calendar refresh.)
+	{
+		const p = await openPage({ width: 390, height: 700, path: '/settings' });
+		await p.eval(
+			`[...document.querySelectorAll('button')].find((b) => /What is shared/.test(b.textContent)).click()`
+		);
+		await sleep(500);
+		await p.eval(
+			`[...document.querySelectorAll('button')].find((b) => /Copy share link/.test(b.textContent)).click()`
+		);
+		await sleep(900);
+		const state = `(() => { const t = document.querySelector('.toast'); return { dialog: !!document.querySelector('dialog[open]'), shown: !t.hidden, text: t.textContent.trim() }; })()`;
+		const during = await p.eval(state);
+		await p.eval(`document.querySelector('dialog[open] .btn-primary').click()`);
+		await sleep(700);
+		const after = await p.eval(state);
+		check(
+			'390x700 phone: a toast fired while a dialog is open is held until it closes, then shown',
+			during.dialog && !during.shown && !after.dialog && after.shown && after.text.length > 0,
+			JSON.stringify({ during, after })
+		);
+		await p.close();
 	}
 
 	check(

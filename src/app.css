@@ -155,6 +155,9 @@
 	   a rolling ink digit (the material's 3px) and the melt (the blur of a glass digit at its peak, which the melt
 	   filter turns into a liquid edge; the material's 8px). */
 	--clock-roll-ms: 350ms;
+	/* The glass digits' rim, once the glyph has settled: it fades in over this long (a rolling or leaving glyph has no rim at
+	   all, so the variable font's overlapping contours cannot show as seams in it; see the edge rules below). */
+	--clock-rim-ms: 120ms;
 	--clock-win-y: 0.16em;
 	--clock-win-x: 0.12em;
 	--clock-win-fade: 0.15em;
@@ -258,6 +261,13 @@
 	/* App tokens added by the v19 migration */
 	--fab-h: 48px; /* the Ask pill: glass/button's 48px capsule; the toast sits above it */
 	--control-h: 36px; /* a button, an icon button and a nav link with a pointer (components/bars); 44px on touch, below */
+	--target-touch: 44px; /* the least a touch target is, high and wide (a coarse pointer; foundations/accessibility) */
+	--target-pointer: 28px; /* the least a pointer target is: the system's pointer size (a swatch, a small link) */
+	--dot-size: 6px; /* an event dot: a day's count on a phone, the bullet of a day's list */
+	/* The system's control padding: `10px 20px` for a button, `10px 14px` for a field, `4px 10px` for a label (the step
+	   between --space-2 and --space-3). A chip, a label, a badge, a sidebar row and the skip link take the same 10. */
+	--pad-control: 10px;
+	--field-pad-x: 14px; /* a field's inline padding, and where a search field's glyph sits (its left edge) */
 	--toast-offset: calc(
 		var(--space-6) + var(--fab-h) + var(--space-3)
 	); /* 24 + 48 + 12: clear of the Ask pill */
@@ -299,14 +309,12 @@
 	--edge: var(--glass-border-light);
 	--edge-strong: var(--glass-border-light-strong);
 	/* The glass button, under the system's names (resources/tokens): the grey base, the film over it and the film's
-	   backdrop-filter. --tint-neutral, --film and --film-filter are the app's older names for the same three and stay as
-	   aliases, so a rule that still says them reads the system value. */
+	   backdrop-filter. --tint-neutral is the app's older name for the base and stays as an alias: a rule still reads it.
+	   (--film and --film-filter, the older names of the other two, had no reader left and are gone.) */
 	--glass-btn-base: rgba(120, 120, 128, 0.22);
 	--glass-btn-film: rgba(255, 255, 255, 0.07);
 	--glass-btn-filter: blur(12px) saturate(150%);
 	--tint-neutral: var(--glass-btn-base);
-	--film: var(--glass-btn-film);
-	--film-filter: var(--glass-btn-filter);
 	--film-hover: rgba(255, 255, 255, 0.12);
 	--tint-accent: rgba(0, 113, 227, 0.22);
 	--tint-danger: rgba(255, 59, 48, 0.22);
@@ -351,6 +359,13 @@
 	--fw-caps: 600;
 	--fw-title: 700;
 	--fw-hero: 700;
+	/* What a Nunito label at --font-size-2xs (11px) takes off its line height so it sits where a Quicksand one did: Blink
+	   rounds a font's ascent and descent to whole pixels, and at 11px Nunito's descent rounds to 4 where Quicksand's rounds
+	   to 3. That is 2px of line height (half a pixel each side is a pixel of descent), and 0.01px more so that the line box
+	   rounds to the same 64th of a pixel as the one it replaces (a line height from a number rounds down, one from a length
+	   rounds to nearest), which keeps every row exactly the height it was. Used by the Coming up label
+	   (src/lib/components/ComingUp.svelte), which is baseline-aligned to a title. */
+	--figure-trim-2xs: 2.01px;
 	--leading-tight: 1.05;
 	--leading-snug: 1.15;
 	--leading-normal: 1.3;
@@ -975,6 +990,12 @@ textarea {
 	color: var(--text-secondary);
 	font-variant-numeric: tabular-nums;
 }
+/* A figure that changes in place or lines up in a column, set inline in a label or a value ("Show all 50 events", a
+   time or a date in a fact): the numeric face, so it is the same figure here as in the countdown and the day rail. */
+.digits {
+	font-family: var(--font-numeric);
+	font-variant-numeric: tabular-nums;
+}
 /* Small solid colour dot used beside schedule labels across pages. */
 .swatch {
 	width: var(--space-2);
@@ -997,7 +1018,7 @@ textarea {
 	align-items: center;
 	justify-content: center;
 	gap: var(--space-2);
-	padding: 10px 20px;
+	padding: var(--pad-control) var(--space-5);
 	border: 0.5px solid var(--edge);
 	border-radius: var(--radius-pill);
 	background: var(--tint);
@@ -1054,7 +1075,7 @@ textarea {
 	align-items: center;
 	justify-content: center;
 	gap: var(--space-2);
-	padding: 10px 20px;
+	padding: var(--pad-control) var(--space-5);
 	border: 0;
 	border-radius: var(--radius-pill);
 	background: var(--accent-fill);
@@ -1080,8 +1101,13 @@ textarea {
 .btn-primary.btn--icon:active {
 	transform: scale(0.94);
 }
+/* NAMED DEVIATION (docs/design-deviations.md, "Compact buttons are one height"): a compact button, glass or solid, is
+   --control-h (36px, the icon button's size) high with a pointer, so a row of compact buttons, the arrows and Today are
+   one height; touch raises it to --target-touch below. Its padding and type are the README's (6px 12px, 13px), which
+   alone make it 30.9px (28.9px for the solid one, which has no hairline). The default .btn keeps 10px 20px. */
 .btn--compact {
 	--gi-grow: 3px; /* press glass: 4px on a 36px control is an 11% grow */
+	min-height: var(--control-h);
 	padding: 6px 12px;
 	font-size: var(--font-size-sm);
 }
@@ -1100,10 +1126,10 @@ textarea {
 @media (pointer: coarse) {
 	.btn,
 	.btn-primary {
-		min-height: 44px;
+		min-height: var(--target-touch);
 	}
 	.btn--icon {
-		min-width: 44px;
+		min-width: var(--target-touch);
 	}
 }
 
@@ -1113,7 +1139,7 @@ textarea {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
-	padding: var(--space-1) 10px;
+	padding: var(--space-1) var(--pad-control);
 	border: 0;
 	border-radius: var(--radius-pill);
 	background: var(--fill-subtle);
@@ -1161,7 +1187,7 @@ textarea {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--space-1);
-	padding: var(--space-1) 10px;
+	padding: var(--space-1) var(--pad-control);
 	border-radius: var(--radius-pill);
 	font-size: var(--font-size-2xs);
 	font-weight: var(--fw-caps);
@@ -1239,8 +1265,8 @@ textarea {
 }
 @media (pointer: coarse) {
 	.seg button {
-		min-width: 44px;
-		height: 44px;
+		min-width: var(--target-touch);
+		height: var(--target-touch);
 	}
 }
 
@@ -1320,8 +1346,8 @@ textarea {
    on the page, --bg inside a card. ===== */
 .input {
 	width: 100%;
-	min-height: 44px;
-	padding: 10px 14px;
+	min-height: var(--target-touch);
+	padding: var(--pad-control) var(--field-pad-x);
 	border: 1px solid var(--edge-strong);
 	border-radius: var(--radius-xs);
 	background: var(--input-bg, var(--surface));
@@ -1387,7 +1413,7 @@ textarea {
 }
 .search > .icon {
 	position: absolute;
-	left: 14px;
+	left: var(--field-pad-x);
 	top: 50%;
 	transform: translateY(-50%);
 	display: inline-flex;
@@ -1397,7 +1423,7 @@ textarea {
 }
 .input--search {
 	border-radius: var(--radius-pill);
-	padding-inline: 40px 16px;
+	padding-inline: var(--space-10) var(--space-4);
 }
 
 /* ===== MESSAGE BUBBLE (components/message-bubble) — the AI reply is bare text on the ground: at most 90% wide,
@@ -1436,7 +1462,7 @@ textarea {
 	left: max(var(--space-4), env(safe-area-inset-left, 0px));
 	top: calc(-1 * var(--space-20));
 	z-index: 400;
-	padding: 10px var(--space-4);
+	padding: var(--pad-control) var(--space-4);
 	border-radius: var(--radius-pill);
 	background: var(--accent-fill);
 	color: var(--on-accent-fill);
@@ -1536,7 +1562,7 @@ textarea {
 }
 @media (pointer: coarse) {
 	.navbtn {
-		min-height: 44px;
+		min-height: var(--target-touch);
 	}
 }
 
@@ -1574,7 +1600,7 @@ textarea {
 	align-items: center;
 	gap: var(--space-3);
 	width: 100%;
-	padding: var(--space-2) 10px;
+	padding: var(--space-2) var(--pad-control);
 	border: 0;
 	border-radius: var(--radius-xs);
 	background: transparent;
@@ -1606,7 +1632,7 @@ textarea {
 /* components/sidebar: rows are at least 32px with a pointer (they are 32.9) and 44px on touch. */
 @media (pointer: coarse) {
 	.navlink {
-		min-height: 44px;
+		min-height: var(--target-touch);
 	}
 }
 .sb-controls {
@@ -1618,7 +1644,7 @@ textarea {
 	gap: 2px;
 }
 .sb-version {
-	padding: 0 10px;
+	padding: 0 var(--pad-control);
 	font-size: var(--type-fine);
 	font-weight: var(--fw-small);
 	line-height: var(--leading-fine);
@@ -2447,7 +2473,12 @@ body:has(dialog[open]) {
    the edge width with a transparent fill, and the glyph's own opaque fill covers its inner half, and every overlap
    with it. What shows is the outer half, the edge width, with nothing inside. It sits at the glyph's own text origin
    (the slot's window padding), as .ghost does. Needs the glyph not to be a stacking context, which it is not at rest;
-   while it rolls it is, so the edge falls back to a plain stroke below (and a ghost has always had one). */
+   while it rolls it is (will-change), and the copy would then be painted OVER the glyph's own background, which is
+   the fill. So a rolling glyph and a leaving one (.ghost) have NO rim: not a -webkit-text-stroke on the glyph itself,
+   which is what these used to carry, because a stroke draws every contour's outline and showed the overlaps as a
+   triangle on the 5, a line inside the 9 and a rectangle on the e for the 350ms of a change (measured with the roll
+   frozen at 60, 120, 200 and 300ms). When the glyph settles the rim fades in over --clock-rim-ms (an opacity transition
+   on the copy; with reduced motion the rule at the top of the file takes every transition off and it simply appears). */
 .stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .g:not(.ghost)::before {
 	content: attr(data-ch);
 	position: absolute;
@@ -2458,17 +2489,17 @@ body:has(dialog[open]) {
 	color: transparent;
 	-webkit-text-stroke: calc(2 * var(--clock-edge-w)) var(--clock-glass-edge);
 	pointer-events: none;
+	opacity: 1;
+	transition: opacity var(--clock-rim-ms) var(--ease);
 }
-.stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .g.ghost,
-.stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .glyph[data-rolling] .g {
-	-webkit-text-stroke: var(--clock-edge-w) var(--clock-glass-edge);
-}
-/* Only the edge copy goes: an outgoing digit (.ghost) is DRAWN by its own ::before (content: attr(data-ch), above), so
-   hiding every .g::before in a rolling slot made the leaving digit vanish at the first frame instead of dissolving. */
+/* Only the edge copy is held back: an outgoing digit (.ghost) is DRAWN by its own ::before (content: attr(data-ch),
+   above), so hiding every .g::before in a rolling slot made the leaving digit vanish at the first frame instead of
+   dissolving. The copy is made transparent, not removed, so that it can fade in when the slot stops rolling. */
 .stage-clock[data-clock-style='glass'][data-clock-ground='photo']
 	.glyph[data-rolling]
 	.g:not(.ghost)::before {
-	display: none;
+	opacity: 0;
+	transition: none;
 }
 
 /* GLASS ON THE FLAT GROUND: no photo to cut the digits from, so the digit is tinted glass (the tokens, the numbers and
@@ -2511,15 +2542,15 @@ body:has(dialog[open]) {
 	color: transparent;
 	-webkit-text-stroke: calc(2 * var(--clock-edge-w)) var(--clock-flat-edge);
 	pointer-events: none;
+	opacity: 1;
+	transition: opacity var(--clock-rim-ms) var(--ease);
 }
-.stage-clock[data-clock-style='glass'][data-clock-ground='flat'] .g.ghost,
-.stage-clock[data-clock-style='glass'][data-clock-ground='flat'] .glyph[data-rolling] .g {
-	-webkit-text-stroke: var(--clock-edge-w) var(--clock-flat-edge);
-}
+/* A rolling glyph and a leaving one have no rim, and it fades in when the glyph settles (see the photo's edge above). */
 .stage-clock[data-clock-style='glass'][data-clock-ground='flat']
 	.glyph[data-rolling]
 	.g:not(.ghost)::before {
-	display: none;
+	opacity: 0;
+	transition: none;
 }
 /* The tail does not breathe on this look. It is lighter than the digits (3.62:1 light, 3.97:1 dark at rest) and the
    breathing fades it to 72%, which measures 2.65:1 and 2.63:1 as drawn, under the 3:1 that large text needs (glass/text:

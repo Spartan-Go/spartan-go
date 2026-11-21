@@ -253,27 +253,36 @@ describe('tokens: the app against the design system (tokens.json v19), in both t
 		}
 	});
 
-	it('keeps the glass button tokens under the system names, with the old names as aliases of them', () => {
-		for (const [old, system] of [
-			['tint-neutral', 'glass-btn-base'],
-			['film', 'glass-btn-film'],
-			['film-filter', 'glass-btn-filter']
-		]) {
+	it('keeps the glass button tokens under the system names, with --tint-neutral (which a rule still reads) as an alias', () => {
+		for (const [old, system] of [['tint-neutral', 'glass-btn-base']]) {
 			expect(light.get('--' + old), old).toBe(`var(--${system})`);
 			for (const theme of /** @type {const} */ (['light', 'dark']))
 				expect(tokenIn(theme, old), `${old} in ${theme}`).toBe(tokenIn(theme, system));
 		}
+		// --film and --film-filter had no reader (the button reads the system names): they are gone, in every theme block
+		for (const name of ['--film', '--film-filter']) {
+			expect(light.has(name), name).toBe(false);
+			expect(darkOnly.has(name), name).toBe(false);
+			expect(mirrorOnly.has(name), name).toBe(false);
+		}
 		// the dark film is the one that differs, and it differs under the system name
 		expect(darkOnly.get('--glass-btn-film')).toBe('rgba(255, 255, 255, 0.05)');
-		expect(darkOnly.has('--film')).toBe(false);
 		// the button's own rules read the system names
 		expect(rule('.btn::before').get('background')).toBe('var(--glass-btn-film)');
 		expect(rule('.btn::before').get('backdrop-filter')).toBe('var(--glass-btn-filter)');
 		expect(rule('.btn').get('--tint')).toBe('var(--glass-btn-base)');
 	});
 
-	it('defines no token that nothing reads (the five that were duplicates or aliases of nothing are gone)', () => {
-		for (const name of ['--glass-edge', '--on-accent', '--text', '--text-2', '--text-3']) {
+	it('defines no token that nothing reads (the five that were duplicates or aliases of nothing, and --film, are gone)', () => {
+		for (const name of [
+			'--glass-edge',
+			'--on-accent',
+			'--text',
+			'--text-2',
+			'--text-3',
+			'--film',
+			'--film-filter'
+		]) {
 			expect(light.has(name), name).toBe(false);
 			expect(darkOnly.has(name), name).toBe(false);
 			expect(mirrorOnly.has(name), name).toBe(false);
@@ -472,20 +481,23 @@ describe('the skip link, the landmark and the wordmark (components/bars)', () =>
 // =====================================================================================================================
 describe('navigation targets (components/bars and components/sidebar)', () => {
 	it('makes the bar links 36px with a pointer and 44px on touch', () => {
-		// 36px is one token, --control-h: the nav link, the icon button and the Calendar's Today button take it
+		// 36px is one token, --control-h: the nav link, the icon button and every compact button (Today too) take it
 		expect(rule(':root').get('--control-h')).toBe('36px');
 		expect(rule('.navbtn').get('min-height')).toBe('var(--control-h)');
 		expect(rule('.btn--icon').get('width')).toBe('var(--control-h)');
 		expect(rule('.btn--icon').get('height')).toBe('var(--control-h)');
+		expect(rule('.btn--compact').get('min-height')).toBe('var(--control-h)');
 		expect(rule('.navbtn').get('display')).toBe('inline-flex');
+		// the touch height is the --target-touch token (44px), never a literal
 		expect(rule('.navbtn', (at) => at[0] === '@media (pointer: coarse)').get('min-height')).toBe(
-			'44px'
+			'var(--target-touch)'
 		);
+		expect(rule(':root').get('--target-touch')).toBe('44px');
 	});
 
 	it('makes the sidebar rows 44px on touch (32px with a pointer is the row as it is)', () => {
 		expect(rule('.navlink', (at) => at[0] === '@media (pointer: coarse)').get('min-height')).toBe(
-			'44px'
+			'var(--target-touch)'
 		);
 		expect(rule('.navlink').has('min-height')).toBe(false);
 	});

@@ -52,6 +52,12 @@
 	/** @type {Record<string,string>} */ const LABELS = PERIOD_LABELS;
 	/** @type {Record<string,string>} */ const SWATCHES = ACCENTS;
 	const accentKeys = Object.keys(SWATCHES);
+	// The swatches are two even sets, so a row that cannot hold all of them wraps between the sets (4 + 4) and never
+	// leaves one or two alone on a second row.
+	const accentSets = [
+		accentKeys.slice(0, Math.ceil(accentKeys.length / 2)),
+		accentKeys.slice(Math.ceil(accentKeys.length / 2))
+	];
 
 	let shareLink = $state('');
 	// The result is a toast, not a label that flips back after a few seconds. The link
@@ -307,18 +313,26 @@
 				</div>
 				<!-- One accent is always chosen: a radiogroup, as the segmented controls are. -->
 				<div class="swatches" role="radiogroup" aria-label="Accent color" use:radioGroup>
-					{#each accentKeys as k, i (k)}
-						<button
-							type="button"
-							class="swatch-btn"
-							class:on={settings.accent === k}
-							role="radio"
-							aria-label={k}
-							aria-checked={settings.accent === k}
-							tabindex={tabStop(settings.accent === k, accentKeys.includes(settings.accent), i)}
-							style:--swatch={SWATCHES[k]}
-							onclick={() => setSetting('accent', k)}
-						></button>
+					{#each accentSets as set, n (n)}
+						<span class="swatch-set">
+							{#each set as k (k)}
+								<button
+									type="button"
+									class="swatch-btn"
+									class:on={settings.accent === k}
+									role="radio"
+									aria-label={k}
+									aria-checked={settings.accent === k}
+									tabindex={tabStop(
+										settings.accent === k,
+										accentKeys.includes(settings.accent),
+										accentKeys.indexOf(k)
+									)}
+									style:--swatch={SWATCHES[k]}
+									onclick={() => setSetting('accent', k)}
+								></button>
+							{/each}
+						</span>
 					{/each}
 				</div>
 			</div>
@@ -689,11 +703,21 @@
 		font-family: var(--font-numeric);
 		font-variant-numeric: tabular-nums;
 	}
+	/* The eight swatches are two sets of four. The row takes what the label leaves (flex: 1 1 0, its least being the
+	   widest set), so the real width decides: all eight in one row when they fit beside the label, and when they do not
+	   the sets wrap between themselves, 4 + 4, never 6 + 2 or 7 + 1. A stacked row (the phone's, below) takes the sets
+	   apart again (display: contents), so the swatches there are the row of eight, or the 4 x 2 grid, they always were. */
 	.swatches {
-		display: inline-flex;
-		gap: var(--space-2);
+		--swatch-gap: var(--space-2);
+		display: flex;
+		flex: 1 1 0;
 		flex-wrap: wrap;
 		justify-content: flex-end;
+		gap: var(--swatch-gap);
+	}
+	.swatch-set {
+		display: flex;
+		gap: var(--swatch-gap);
 	}
 	/* The button is the target and the disc is drawn on ::before from --swatch. A pointer gets a 28px target (the
 	   system's pointer size); touch gets a 44px one, so --pad is the room round the 28px disc. The ring that marks
@@ -702,8 +726,8 @@
 	.swatch-btn {
 		--pad: 0px;
 		position: relative;
-		width: 28px;
-		height: 28px;
+		width: var(--target-pointer);
+		height: var(--target-pointer);
 		padding: 0;
 		border: 0;
 		border-radius: var(--radius-pill);
@@ -752,12 +776,12 @@
 	}
 	@media (pointer: coarse) {
 		.swatches {
-			gap: 0;
+			--swatch-gap: 0px;
 		}
 		.swatch-btn {
-			--pad: calc((44px - 28px) / 2);
-			width: 44px;
-			height: 44px;
+			--pad: calc((var(--target-touch) - var(--target-pointer)) / 2);
+			width: var(--target-touch);
+			height: var(--target-touch);
 		}
 	}
 	.names-grid {
@@ -846,15 +870,19 @@
 		}
 		.setting.stack .swatches {
 			display: flex;
+			flex: initial;
 			flex-wrap: nowrap;
 			justify-content: space-between;
 		}
+		.setting.stack .swatch-set {
+			display: contents;
+		}
 	}
-	/* Eight 44px targets do not fit one phone row: lay them out 4 + 4. */
+	/* Eight touch targets do not fit one phone row: lay them out 4 + 4. */
 	@media (max-width: 520px) and (pointer: coarse) {
 		.setting.stack .swatches {
 			display: grid;
-			grid-template-columns: repeat(4, 44px);
+			grid-template-columns: repeat(4, var(--target-touch));
 			justify-content: space-between;
 		}
 	}
@@ -920,14 +948,18 @@
 		}
 		.setting.stack .swatches {
 			display: flex;
+			flex: initial;
 			flex-wrap: nowrap;
 			justify-content: space-between;
 		}
-		/* Eight 44px touch targets do not fit one row of a column this narrow either: 4 + 4, as on a phone. */
+		.setting.stack .swatch-set {
+			display: contents;
+		}
+		/* Eight touch targets do not fit one row of a column this narrow either: 4 + 4, as on a phone. */
 		@media (pointer: coarse) {
 			.setting.stack .swatches {
 				display: grid;
-				grid-template-columns: repeat(4, 44px);
+				grid-template-columns: repeat(4, var(--target-touch));
 			}
 		}
 	}

@@ -460,27 +460,45 @@ describe('src/app.css', () => {
 				expect(decl(r.body, 'padding-inline-end'), r.sel).not.toBe('var(--clock-glass-room)');
 	});
 
-	it('hides only the glass edge copy while a slot rolls, never the outgoing digit, which is drawn by its own ::before', () => {
-		const rule = (/** @type {string} */ sel) => rulesOf(css).find((r) => r.sel === sel);
+	it('draws no rim on a rolling or leaving glyph (the overlapping contours would show as seams), and fades it in when the glyph settles', () => {
+		const rule = (/** @type {string} */ sel) =>
+			rulesOf(css).find((r) => r.sel.replace(/\s+/g, ' ') === sel);
 		// the outgoing copy has no text of its own: it is its ::before
 		expect(decl(rule('.stage-clock .g.ghost::before')?.body ?? '', 'content')).toBe(
 			'attr(data-ch)'
 		);
-		// so a rule that hides ::before inside a rolling slot has to leave a ghost alone (it once did not: every leaving
-		// digit vanished on the first frame in the glass look, instead of dissolving over 0.35s)
-		const hides = rulesOf(css).filter(
-			(r) =>
-				r.sel.includes('[data-rolling]') &&
-				r.sel.endsWith('::before') &&
-				decl(r.body, 'display') === 'none'
-		);
-		// one for the photo's digits and one for the flat ground's, each leaving the outgoing digit alone
-		expect(hides).toHaveLength(2);
-		for (const h of hides) expect(h.sel).toContain('.g:not(.ghost)::before');
-		expect(hides.map((h) => /data-clock-ground='(\w+)'/.exec(h.sel)?.[1]).sort()).toEqual([
-			'flat',
-			'photo'
+		for (const ground of ['photo', 'flat']) {
+			const base = `.stage-clock[data-clock-style='glass'][data-clock-ground='${ground}']`;
+			// settled: the rim copy behind the glyph is there, and it comes in over --clock-rim-ms
+			const rim = rule(`${base} .g:not(.ghost)::before`);
+			expect(decl(rim?.body ?? '', 'opacity'), ground).toBe('1');
+			expect(decl(rim?.body ?? '', 'transition'), ground).toBe(
+				'opacity var(--clock-rim-ms) var(--ease)'
+			);
+			// rolling: the copy is transparent (not display: none, which cannot be faded from) and takes no transition
+			const rolling = rule(`${base} .glyph[data-rolling] .g:not(.ghost)::before`);
+			expect(decl(rolling?.body ?? '', 'opacity'), ground).toBe('0');
+			expect(decl(rolling?.body ?? '', 'transition'), ground).toBe('none');
+			expect(decl(rolling?.body ?? '', 'display'), ground).toBeUndefined();
+			// and the leaving digit (.ghost) is never matched by it: it is drawn by its own ::before
+			expect(`${base} .glyph[data-rolling] .g:not(.ghost)::before`).toContain(':not(.ghost)');
+		}
+		// no rule strokes the glyph itself: a text stroke is on the rim copies only, so the ghost and the rolling glyph,
+		// which used to carry a direct one, show no seams (measured frozen at 60, 120, 200 and 300ms: scripts/clock-smoke.mjs)
+		const stroked = rulesOf(css).filter((r) => decl(r.body, '-webkit-text-stroke') !== undefined);
+		expect(stroked.map((r) => r.sel.replace(/\s+/g, ' ')).sort()).toEqual([
+			".stage-clock[data-clock-style='glass'][data-clock-ground='flat'] .g:not(.ghost)::before",
+			".stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .g:not(.ghost)::before"
 		]);
+		// the fade is a token of its own, 120ms, and the reduced-motion rule takes every transition off (so it just appears)
+		expect(token('--clock-rim-ms')).toBe('120ms');
+		const reduced = rulesOf(css).find(
+			(r) => r.sel.includes('*::before') && decl(r.body, 'transition')?.startsWith('none')
+		);
+		expect(
+			reduced,
+			'a reduced-motion rule that takes every transition off, pseudo-elements too'
+		).toBeDefined();
 	});
 
 	it('never slants a face: no italic anywhere, and the browser may not fake one', () => {
@@ -542,6 +560,12 @@ describe('every stylesheet', () => {
 			['src/lib/components/Stage.svelte', '.stage-ends'],
 			['src/lib/components/Stage.svelte', '.stage-meta'],
 			['src/lib/components/Facts.svelte', '.w'],
+			// the figures a font scan (CSS.getPlatformFontsForNode over Home, the Calendar, Settings, the dialogs and /admin)
+			// found in Quicksand: a block label that is a code or a count, a label that changes in place, an inline figure
+			['src/lib/components/WeekStrip.svelte', '.wk-cell .t'],
+			['src/lib/components/ComingUp.svelte', '.d'],
+			['src/app.css', '.digits'],
+			['src/routes/calendar/+page.svelte', '.clabel'],
 			['src/routes/calendar/+page.svelte', '.dnum'],
 			['src/routes/calendar/+page.svelte', '.evcount'],
 			['src/routes/calendar/+page.svelte', '.dd-ends'],
@@ -555,6 +579,44 @@ describe('every stylesheet', () => {
 				`${file}: ${sel}`
 			).toBe(true);
 		}
+	});
+});
+
+describe('the figures found in Quicksand are set in the figure face now', () => {
+	it('keeps a figure set inline in a label in the figure face: .digits is the numeric family with tabular figures', () => {
+		const r = rulesOf(css).find((x) => x.sel === '.digits');
+		expect(decl(r?.body ?? '', 'font-family')).toBe('var(--font-numeric)');
+		expect(decl(r?.body ?? '', 'font-variant-numeric')).toBe('tabular-nums');
+	});
+	it('sets the count in "Show all N events" in it, and the button text around it stays in the text face', () => {
+		const cal = read('src/routes/calendar/+page.svelte');
+		expect(cal).toContain('Show all <span class="digits">{events.length}</span> events');
+		expect(cal).toContain('Show fewer');
+	});
+	it('sets a fact value that is a time or a date in it: the Facts card puts the figure class on the value cell that the model flags', () => {
+		const facts = read('src/lib/components/Facts.svelte');
+		expect(facts).toContain('class:digits={c.num}');
+		// which cells are flagged is facts() itself: src/lib/schedule/countdown.spec.js ("the Facts card")
+	});
+	it("sets the app-version names in the admin's meter list (figures that line up) in it, and class and teacher names not", () => {
+		const meters = read('src/lib/components/admin/MeterRows.svelte');
+		expect(meters).toContain('class:digits={numeric}');
+		const admin = read('src/routes/admin/+page.svelte');
+		const versions = /<MeterRows\s+numeric\s+rows=\{ver\.rows/.test(admin);
+		expect(versions).toBe(true);
+		expect((admin.match(/<MeterRows\b/g) ?? []).length).toBe(3);
+		expect((admin.match(/<MeterRows\s+numeric/g) ?? []).length).toBe(1);
+	});
+	it('keeps the Coming up label baseline-aligned in a row the height it was (the figure face needs its line height trimmed)', () => {
+		const rule = rulesOf(
+			read('src/lib/components/ComingUp.svelte')
+				.replace(/^[\s\S]*<style>/, '')
+				.replace(/<\/style>[\s\S]*$/, '')
+		).find((r) => r.sel === '.d');
+		expect(decl(rule?.body ?? '', 'line-height')).toBe(
+			'calc(var(--leading-caps) * 1em - var(--figure-trim-2xs))'
+		);
+		expect(css).toMatch(/--figure-trim-2xs:\s*2\.01px/);
 	});
 });
 

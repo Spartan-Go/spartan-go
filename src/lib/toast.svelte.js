@@ -47,11 +47,60 @@ function arm(ms) {
 	timer = window.setTimeout(leave, ms);
 }
 
+/** @typedef {{ icon?: string, alert?: boolean }} ToastOptions */
+
 /**
+ * A modal <dialog> is open (the What's new card, an event, the update log, Privacy). The page behind it is inert, so a
+ * toast shown now would be painted over the dialog's own buttons (it is a popover in the top layer: it covered Done for
+ * its 3 to 9 s) and its live region, which is behind the dialog, would not be announced at all.
+ */
+export const dialogOpen = () =>
+	typeof document !== 'undefined' &&
+	typeof document.querySelector === 'function' &&
+	!!document.querySelector('dialog[open]');
+
+/** How often a message that is waiting for a dialog to close looks again (ms). */
+export const DIALOG_WAIT_MS = 200;
+/** The message waiting for the dialog: only the latest, because a second message replaces the first. @type {{ text: string, o: ToastOptions } | null} */
+let queued = null;
+let waiting = 0;
+
+function stopWaiting() {
+	clearInterval(waiting);
+	waiting = 0;
+	queued = null;
+}
+
+/** Each look: when the last dialog has closed, the waiting message is shown (its own time starts now, not before). */
+function release() {
+	if (dialogOpen()) return;
+	const q = queued;
+	stopWaiting();
+	if (q) present(q.text, q.o);
+}
+
+/**
+ * Show a message, one at a time (a second replaces the first). While a modal dialog is open it is held back until the
+ * dialog closes, as the one-time privacy notice already is (src/lib/state/stats.svelte.js), and only the latest message
+ * is kept; a message sent after the dialog has closed shows at once and drops one that was still waiting.
  * @param {string} text
- * @param {{ icon?: string, alert?: boolean }} [o]
+ * @param {ToastOptions} [o]
  */
 export function showToast(text, o = {}) {
+	stopWaiting();
+	if (dialogOpen()) {
+		queued = { text, o };
+		waiting = window.setInterval(release, DIALOG_WAIT_MS);
+		return;
+	}
+	present(text, o);
+}
+
+/**
+ * @param {string} text
+ * @param {ToastOptions} o
+ */
+function present(text, o) {
 	clearTimeout(hide);
 	toast.leaving = false;
 	toast.alert = !!o.alert;

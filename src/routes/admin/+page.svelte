@@ -378,6 +378,7 @@
 							<b class="big">{ver.newestPct}%</b> of the last 7 days were on the newest version, {ver.newest}.
 						</p>
 						<MeterRows
+							numeric
 							rows={ver.rows.map((r) => ({
 								key: r.key,
 								label: r.isNewest ? `${r.label} (newest)` : r.label,
@@ -578,7 +579,7 @@
 		.brand {
 			display: inline-flex;
 			align-items: center;
-			min-height: 44px;
+			min-height: var(--target-touch);
 		}
 	}
 	.with-icon {

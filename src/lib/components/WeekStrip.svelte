@@ -107,6 +107,8 @@
 		background: var(--ring-track);
 	}
 	.wk-cell .t {
+		font-family: var(--font-numeric);
+		font-variant-numeric: tabular-nums;
 		font-size: var(--type-fine);
 		font-weight: var(--fw-tap);
 		line-height: var(--leading-normal);

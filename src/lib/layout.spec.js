@@ -363,7 +363,7 @@ describe('the type step: the desktop column, and one rung up on a big window, th
 describe('controls on a fine pointer: 40px and the Body role, with no 44px minimum on a mouse', () => {
 	it('a field is 44px and 17px (the iOS zoom guard and a thumb) until a desktop with a mouse', () => {
 		const base = rule(app, '.input');
-		expect(base.get('min-height')).toBe('44px');
+		expect(base.get('min-height')).toBe('var(--target-touch)');
 		expect(base.get('font-size')).toBe('var(--type-body)'); // 17 wherever the roles are the phone's
 		const d = rule(app, '.input', [DESKTOP]);
 		expect(d.get('min-height')).toBe('var(--space-10)');
@@ -383,7 +383,7 @@ describe('controls on a fine pointer: 40px and the Body role, with no 44px minim
 		for (const [name, text] of sources)
 			for (const b of blocks(noComments(text)))
 				for (const [k, v] of decls(b.body))
-					if (/^min-(height|width)$/.test(k) && v === '44px') {
+					if (/^min-(height|width)$/.test(k) && v === 'var(--target-touch)') {
 						const touchOnly =
 							b.at.some((a) => /pointer: coarse/.test(a)) ||
 							(name === 'src/app.css' && b.sel === '.input');
@@ -430,7 +430,7 @@ describe('layout follows the width the page is given: container queries, at docu
 		const at = ['@media (min-width: 651px)', '@container month (max-width: 556px)'];
 		expect(rule(cal, '.clabel', at).get('display')).toBe('none');
 		const dot = rule(cal, '.evcount', at);
-		expect(dot.get('width')).toBe('6px');
+		expect(dot.get('width')).toBe('var(--dot-size)');
 		expect(dot.get('background')).toBe('var(--warning)');
 		// the same dot as the phone's own block
 		const phone = rule(cal, '.evcount', ['@media (max-width: 520px)']);
@@ -731,11 +731,25 @@ describe("the second pass: what a verifier found after the first: a tablet, a lo
 		expect(rule(rail, '.rail-row .r').get('overflow-wrap')).toBe('anywhere');
 	});
 
-	it('36px is one token, --control-h, and a button, an icon button, a nav link and the Today button take it', () => {
+	it('36px is one token, --control-h, and a compact button (so Today and the arrows too), an icon button and a nav link take it', () => {
 		expect(rootTokens.get('--control-h')).toBe('36px');
 		expect(rule(app, '.btn--icon').get('width')).toBe('var(--control-h)');
 		expect(rule(app, '.navbtn').get('min-height')).toBe('var(--control-h)');
-		expect(rule(cal, '.cal-today-btn', [DESKTOP]).get('min-height')).toBe('var(--control-h)');
+		// one fine-pointer height for every compact button, glass or solid: nothing else sets it, Today included
+		expect(rule(app, '.btn--compact').get('min-height')).toBe('var(--control-h)');
+		expect(rule(app, '.btn--compact').get('padding')).toBe('6px 12px');
+		expect(rule(cal, '.cal-today-btn', [DESKTOP]).has('min-height')).toBe(false);
+		// the default button is the README's 10px 20px, and a coarse pointer takes 44px for both (after the compact rule)
+		expect(rule(app, '.btn').get('padding')).toBe('var(--pad-control) var(--space-5)');
+		expect(rule(app, '.btn-primary').get('padding')).toBe('var(--pad-control) var(--space-5)');
+		expect(rootTokens.get('--pad-control')).toBe('10px');
+		const coarse = rule(app, '.btn', ['@media (pointer: coarse)']);
+		expect(coarse.get('min-height')).toBe('var(--target-touch)');
+		expect(appCss.indexOf('.btn--compact {')).toBeLessThan(
+			appCss.indexOf('@media (pointer: coarse) {\n\t.btn,')
+		);
+		// the number is a recorded decision
+		expect(read('docs/design-deviations.md')).toMatch(/Compact buttons are one height/);
 		// no raw 36px size is left in the app's sheet or the Calendar's (the What's-new icon tile is a tile, not a control)
 		expect(appCss).not.toMatch(/(?:width|height):\s*36px/);
 		expect(noComments(styleOf('src/routes/calendar/+page.svelte'))).not.toMatch(/36px/);
@@ -786,6 +800,40 @@ describe("the second pass: what a verifier found after the first: a tablet, a lo
 		expect(px('calc(var(--space-20) + var(--space-3))', space)).toBeGreaterThanOrEqual(
 			px(rootTokens.get('--toast-offset') ?? '', space)
 		);
+	});
+
+	it('Settings: the accent swatches are two sets that wrap between themselves (4 + 4), and a stacked row takes them apart', () => {
+		// the row takes what the label leaves and is never narrower than one set, so the real width decides: eight in one
+		// row when they fit beside the label, and when they do not the sets wrap, never six and two
+		const row = rule(settings, '.swatches');
+		expect(row.get('display')).toBe('flex');
+		expect(row.get('flex')).toBe('1 1 0');
+		expect(row.get('flex-wrap')).toBe('wrap');
+		expect(row.get('justify-content')).toBe('flex-end');
+		expect(row.get('gap')).toBe('var(--swatch-gap)');
+		const set = rule(settings, '.swatch-set');
+		expect(set.get('display')).toBe('flex');
+		expect(set.get('gap')).toBe('var(--swatch-gap)');
+		// a touch target has no gap between swatches (the 44px target is the spacing)
+		expect(rule(settings, '.swatches', ['@media (pointer: coarse)']).get('--swatch-gap')).toBe(
+			'0px'
+		);
+		// the phone's stacked row and a narrow column's are the row of eight (or the 4 x 2 grid) they always were
+		for (const at of [['@media (max-width: 520px)'], ['@container group (max-width: 420px)']]) {
+			const stacked = rule(settings, '.setting.stack .swatches', at);
+			expect(stacked.get('flex'), at[0]).toBe('initial');
+			expect(stacked.get('flex-wrap'), at[0]).toBe('nowrap');
+			expect(stacked.get('justify-content'), at[0]).toBe('space-between');
+			expect(rule(settings, '.setting.stack .swatch-set', at).get('display'), at[0]).toBe(
+				'contents'
+			);
+		}
+		// the 4 x 2 touch grid reads the touch target's token
+		expect(
+			rule(settings, '.setting.stack .swatches', [
+				'@media (max-width: 520px) and (pointer: coarse)'
+			]).get('grid-template-columns')
+		).toBe('repeat(4, var(--target-touch))');
 	});
 
 	it("the accent swatch's focus ring is drawn on ::after, just outside the ring that marks it chosen", () => {

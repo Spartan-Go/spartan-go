@@ -205,7 +205,8 @@ export function weekStrip(today) {
  * @param {StageModel} M @param {Ymd} today
  */
 export function facts(M, today) {
-	/** @type {{k:string,v:string,w:string,ws?:string}[]} */
+	/** `num`: the value is a time or a date (a figure), so it is set in the numeric face; a name (a class, a holiday) is not.
+	 * @type {{k:string,v:string,w:string,ws?:string,num?:true}[]} */
 	const cells = [];
 	const nxt = M.periods.find((x) => !x.passing && x.start > M.nowMin);
 	if (nxt) {
@@ -233,12 +234,18 @@ export function facts(M, today) {
 		});
 	}
 	if (M.real.length)
-		cells.push({ k: 'Out at', v: fmtTime(M.dayEnd), w: M.real.length + ' periods today' });
+		cells.push({
+			k: 'Out at',
+			v: fmtTime(M.dayEnd),
+			w: M.real.length + ' periods today',
+			num: true
+		});
 	else if (M.next)
 		cells.push({
 			k: 'Out at',
 			v: fmtTime(M.next.dayEnd),
-			w: 'on ' + relativeDayName(M.next.y, M.next.m, M.next.d, M.next.days)
+			w: 'on ' + relativeDayName(M.next.y, M.next.m, M.next.d, M.next.days),
+			num: true
 		});
 
 	// Only mention the day after if it changes shape; otherwise the next day off.
@@ -270,7 +277,8 @@ export function facts(M, today) {
 			cells.push({
 				k: 'Next day off',
 				v: generic ? dateStr : named,
-				w: generic ? when : dateStr + ' · ' + when
+				w: generic ? when : dateStr + ' · ' + when,
+				...(generic ? { num: /** @type {const} */ (true) } : {})
 			});
 		}
 	}
@@ -281,7 +289,8 @@ export function facts(M, today) {
 			cells.push({
 				k: 'Summer',
 				v: fmtDate(last.y, last.m, last.d, { month: 'short', day: 'numeric' }),
-				w: 'in ' + sd + ' school day' + (sd === 1 ? '' : 's')
+				w: 'in ' + sd + ' school day' + (sd === 1 ? '' : 's'),
+				num: true
 			});
 	}
 	return cells.slice(0, 4);

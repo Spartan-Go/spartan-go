@@ -247,7 +247,9 @@
 						data-glass-interact
 						aria-expanded={showAll}
 						onclick={() => (showAll = !showAll)}
-						><span>{showAll ? 'Show fewer' : `Show all ${events.length} events`}</span></button
+						><span
+							>{#if showAll}Show fewer{:else}Show all <span class="digits">{events.length}</span> events{/if}</span
+						></button
 					>
 				{/if}
 			{/if}
@@ -452,6 +454,8 @@
 	/* The word only appears on days that are NOT what that weekday usually is. */
 	.clabel {
 		margin-top: auto;
+		font-family: var(--font-numeric);
+		font-variant-numeric: tabular-nums;
 		font-size: var(--font-size-2xs);
 		font-weight: var(--fw-tap);
 		line-height: var(--leading-snug);
@@ -507,7 +511,7 @@
 			   transfer to width and the cells would overlap at 320px. */
 			width: 100%;
 			aspect-ratio: 1/1;
-			min-height: 44px;
+			min-height: var(--target-touch);
 			padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
 			border-radius: max(0px, calc(var(--radius-lg) - var(--p))); /* 20 - 8 = 12 */
 		}
@@ -528,8 +532,8 @@
 			bottom: var(--space-1);
 			right: var(--space-1);
 			min-width: 0;
-			width: 6px;
-			height: 6px;
+			width: var(--dot-size);
+			height: var(--dot-size);
 			padding: 0;
 			background: var(--warning);
 			font-size: 0;
@@ -632,8 +636,8 @@
 	.dd-events li:before {
 		content: '';
 		flex: 0 0 auto;
-		width: 6px;
-		height: 6px;
+		width: var(--dot-size);
+		height: var(--dot-size);
 		border-radius: var(--radius-pill);
 		background: var(--warning);
 		margin-top: var(--space-2);
@@ -644,7 +648,7 @@
 		/* A 28px target with a pointer (the system's pointer size); touch gets the padded block below. */
 		display: inline-flex;
 		align-items: center;
-		min-height: 28px;
+		min-height: var(--target-pointer);
 		cursor: pointer;
 		border-radius: var(--radius-xs);
 		color: var(--link);
@@ -765,8 +769,8 @@
 				bottom: var(--space-1);
 				right: var(--space-1);
 				min-width: 0;
-				width: 6px;
-				height: 6px;
+				width: var(--dot-size);
+				height: var(--dot-size);
 				padding: 0;
 				background: var(--warning);
 				font-size: 0;
@@ -807,8 +811,6 @@
 		}
 		.cal-today-btn {
 			margin-right: 0;
-			/* the same height as the arrow buttons beside it (.btn--icon) */
-			min-height: var(--control-h);
 		}
 		.dd-day {
 			font-size: var(--font-size-xl);

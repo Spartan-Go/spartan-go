@@ -49,7 +49,8 @@ src/lib/            glass-interact.js (press glass, vendored), toast.svelte.js (
                     changelog.js (the update log and the card's text),
                     whatsnew.js (which update gets a card: pure, tested),
                     hero.js (the Home title's length tiers), callout.js (the bold lead clause of a Callout),
-                    radio-group.js (arrow keys for segmented controls and swatches), switch.svelte.js and
+                    radio-group.js (arrow keys for segmented controls and swatches), focus-reveal.js (keyboard focus
+                    scrolls a sideways row, the Ask chips, to show the whole chip), switch.svelte.js and
                     components/Switch.svelte (the Settings Switch), ai/model-label.js (the model named under an
                     Ask reply), schedule/daylabel.js (a day in words for a screen reader),
                     ds-tokens-v19.json (the design system's token values, a test fixture for chrome.spec.js)
@@ -94,6 +95,11 @@ hand-off (do not edit its logic, re-copy it). The production minifier must keep 
 `-webkit-backdrop-filter` (written first) and `backdrop-filter` in every rule, so after a CSS change
 check the built CSS (`build/_app/immutable/assets/*.css`), not just the dev server: the counts of
 `-webkit-backdrop-filter` and `backdrop-filter` must match, with the prefixed form first in each rule.
+
+**Sizes are tokens:** a touch target is `--target-touch` (44px), a pointer target `--target-pointer` (28px), a button, an icon
+button and a nav link with a pointer `--control-h` (36px, compact buttons included: `docs/design-deviations.md`), an event dot
+`--dot-size`, and the system's control padding `--pad-control` (10px) and `--field-pad-x` (14px). `src/lib/sizes.spec.js` reads every
+stylesheet and fails if a literal `44px` or `28px` comes back, or a listed declaration takes a raw size again.
 Under reduced transparency or more contrast every glass surface becomes the 97% `--modal-bg`.
 
 **Fonts:** the design system's two variable faces, kept on the site and never fetched from another one.
@@ -103,8 +109,9 @@ under a role name, not a third family). The reason is in the files: Quicksand's 
 (0.363 to 0.614 em) and neither font has a `tnum` feature, so a ticking number in Quicksand jitters, while Nunito's
 ten digits are exactly 0.600 em wide at every weight (`src/lib/fonts.spec.js` reads that from the font bytes). So every
 `font-variant-numeric: tabular-nums` rule also sets `font-family: var(--font-numeric)`, and a test fails if one does
-not; set a new number that changes in place or sits in a column the same way. `--font-rounded` keeps the system
-stack for anything that wants it. **Delivery:** `src/app.css` declares the `@font-face` rules as the design system does
+not; set a new number that changes in place or sits in a column the same way (a figure inside a label, such as the count in
+"Show all 50 events", is `<span class="digits">`). `--font-rounded` keeps the system stack for anything that wants it (nothing
+reads it today: the system declares it, so the app does too). **Delivery:** `src/app.css` declares the `@font-face` rules as the design system does
 (`font-display: swap`), Vite hashes the files into `_app/immutable/assets/`, which the Netlify adapter serves
 `public, immutable, max-age=31536000` (nothing to add in `netlify.toml`, and a replaced file cannot be served stale
 because its name changes); `src/hooks.server.js` turns on SvelteKit's font preload, so every prerendered page has a
@@ -127,9 +134,14 @@ numbers does not change with it). **The glass edge:** a variable font is built f
 overlap (the 5, the 4, the m, the n). The edge is now a copy of the character behind the glyph (`.g::before` from
 `data-ch`, stroked at twice `--clock-edge-w`, painted under the glyph's own opaque fill), so only the outer half shows,
 in `--clock-glass-edge` (the design system's `--glass-border-clear`, and 0.30 instead of 0.18 in dark, where an
-outside-only edge at 0.18 is the same grey as the fill and cannot be seen). While a glyph rolls (about 0.35 s) and for the
-outgoing ghost it falls back to the plain stroke, spikes and all (the hide rule is `.g:not(.ghost)::before`: a ghost has
-no text of its own, it is drawn by its `::before`, and hiding that made every leaving digit vanish on the first frame).
+outside-only edge at 0.18 is the same grey as the fill and cannot be seen). **While a glyph rolls** (about 0.35 s) **and for
+the outgoing ghost there is no rim at all**: a rolling glyph is a stacking context, so the copy behind it would paint over
+its fill, and the plain stroke they used to fall back to showed every overlap as a seam (a triangle on the 5, a line inside
+the 9, a rectangle on the e, at 60, 120, 200 and 300 ms of the roll). The copy is made transparent while the slot rolls
+(`opacity: 0`, not `display: none`, so it can fade) and comes in over `--clock-rim-ms` (120 ms) when the slot settles; with
+reduced motion it just appears. The rule for the copy is `.g:not(.ghost)::before`: a ghost has no text of its own, it is
+drawn by its `::before`, and hiding that made every leaving digit vanish on the first frame. `scripts/clock-smoke.mjs`
+freezes the roll at those four times at 2x and takes each frame twice, as drawn and with every rim removed: the same pixels.
 **Paint room:** the glass digits are `background-clip: text`, which paints only inside the border box, and a glyph's box
 is its advance less the tightest tracking. Nunito's 4 passes it by 0.0193 em at 800 (2.9 px at 150 px; no other glyph the
 clock sets does), so the crossbar's fill ended in a vertical cut while the edge went on round it. Each glass `.g` has

@@ -98,10 +98,6 @@
 		"tint-accent": "rgba(0, 113, 227, 0.22)",
 		"tint-danger": "rgba(255, 59, 48, 0.22)",
 		"tint-success": "rgba(52, 199, 89, 0.22)",
-		"film": {
-			"light": "rgba(255, 255, 255, 0.07)",
-			"dark": "rgba(255, 255, 255, 0.05)"
-		},
 		"film-hover": {
 			"light": "rgba(255, 255, 255, 0.12)",
 			"dark": "rgba(255, 255, 255, 0.09)"

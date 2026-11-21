@@ -22,6 +22,7 @@ import { ondevice } from './state/ondevice.svelte.js';
 import { statsUi } from './state/stats.svelte.js';
 import { ui } from './state/ui.svelte.js';
 import { GLYPHS } from './icons.js';
+import { ACCENTS } from '#lib/schedule/data.js';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (/** @type {string} */ rel) => readFileSync(path.join(root, rel), 'utf8');
@@ -171,6 +172,16 @@ describe('the Settings page', () => {
 		expect(radios.filter((r) => r.tabindex === '0')).toHaveLength(1);
 	});
 
+	it('lays the eight swatches out as two even sets of four, in document order, so a wrap is always 4 + 4', () => {
+		const m = /<div class="swatches[^"]*" role="radiogroup"[^>]*>([\s\S]*?)<\/div>/.exec(html);
+		const sets = (m?.[1] ?? '').split('<span class="swatch-set').slice(1);
+		expect(sets).toHaveLength(2);
+		expect(sets.map((x) => tags(x, 'button').length)).toEqual([4, 4]);
+		// the order of the radios is the order of the accents, whichever set they are in
+		const all = tags(m?.[1] ?? '', 'button').map((b) => b.a['aria-label']);
+		expect(all).toEqual(Object.keys(ACCENTS));
+	});
+
 	it('shows "Ready" as a success Badge with an icon (a word and an icon, 12% success tint)', () => {
 		// The icon is a span of its own (the system's 1em box), so read up to the word, not to the first </span>.
 		const m = /<span class="badge badge--success[^"]*">([\s\S]*?Ready)<\/span>/.exec(html);
@@ -222,8 +233,9 @@ describe('the Settings page', () => {
 	it('uses a 28px swatch target for a pointer and the system focus ring, drawn outside the selected ring', () => {
 		const s = style('src/routes/settings/+page.svelte');
 		const b = rule(s, '.swatch-btn');
-		expect(decl(b, 'width')).toBe('28px');
-		expect(decl(b, 'height')).toBe('28px');
+		expect(decl(b, 'width')).toBe('var(--target-pointer)');
+		expect(decl(b, 'height')).toBe('var(--target-pointer)');
+		expect(css).toMatch(/--target-pointer:\s*28px/);
 		expect(decl(rule(s, '.swatch-btn:focus-visible::after'), 'box-shadow')).toBe(
 			'var(--focus-ring)'
 		);
@@ -279,7 +291,12 @@ describe('the input recipes (components/text-field)', () => {
 	it('has the search capsule: a pill field with a 16px glyph in its left edge', () => {
 		expect(decl(rule(css, '.input--search'), 'border-radius')).toBe('var(--radius-pill)');
 		expect(decl(rule(css, '.search > .icon'), 'font-size')).toBe('var(--icon-size-sm)');
-		expect(decl(rule(css, '.search > .icon'), 'left')).toBe('14px');
+		// the glyph sits where a field's text starts: the field's inline padding, a token
+		expect(decl(rule(css, '.search > .icon'), 'left')).toBe('var(--field-pad-x)');
+		expect(decl(rule(css, '.input'), 'padding')).toBe('var(--pad-control) var(--field-pad-x)');
+		expect(decl(rule(css, '.input--search'), 'padding-inline')).toBe(
+			'var(--space-10) var(--space-4)'
+		);
 	});
 });
 
@@ -521,7 +538,10 @@ describe('the Calendar page', () => {
 	it('keeps "Show all N events" in the page, with aria-expanded and a way back', () => {
 		expect(src).toMatch(/aria-expanded=\{showAll\}/);
 		expect(src).toContain('onclick={() => (showAll = !showAll)}');
-		expect(src).toContain("showAll ? 'Show fewer'");
+		// the button's words flip with the state ("Show fewer" when open), and the count in them is set in the figure face
+		expect(src).toMatch(
+			/\{#if showAll\}Show fewer\{:else\}Show all <span class="digits">\{events\.length\}<\/span> events\{\/if\}/
+		);
 		expect(src).toMatch(/\{#if events\.length > EVENTS_SHOWN\}/); // not removed once it is open
 	});
 	it('names the month arrows with a tooltip', () => {

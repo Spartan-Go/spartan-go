@@ -214,6 +214,22 @@ describe('the flat glass is built the way the photo glass is: an opaque glyph, a
 			'-webkit-text-stroke: calc(2 * var(--clock-edge-w)) var(--clock-flat-edge)'
 		);
 	});
+	it('a rolling or leaving glyph has no rim at all (a direct text stroke showed the overlaps as seams); it fades in on settling', () => {
+		// settled: opaque, and coming in over the rim token
+		const r = at(F + ' .g:not(.ghost)::before');
+		expect(r).toContain('opacity: 1');
+		expect(r).toContain('transition: opacity var(--clock-rim-ms) var(--ease)');
+		// rolling: the copy is transparent and takes no transition, so the rim is gone from the first frame
+		const rolling = at(F + ' .glyph[data-rolling] .g:not(.ghost)::before');
+		expect(rolling).toContain('opacity: 0');
+		expect(rolling).toContain('transition: none');
+		expect(rolling).not.toContain('display');
+		// nothing strokes the glyph itself any more: there is no rule for the ghost or for a rolling glyph, on either ground
+		expect(flat).not.toContain(F + ' .g.ghost');
+		expect(flat).not.toContain(F + ' .glyph[data-rolling] .g {');
+		expect(flat).not.toMatch(/\.g\.ghost[^{]*\{[^}]*text-stroke/);
+		expect(flat).not.toMatch(/\[data-rolling\] \.g\s*\{[^}]*text-stroke/);
+	});
 	it('the run has the soft shadow, and the paint box has room for the 4 crossbar as on the photo glass', () => {
 		expect(at(F + ' .run')).toContain('drop-shadow(');
 		expect(at(F + ' .g')).toContain('padding-inline-end: var(--clock-glass-room)');
