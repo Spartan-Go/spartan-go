@@ -4437,7 +4437,6 @@ function nowEdge(S) {
 		return 'Passing — ' + nameOf(S.nxt) + ' starts in ' + dur(S.nxt.start - m) + '.';
 	return null;
 }
-/** " Rm 204 · Mr. Lee." @param {Period} p */
 /**
  * How long to a bell, in words: whole minutes (rounded up) from a minute on ("in 50 min", "in 1h 45m"), seconds only in
  * the last minute ("in 45 sec"), the way the Home countdown counts. The answer is text that stays on the screen, so a
@@ -4449,6 +4448,7 @@ function inText(mins) {
 	return c.main + ' ' + c.tail;
 }
 
+/** " Rm 204 · Mr. Lee." @param {Period} p */
 const roomTail = (p) => (roomLine(p) ? ' ' + roomLine(p) + '.' : '');
 /** @param {string} key */
 const roomOf = (key) => customMeta[key]?.room || '';
