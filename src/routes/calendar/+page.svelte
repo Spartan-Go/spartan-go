@@ -140,6 +140,8 @@
 					class:sel={isSel(c.d)}
 					class:weekend={c.weekend}
 					class:quiet={c.quiet}
+					aria-current={c.today ? 'date' : undefined}
+					aria-pressed={isSel(c.d)}
 					aria-label={fmtDate(month.year, month.month0 + 1, c.d, {
 						weekday: 'long',
 						month: 'long',

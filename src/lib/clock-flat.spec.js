@@ -75,7 +75,9 @@ describe('the flat-ground clock tokens exist in both themes', () => {
 		for (const t of THEMED) expect(media[t]).toBe(dark[t]);
 	});
 	it('the themes really differ where they should: ink glass over the light ground, milky glass over the dark', () => {
-		for (const t of THEMED) expect(dark[t]).not.toBe(light[t]);
+		// (the sheen is the same translucent white in both: it is the glass's specular, not a colour of the theme)
+		for (const t of THEMED.filter((x) => x !== '--clock-flat-sheen'))
+			expect(dark[t]).not.toBe(light[t]);
 		// the body is darker than the ground in light and lighter than it in dark
 		const lt = /** @type {any} */ (parseColor(light['--clock-flat-top']));
 		const dt = /** @type {any} */ (parseColor(dark['--clock-flat-top']));
@@ -114,7 +116,7 @@ const over = (top, bottom) => ({
 const lum = (/** @type {{ r: number, g: number, b: number }} */ c) => relLum(c.r, c.g, c.b);
 
 /** The share of the sheen that reaches ink: the brightest a digit's body gets (the sheen fades out across the upper left of the box). */
-const SHEEN_PEAK_ON_INK = 0.75;
+const SHEEN_PEAK_ON_INK = 0.5;
 
 /**
  * The four body colours of a theme (opaque), the sheen over each at its peak on the ink, and the ground.

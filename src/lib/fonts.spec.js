@@ -782,7 +782,9 @@ describe('the service worker keeps the fonts for offline use', () => {
 			'/settings': page('')
 		});
 		expect(files).toContain(nodes('1.B1'));
-		expect(files).toContain(nodes('0.A0'));
+		// only the error page's node: the other nodes are the pages' own (preloaded), and one is the owner's dashboard
+		expect(files).not.toContain(nodes('0.A0'));
+		expect(files).not.toContain(nodes('2.C2'));
 	});
 
 	it('still installs when a node the entry file names cannot be fetched', async () => {

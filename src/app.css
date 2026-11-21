@@ -177,16 +177,16 @@
 	   page's 0 6px 14px, a little deeper). The `min` / `sec` tail has the same recipe one step lighter.
 	   Contrast, body against the ground (src/lib/clock-flat.spec.js recomputes it from these very tokens, and
 	   scripts/clock-smoke.mjs reads it from the drawn pixels):
-	     light  ground #f5f5f7: body #464a5c at the top = 8.0:1, #262837 at the foot = 13.5:1; tail #5d627a = 5.6:1,
-	            #3d4157 = 9.6:1.   dark  ground #1c1c1e: body #cfd4e6 = 11.5:1, #9aa2bd = 6.7:1; tail #a3abc4 = 7.5:1,
+	     light  ground #f5f5f7: body #59607a at the top = 5.7:1, #343852 at the foot = 10.5:1; tail #5f6580 = 5.3:1,
+	            #484d66 = 7.6:1.   dark  ground #1c1c1e: body #cfd4e6 = 11.5:1, #9aa2bd = 6.7:1; tail #a3abc4 = 7.5:1,
 	            #838ba6 = 5.0:1.
 	   The rim is a light, not an ink: it is the glass's lit edge, so it reads as a highlight on the dark body in light
 	   and on the milky body in dark; the digit's shape is carried by the body, never by the rim. */
-	--clock-flat-top: #464a5c;
-	--clock-flat-bottom: #262837;
-	--clock-flat-top-tail: #5d627a;
-	--clock-flat-bottom-tail: #3d4157;
-	--clock-flat-sheen: rgba(255, 255, 255, 0.34);
+	--clock-flat-top: #59607a;
+	--clock-flat-bottom: #343852;
+	--clock-flat-top-tail: #5f6580;
+	--clock-flat-bottom-tail: #484d66;
+	--clock-flat-sheen: rgba(255, 255, 255, 0.5);
 	--clock-flat-edge: rgba(255, 255, 255, 0.95);
 	--clock-flat-shadow: rgba(0, 0, 0, 0.28);
 	--clock-flat-lift: 6px;
@@ -730,6 +730,19 @@ i {
 		outline-offset: 2px;
 	}
 }
+/* The day bar, its marker, the week's day bars and the period's progress are drawn with background colours, which forced
+   colors replaces with the ground: the bar and the bars vanished. They carry meaning (where the day is, which days are
+   unusual), so they keep their own colours there, as a chart does. */
+@media (forced-colors: active) {
+	.stage-rail,
+	.stage-rail i,
+	.stage-rail .nowmark,
+	.wk-cell .bar,
+	.rail-prog,
+	.rail-prog > i {
+		forced-color-adjust: none;
+	}
+}
 /* The page itself takes focus (tabindex -1) when the skip link is used or a page heading is focused: it is a place to
    start reading from, not a control, so it takes no ring. */
 main:focus-visible {
@@ -778,6 +791,7 @@ main:focus-visible {
 	width: 88%;
 	height: 88%;
 }
+/* The design system's own rule (foundations/icons), verbatim. */
 .icon svg [opacity] {
 	opacity: var(--icon-tone-secondary) !important;
 }
@@ -1384,32 +1398,6 @@ textarea {
 .input--search {
 	border-radius: var(--radius-pill);
 	padding-inline: 40px 16px;
-}
-
-/* ===== CALLOUT (components/callout) — an inline note: a 3px coloured left edge and a faint tint of the same
-   colour (6% accent, 10% warning, 8% danger). Open with a bold lead clause. role="note", or role="alert" for
-   an error that appears after an action. No buttons in it, and never for a toast. ===== */
-.callout {
-	--c: var(--accent);
-	--pct: 6%;
-	padding: var(--space-4) var(--space-5);
-	border-radius: var(--radius-sm);
-	border-left: 3px solid var(--c);
-	background: color-mix(in srgb, var(--c) var(--pct), transparent);
-	font-size: var(--font-size-md);
-	font-weight: var(--fw-small);
-	line-height: var(--leading-relaxed);
-}
-.callout--warn {
-	--c: var(--warning);
-	--pct: 10%;
-}
-.callout--danger {
-	--c: var(--danger);
-	--pct: 8%;
-}
-.callout strong {
-	font-weight: var(--fw-tap);
 }
 
 /* ===== MESSAGE BUBBLE (components/message-bubble) — the AI reply is bare text on the ground: at most 90% wide,
@@ -2174,6 +2162,12 @@ body:has(dialog[open]) {
 [data-wallpaper]:not([data-theme$='dark']) .glass.modal {
 	--g-tint: var(--glass-dialog-photo-light);
 }
+/* Over a photo, in either theme, a link in a dialog is the primary ink, underlined (the dark dialog's blue link measured
+   3.3:1 over a bright photo; the tint cannot be raised without making the dialog opaque, as the plates found). */
+[data-wallpaper] .glass.modal {
+	--link: var(--text-primary);
+	--accent-text: var(--text-primary);
+}
 
 /* THE PLATES. Bare copy that would sit straight on the photo (the Home hero, a page title, a section
    caption) sits on Regular glass instead: the design system's glass cards over imagery, with the label
@@ -2272,6 +2266,9 @@ body:has(dialog[open]) {
 	animation: stageBreathe 2.4s var(--ease) infinite;
 }
 .stage-clock-label {
+	/* Its own stacking, above the glyph slots it is pulled up under: in forced colors the digits' text backplate covered it. */
+	position: relative;
+	z-index: 1;
 	font-size: var(--type-hero-label);
 	font-weight: var(--fw-small);
 	line-height: var(--leading-fine);
@@ -2395,8 +2392,8 @@ body:has(dialog[open]) {
 /* GLASS: digits cut out of the photo. The glyph paints, from the top: the glass tint, the theme's wash (the
    ground it copies is the photo UNDER the wash, which is what the real page shows), then the photo itself,
    enlarged 1.15x about the digits' centre by src/lib/glass-ground.js (--ground-*, --slot-*). The tint and wash
-   are the reference's flat-colour layers (a gradient of one colour), the only gradient in the system; the
-   photo is a blob: URL set through the CSSOM. Edge 1.5px and a soft shadow around the whole run. */
+   are the reference's flat-colour layers (a gradient of one colour); the flat ground's digits use real gradients, a
+   recorded deviation (D4, docs/design-deviations.md); the photo is a blob: URL set through the CSSOM. Edge 1.5px and a soft shadow around the whole run. */
 .stage-clock[data-clock-style='glass'] {
 	font-size: var(--clock-fit-glass, var(--clock-glass-min));
 	font-weight: var(--fw-clock-glass);
@@ -2642,7 +2639,7 @@ body:has(dialog[open]) {
 		opacity: 1;
 	}
 	50% {
-		opacity: 0.72;
+		opacity: 0.82; /* the grey tail holds 3:1 at its faintest (0.72 measured 2.8:1 on the light ground) */
 	}
 }
 @keyframes spin {

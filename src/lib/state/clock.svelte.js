@@ -7,12 +7,40 @@ import { partsInTZ } from '#lib/schedule/time.js';
  */
 export const clock = $state({ now: Date.now() });
 
+/** How long after a whole second the tick lands: late enough that a timer firing a little early still reads the new
+ *  second, early enough that the display and the bell flip are within a few hundredths of the real second. */
+export const LEAD_MS = 20;
 /** @type {ReturnType<typeof setInterval> | undefined} */
 let timer;
+let aligned = false;
+function tick() {
+	clock.now = Date.now();
+	if (aligned) return;
+	// A timer started at any moment keeps that moment's phase forever, so the seconds countdown lagged the real second
+	// by 0 to 999 ms, and a tick landing a hair either side of a boundary showed N-2 and then N-2 again. Once, move the
+	// interval's phase onto the wall second (school-zone seconds are UTC seconds): the next tick is LEAD_MS after the
+	// next whole second, and every one after it is a second later.
+	aligned = true;
+	clearInterval(timer);
+	timer = setTimeout(
+		() => {
+			tick();
+			timer = setInterval(tick, 1000);
+		},
+		1000 - (clock.now % 1000) + LEAD_MS
+	);
+}
 export function startClock() {
 	if (timer) return;
 	clock.now = Date.now();
-	timer = setInterval(() => (clock.now = Date.now()), 1000);
+	timer = setInterval(tick, 1000);
+	// A tab that was hidden has had its timers throttled, which moves the phase: align again when it is back.
+	if (typeof document !== 'undefined')
+		document.addEventListener('visibilitychange', () => {
+			if (document.hidden) return;
+			clock.now = Date.now();
+			aligned = false;
+		});
 }
 
 /** Wall-clock parts in school time, re-read every tick. */

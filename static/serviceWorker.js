@@ -33,13 +33,14 @@ async function precache() {
 // the others (0, 2, 4, 5), so an app installed and then opened offline at once had its HTML and most of its code and
 // still came up blank ("Failed to fetch dynamically imported module .../nodes/1..."); it only worked after a second
 // online visit had cached that node on the way past. The app's entry file lists every node it can load, so the nodes
-// are read from there and added, one by one and best effort like the fonts.
+// are read from there. Only node 1 is added (SvelteKit's error page node, always 1): the pages preload the others
+// themselves, and the owner's dashboard is another node that no student's phone needs. Best effort, like the fonts.
 async function precacheNodes(c, code) {
 	for (const path of code.filter((u) => /\/entry\/app\.[^/]+\.js$/.test(u))) {
 		const res = await c.match(location.origin + path);
 		const js = res ? await res.text() : '';
 		const nodes = new Set();
-		for (const m of js.matchAll(/nodes\/\d+\.[\w-]+\.js/g)) nodes.add('/_app/immutable/' + m[0]);
+		for (const m of js.matchAll(/nodes\/1\.[\w-]+\.js/g)) nodes.add('/_app/immutable/' + m[0]);
 		await Promise.all(
 			[...nodes].map(async (u) => {
 				if (!(await c.match(location.origin + u))) await c.add(u).catch(() => {});

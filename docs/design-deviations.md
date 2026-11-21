@@ -30,6 +30,26 @@ the app defines, in both themes; the focus ring; the icon box; the toast; the sk
   photo. Measured over calm, bright and busy photos in both themes, every plate label is 4.5:1 or better at the 5th
   percentile.
 
+## D4. The Home countdown on the flat ground is tinted glass with gradients (owner request)
+
+- System: `glass/text` cuts the digits from a magnified copy of the ground under a light tint, with flat colour layers
+  only; `foundations` and the anti-slop list ban gradient text and decorative gradients.
+- App, with no wallpaper: a light tint over a flat `#f5f5f7` or `#1c1c1e` is invisible, so the digits are tinted glass,
+  filled by two real gradients cut to the glyph with `background-clip: text` (a diagonal white sheen over a vertical body
+  gradient, ink glass in light and milky glass in dark), with the lit rim as a stroked copy behind the glyph and a soft
+  shadow. The gradients are the glass material (its thickness and its specular), not decoration. Body contrast against
+  the ground: 5.7:1 to 10.5:1 in light and 6.7:1 to 11.5:1 in dark at rest; at least 3:1 (large text) where the sheen is
+  brightest; the `min` / `sec` tail 5.3:1 to 7.6:1 and 7.4:1 to 5.0:1. Measured as drawn by `scripts/clock-smoke.mjs`.
+- Where: the `--clock-flat-*` tokens and the flat glass rules in `src/app.css`; `src/lib/clock-flat.spec.js`.
+- If you would rather not deviate: a flat single-colour body with no gradient layers is the alternative.
+
+## D3b. A dialog's links over a wallpaper are the primary ink
+
+- System: links are `--link`, the accent.
+- App, only while a wallpaper is on: inside a dialog the link and accent text are `--text-primary` (underlined, as every
+  link is in running text), because the dark dialog's blue link measured 3.3:1 over a bright photo and the tint cannot be
+  raised further without making the dialog opaque (the same finding as D3's plates).
+
 ## Smaller ones
 
 | Where | System | App | Why |
@@ -59,8 +79,9 @@ the app defines, in both themes; the focus ring; the icon box; the toast; the sk
 
 ## Token aliases kept for older code
 
-`--tint-neutral` (is `--glass-btn-base`), `--film` (`--glass-btn-film`), `--film-filter` (`--glass-btn-filter`). The
-system names are primary. Removed because nothing read them: `--glass-edge`, `--on-accent`, `--text`, `--text-2`,
+`--tint-neutral` (is `--glass-btn-base`) is read by the button rules. `--film` (`--glass-btn-film`) and `--film-filter`
+(`--glass-btn-filter`) are kept as aliases of the system names but no rule reads them any more: they can go the next time
+the tokens are touched. The system names are primary. Removed because nothing read them: `--glass-edge`, `--on-accent`, `--text`, `--text-2`,
 `--text-3`. After merging branches, `chrome.spec.js` fails if any `var(--x)` in the app has no definition.
 
 ## Tokens the system defines that the app leaves out on purpose

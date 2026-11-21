@@ -45,10 +45,14 @@ src/lib/ai/         the Ask prompt, answer validator and cleaner, shared by the
 src/lib/components/ Stage, day rail, week strip, AI panel, modals, Toast, Wallpaper
                     (the fixed photo layer behind the app), WhatsNew (the
                     first-open card after a medium or large update)
-src/lib/            glass-interact.js (press glass, vendored)
-                    (the Settings switch drag), toast.svelte.js (the toast state),
+src/lib/            glass-interact.js (press glass, vendored), toast.svelte.js (the toast state),
                     changelog.js (the update log and the card's text),
-                    whatsnew.js (which update gets a card: pure, tested)
+                    whatsnew.js (which update gets a card: pure, tested),
+                    hero.js (the Home title's length tiers), callout.js (the bold lead clause of a Callout),
+                    radio-group.js (arrow keys for segmented controls and swatches), switch.svelte.js and
+                    components/Switch.svelte (the Settings Switch), ai/model-label.js (the model named under an
+                    Ask reply), schedule/daylabel.js (a day in words for a screen reader),
+                    ds-tokens-v19.json (the design system's token values, a test fixture for chrome.spec.js)
 src/lib/server/     server-only: iCal parsing, the free AI provider chain, and the usage counters
                     (stats.js: the rules, pure and tested; statsStore.js: Netlify Blobs on Netlify, files
                     under .stats-dev/ everywhere else; statsService.js: what is written; statsHttp.js)
@@ -63,6 +67,10 @@ scripts/            seed-stats.mjs (fake usage counts for trying the dashboard: 
                     clock-smoke.mjs and layout-smoke.mjs (real-Chrome checks of the countdown and of the desktop layout,
                     against the production build: `CDP_PORT=9631 node scripts/layout-smoke.mjs http://127.0.0.1:4311`)
 src/lib/assets/fonts/ the two font files; static/licenses/OFL.txt is their licence
+docs/               design-deviations.md (every place the app knowingly differs from the design system, with the
+                    numbers), privacy.md (for the school's IT team), local-engine-spec.md (the Ask engine),
+                    google-integrations.md; stage-spec.md and design-audit.md are HISTORICAL (the v2.1 design notes
+                    and the v19 migration audit: they use token names that no longer exist)
 static/             icons, manifest, and the service worker (offline support)
 ```
 
@@ -101,7 +109,7 @@ stack for anything that wants it. **Delivery:** `src/app.css` declares the `@fon
 `public, immutable, max-age=31536000` (nothing to add in `netlify.toml`, and a replaced file cannot be served stale
 because its name changes); `src/hooks.server.js` turns on SvelteKit's font preload, so every prerendered page has a
 `<link rel="preload" as="font" crossorigin>` for each; `static/serviceWorker.js` keeps them for offline use (it finds
-them in the cached pages and in the cached stylesheet; the cache is `spartan-go-v5`, and its name must go up whenever
+them in the cached pages and in the cached stylesheet; the cache is `spartan-go-v6`, and its name must go up whenever
 the shell changes). The countdown measures its own digits, so `src/lib/state/fonts.svelte.js` makes it measure again when
 a font arrives late. **Weights** are General's (400, 400, 600, 600, 700, 700) except `--fw-small: 500`: Quicksand at 400
 has about 27% less ink than the system face it replaced (0.156 against 0.214 over the same line at 26 px in Chrome) and is
@@ -154,7 +162,7 @@ which is Adaptive glass's rule (the smallest tint that reaches 4.5:1 against the
 the worst possible photo, so it never has to measure the image; (3) copy on glass is `--text-primary`
 (secondary and accent text are remapped to it inside these surfaces, as in dialogs), and (4) content cards
 stay solid and are never put on a plate. Dialogs keep their own 70% tint over the scrim, and the Ask field
-is a solid capsule inside its solid card. **The Home countdown** counts whole minutes, rounded up (`countdownParts` in `src/lib/schedule/time.js`: `12 min`, `1h 05m`,
+is a solid capsule inside its solid card. Every place the app knowingly differs from the design system is listed, with its numbers, in `docs/design-deviations.md`. **The Home countdown** counts whole minutes, rounded up (`countdownParts` in `src/lib/schedule/time.js`: `12 min`, `1h 05m`,
 `1d 16h`; the text changes once a minute and the element is untouched on the other 59 ticks), and counts SECONDS only in the
 last minute (`bigCountdownParts` and `bigCountdownSpoken`, asked for through `clockModel(M, { seconds: true })`, which only
 the Stage does: the "Next ... in 56 min" fact, Coming up and the briefing keep the minutes-only functions). The sequence, for
@@ -427,7 +435,7 @@ Students already have data saved and the app installed, so these stay fixed:
 - `spartan.wallpaper` is one data URL string (not JSON): a JPEG, at most 1600 px on the long side, quality
   0.82. Version 1.4 took the feature out but never deleted the key, so students who set a wallpaper before
   still have it, and it shows again by itself. Never rename or reshape it
-- the service worker URL `/serviceWorker.js`, and its cache name going up (`spartan-go-v5` now) whenever what it
+- the service worker URL `/serviceWorker.js`, and its cache name going up (`spartan-go-v6` now) whenever what it
   keeps changes
 - the two fonts are served from the app itself: no Google Fonts or other host, because `docs/privacy.md` says nothing
   leaves for one. Ticking numbers stay in `--font-numeric` (Nunito), never Quicksand
