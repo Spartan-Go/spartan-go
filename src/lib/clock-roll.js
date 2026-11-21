@@ -17,7 +17,8 @@
  *
  * Moving parts, all removed at the end: an outgoing copy of each changed glyph (class `ghost`, aria-hidden, so
  * a screen reader never hears it), a ghost slot for a slot that left the line, a ghost of the whole old face
- * when the frame changed, `data-rolling` (the window mask and will-change) on the slots that move. Nothing else
+ * when the frame changed, `data-rolling` (the window mask and will-change) on the slots that move (`data-fading`, which only
+ * holds the glass rim back, on the slots that cross-fade under reduced motion). Nothing else
  * is touched, and no unchanged glyph moves unless the width of the line itself changed ("9 min" to "10 min"),
  * in which case it slides to its new place instead of jumping (the same trick as FLIP: measure before and
  * after, play the difference). When the frame changes, the zone's height and the label are FLIPped too, so the
@@ -201,7 +202,10 @@ export function createRoller(run) {
 			}
 		}
 		for (const g of l.ghosts) g.remove();
-		for (const s of l.slots) s.removeAttribute('data-rolling');
+		for (const s of l.slots) {
+			s.removeAttribute('data-rolling');
+			s.removeAttribute('data-fading');
+		}
 		if (live === l) live = null;
 	}
 
@@ -343,12 +347,18 @@ export function createRoller(run) {
 					})
 				);
 		};
-		/** @param {HTMLElement} el */
+		/**
+		 * A slot that changes, for as long as the change lasts. With motion it is `data-rolling` (the window mask, will-change,
+		 * the rim held back). With reduced motion nothing moves, so it is not rolling, but the new glyph still cross-fades
+		 * (an opacity animation), and a glyph that is fading is a stacking context just as one with will-change is: its rim
+		 * copy would paint over its own fill and show the font's overlapping contours as seams. So the slot is
+		 * `data-fading`, which holds the rim back and does nothing else (app.css).
+		 * @param {HTMLElement} el
+		 */
 		const mark = (el) => {
-			if (!reduced && !l.slots.includes(el)) {
-				el.setAttribute('data-rolling', '');
-				l.slots.push(el);
-			}
+			if (l.slots.includes(el)) return;
+			el.setAttribute(reduced ? 'data-fading' : 'data-rolling', '');
+			l.slots.push(el);
 		};
 		const px = (/** @type {number} */ n) => Math.round(n * 100) / 100 + 'px';
 		/** @param {'in' | 'out' | 'slot'} role @param {number} delay @param {string} travel */
@@ -432,7 +442,8 @@ export function createRoller(run) {
 			animate(o.g, tracks('in', delay + plan.lag, travelIn));
 		}
 		for (const s of slide) {
-			mark(s.el);
+			// Reduced motion does not slide, so a slot that only moved has nothing to hold its rim back for.
+			if (!reduced) mark(s.el);
 			slideSlot(s.el, s.dx, s.dy);
 		}
 

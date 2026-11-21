@@ -475,14 +475,25 @@ describe('src/app.css', () => {
 			expect(decl(rim?.body ?? '', 'transition'), ground).toBe(
 				'opacity var(--clock-rim-ms) var(--ease)'
 			);
-			// rolling: the copy is transparent (not display: none, which cannot be faded from) and takes no transition
-			const rolling = rule(`${base} .glyph[data-rolling] .g:not(.ghost)::before`);
+			// rolling, or fading in under reduced motion (the cross-fade is an opacity animation, which makes the glyph a
+			// stacking context just as will-change does, and the copy would paint over the glyph's own fill): the copy is
+			// transparent (not display: none, which cannot be faded from) and takes no transition
+			const held = `${base} .glyph:is([data-rolling], [data-fading]) .g:not(.ghost)::before`;
+			const rolling = rule(held);
+			expect(rolling, ground).toBeDefined();
 			expect(decl(rolling?.body ?? '', 'opacity'), ground).toBe('0');
 			expect(decl(rolling?.body ?? '', 'transition'), ground).toBe('none');
 			expect(decl(rolling?.body ?? '', 'display'), ground).toBeUndefined();
 			// and the leaving digit (.ghost) is never matched by it: it is drawn by its own ::before
-			expect(`${base} .glyph[data-rolling] .g:not(.ghost)::before`).toContain(':not(.ghost)');
+			expect(held).toContain(':not(.ghost)');
 		}
+		// the script marks a slot data-fading when reduced motion cross-fades it (nothing rolls, so it is not data-rolling),
+		// and takes both marks off at the end; without that the hold above would never apply to a reduced-motion change
+		const roll = read('src/lib/clock-roll.js');
+		expect(roll).toContain("el.setAttribute(reduced ? 'data-fading' : 'data-rolling', '')");
+		expect(roll).toMatch(
+			/removeAttribute\('data-rolling'\);\s*s\.removeAttribute\('data-fading'\)/
+		);
 		// no rule strokes the glyph itself: a text stroke is on the rim copies only, so the ghost and the rolling glyph,
 		// which used to carry a direct one, show no seams (measured frozen at 60, 120, 200 and 300ms: scripts/clock-smoke.mjs)
 		const stroked = rulesOf(css).filter((r) => decl(r.body, '-webkit-text-stroke') !== undefined);

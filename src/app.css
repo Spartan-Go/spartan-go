@@ -2494,9 +2494,11 @@ body:has(dialog[open]) {
 }
 /* Only the edge copy is held back: an outgoing digit (.ghost) is DRAWN by its own ::before (content: attr(data-ch),
    above), so hiding every .g::before in a rolling slot made the leaving digit vanish at the first frame instead of
-   dissolving. The copy is made transparent, not removed, so that it can fade in when the slot stops rolling. */
+   dissolving. The copy is made transparent, not removed, so that it can fade in when the slot stops rolling. A slot is
+   held for the whole change, with motion (data-rolling) or without it (data-fading: reduced motion cross-fades the new
+   glyph with an opacity animation, and that makes the glyph a stacking context just as will-change does). */
 .stage-clock[data-clock-style='glass'][data-clock-ground='photo']
-	.glyph[data-rolling]
+	.glyph:is([data-rolling], [data-fading])
 	.g:not(.ghost)::before {
 	opacity: 0;
 	transition: none;
@@ -2545,9 +2547,10 @@ body:has(dialog[open]) {
 	opacity: 1;
 	transition: opacity var(--clock-rim-ms) var(--ease);
 }
-/* A rolling glyph and a leaving one have no rim, and it fades in when the glyph settles (see the photo's edge above). */
+/* A rolling (or, with reduced motion, fading) glyph and a leaving one have no rim, and it fades in when the glyph settles
+   (see the photo's edge above). */
 .stage-clock[data-clock-style='glass'][data-clock-ground='flat']
-	.glyph[data-rolling]
+	.glyph:is([data-rolling], [data-fading])
 	.g:not(.ghost)::before {
 	opacity: 0;
 	transition: none;

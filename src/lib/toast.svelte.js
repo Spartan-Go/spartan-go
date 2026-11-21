@@ -79,10 +79,45 @@ function release() {
 	if (q) present(q.text, q.o);
 }
 
+/** The observer that watches for a dialog opening while a message is on screen (only then; see watchDialogs). @type {MutationObserver | null} */
+let watcher = null;
+
+/**
+ * A message that is already on screen when a modal dialog opens (Copy share link, then What is shared within the 3 to 9
+ * s it stays) is in the top layer above the dialog and covers its Done button, and the page behind the dialog is inert,
+ * so it cannot be paused or dismissed. It has been seen (and announced) by then, so it goes at once, with no fade
+ * (a fade would still cover Done for its 150 ms). The `open` attribute of a dialog is the only thing watched, only while
+ * a message is on screen: no timer, nothing at rest. Where there is no MutationObserver nothing is watched.
+ */
+function watchDialogs() {
+	if (watcher || typeof MutationObserver !== 'function' || typeof document === 'undefined') return;
+	watcher = new MutationObserver(() => {
+		if (toast.open && dialogOpen()) dismissNow();
+	});
+	watcher.observe(document, { attributes: true, attributeFilter: ['open'], subtree: true });
+}
+
+function unwatchDialogs() {
+	watcher?.disconnect();
+	watcher = null;
+}
+
+/** Take the message off the screen now: no leave animation, and the pointer and focus it may have held are let go. */
+function dismissNow() {
+	clearTimeout(timer);
+	clearTimeout(hide);
+	hover = false;
+	focus = false;
+	toast.leaving = false;
+	toast.open = false;
+	unwatchDialogs();
+}
+
 /**
  * Show a message, one at a time (a second replaces the first). While a modal dialog is open it is held back until the
  * dialog closes, as the one-time privacy notice already is (src/lib/state/stats.svelte.js), and only the latest message
- * is kept; a message sent after the dialog has closed shows at once and drops one that was still waiting.
+ * is kept; a message sent after the dialog has closed shows at once and drops one that was still waiting. A message that
+ * is on screen when a dialog opens goes at once (watchDialogs).
  * @param {string} text
  * @param {ToastOptions} [o]
  */
@@ -108,6 +143,7 @@ function present(text, o) {
 	toast.text = text;
 	toast.seq++;
 	toast.open = true;
+	watchDialogs();
 	if (!hover && !focus) arm(duration(text));
 	else clearTimeout(timer);
 }
@@ -119,6 +155,7 @@ export function leave() {
 	hide = window.setTimeout(() => {
 		toast.open = false;
 		toast.leaving = false;
+		unwatchDialogs();
 	}, LEAVE_MS);
 }
 export const dismissToast = leave;

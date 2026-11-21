@@ -6,6 +6,8 @@
  *     on screen for fifty minutes), 3 s at least and 9 s at most;
  *   - a message sent while a modal dialog is open waits for it to close (it would sit over the dialog's own buttons and
  *     be inert, so never announced), only the latest is kept, and it is shown for its full time from the moment it shows;
+ *   - a message already on screen when a dialog opens goes at once (it would cover Done), watched through the dialogs'
+ *     open attribute and only while a message is showing;
  *   - presentToast puts the capsule in the top layer (above an open modal dialog) and takes it out, tolerates a
  *     browser without the Popover API, and puts a replacing message back on top.
  */
@@ -202,6 +204,131 @@ describe('a message sent while a dialog is open', () => {
 		expect(t.dialogOpen()).toBe(false); // the booted document has no querySelector
 		t.showToast('Saved');
 		expect(t.toast.open).toBe(true);
+	});
+});
+
+describe('a message already on screen when a dialog opens', () => {
+	/** Every observer the module made, with what it was asked to watch. @type {FakeObserver[]} */
+	let made = [];
+	class FakeObserver {
+		/** @param {() => void} cb */
+		constructor(cb) {
+			this.cb = cb;
+			this.watching = false;
+			/** @type {any} */ this.target = null;
+			/** @type {any} */ this.options = null;
+			made.push(this);
+		}
+		/** @param {any} target @param {any} options */
+		observe(target, options) {
+			this.watching = true;
+			this.target = target;
+			this.options = options;
+		}
+		disconnect() {
+			this.watching = false;
+		}
+	}
+
+	/** A document with a dialog that is open or not, and a stubbed MutationObserver; `change()` is a mutation of `open`. */
+	function page() {
+		made = [];
+		vi.stubGlobal('MutationObserver', FakeObserver);
+		const doc = {
+			documentElement: {},
+			open: false,
+			querySelector: (/** @type {string} */ q) => (q === 'dialog[open]' && doc.open ? {} : null)
+		};
+		vi.stubGlobal('document', doc);
+		return {
+			doc,
+			/** A dialog opens (or some other `open` attribute changes): the observer is told. */
+			change() {
+				for (const o of made) if (o.watching) o.cb();
+			}
+		};
+	}
+
+	it('goes at once when a modal dialog opens: it would cover Done, and the page behind the dialog is inert', async () => {
+		const t = await boot();
+		const pg = page();
+		t.showToast('Share link copied', { icon: 'copy' });
+		expect(t.toast.open).toBe(true);
+		vi.advanceTimersByTime(1000);
+		pg.doc.open = true;
+		pg.change();
+		expect(t.toast.open).toBe(false);
+		expect(t.toast.leaving).toBe(false); // no fade: a fade would still cover Done for 150 ms
+		expect(vi.getTimerCount()).toBe(0); // and its own timers are gone, so it cannot come back
+		vi.advanceTimersByTime(20000);
+		expect(t.toast.open).toBe(false);
+	});
+
+	it('watches the open attribute of any element below the document, and only while a message is on screen', async () => {
+		const t = await boot();
+		const pg = page();
+		expect(made.length).toBe(0); // nothing at rest
+		t.showToast('Saved');
+		expect(made.length).toBe(1);
+		expect(made[0].watching).toBe(true);
+		expect(made[0].target).toBe(pg.doc);
+		expect(made[0].options).toEqual({ attributes: true, attributeFilter: ['open'], subtree: true });
+		vi.advanceTimersByTime(3000 + 150); // it leaves on its own
+		expect(t.toast.open).toBe(false);
+		expect(made[0].watching).toBe(false);
+		// and the next message watches again
+		t.showToast('Again');
+		expect(made.filter((o) => o.watching).length).toBe(1);
+	});
+
+	it('stays when the attribute that changed is not a modal dialog (a <details>, a dialog that closed)', async () => {
+		const t = await boot();
+		const pg = page();
+		t.showToast('Saved');
+		pg.change(); // an `open` attribute changed, but no dialog[open] exists
+		expect(t.toast.open).toBe(true);
+		expect(t.toast.leaving).toBe(false);
+		vi.advanceTimersByTime(2999);
+		expect(t.toast.leaving).toBe(false);
+	});
+
+	it('lets go of the pointer it was held by, so the next message times out as it should', async () => {
+		const t = await boot();
+		const pg = page();
+		t.showToast('Saved');
+		t.pauseToast('hover'); // the pointer is over it
+		pg.doc.open = true;
+		pg.change(); // a key opens a dialog; no pointerleave will ever come
+		expect(t.toast.open).toBe(false);
+		pg.doc.open = false;
+		t.showToast('Next');
+		vi.advanceTimersByTime(2999);
+		expect(t.toast.leaving).toBe(false);
+		vi.advanceTimersByTime(1);
+		expect(t.toast.leaving).toBe(true); // it was not left waiting for a pointer that is gone
+	});
+
+	it('does not touch a message that is waiting for the dialog, which still shows when it closes', async () => {
+		const t = await boot();
+		const pg = page();
+		pg.doc.open = true;
+		t.showToast('Waiting');
+		pg.change();
+		expect(t.toast.open).toBe(false);
+		pg.doc.open = false;
+		vi.advanceTimersByTime(t.DIALOG_WAIT_MS);
+		expect(t.toast.open).toBe(true);
+		expect(t.toast.text).toBe('Waiting');
+		expect(made.filter((o) => o.watching).length).toBe(1);
+	});
+
+	it('is shown for its time where there is no MutationObserver, and nothing throws', async () => {
+		const t = await boot();
+		vi.stubGlobal('MutationObserver', undefined);
+		t.showToast('Saved');
+		expect(t.toast.open).toBe(true);
+		vi.advanceTimersByTime(3000);
+		expect(t.toast.leaving).toBe(true);
 	});
 });
 

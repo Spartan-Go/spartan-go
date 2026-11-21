@@ -1087,6 +1087,33 @@ async function run() {
 		await p.close();
 	}
 
+	// 8b. ... and one that is already on screen when a dialog opens goes at once: it is in the top layer, above the dialog,
+	// and covered the left of Done (the first 38px of it at 1440x900) for the rest of its 3 to 9 s.
+	for (const [w, h] of /** @type {[number, number][]} */ ([
+		[390, 700],
+		[1440, 900]
+	])) {
+		const p = await openPage({ width: w, height: h, path: '/settings' });
+		await p.eval(
+			`[...document.querySelectorAll('button')].find((b) => /Copy share link/.test(b.textContent)).click()`
+		);
+		await sleep(500);
+		const before = await p.eval(`!document.querySelector('.toast').hidden`);
+		await p.eval(
+			`[...document.querySelectorAll('button')].find((b) => /What is shared/.test(b.textContent)).click()`
+		);
+		await sleep(60);
+		const during = await p.eval(
+			`(() => { const t = document.querySelector('.toast'); const done = document.querySelector('dialog[open] .btn-primary'); const r = done.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + 4, r.top + r.height / 2); return { dialog: !!document.querySelector('dialog[open]'), toast: !t.hidden, covered: !(hit === done || done.contains(hit)) }; })()`
+		);
+		check(
+			`${w}x${h}: a toast on screen when a dialog opens is gone at once and does not cover Done`,
+			before && during.dialog && !during.toast && !during.covered,
+			JSON.stringify({ before, during })
+		);
+		await p.close();
+	}
+
 	check(
 		'no uncaught page errors and no console errors',
 		pageErrors.length === 0,

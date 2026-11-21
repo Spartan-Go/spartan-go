@@ -139,9 +139,12 @@ the outgoing ghost there is no rim at all**: a rolling glyph is a stacking conte
 its fill, and the plain stroke they used to fall back to showed every overlap as a seam (a triangle on the 5, a line inside
 the 9, a rectangle on the e, at 60, 120, 200 and 300 ms of the roll). The copy is made transparent while the slot rolls
 (`opacity: 0`, not `display: none`, so it can fade) and comes in over `--clock-rim-ms` (120 ms) when the slot settles; with
-reduced motion it just appears. The rule for the copy is `.g:not(.ghost)::before`: a ghost has no text of its own, it is
+reduced motion the new glyph still cross-fades for 150 ms (an opacity animation makes it a stacking context too), so its slot
+is marked `data-fading` and holds the rim back the same way, and the rim then appears at once. The rule for the copy is `.g:not(.ghost)::before`: a ghost has no text of its own, it is
 drawn by its `::before`, and hiding that made every leaving digit vanish on the first frame. `scripts/clock-smoke.mjs`
-freezes the roll at those four times at 2x and takes each frame twice, as drawn and with every rim removed: the same pixels.
+freezes the roll at those four times at 2x (and the reduced-motion fade at 30, 90 and 120 ms) and takes each frame twice, as drawn
+and with every rim removed: the same pixels, give or take the sub-pixel jitter of a moving outline (it counts what differs, and
+what differs away from an edge, which is where a seam would be).
 **Paint room:** the glass digits are `background-clip: text`, which paints only inside the border box, and a glyph's box
 is its advance less the tightest tracking. Nunito's 4 passes it by 0.0193 em at 800 (2.9 px at 150 px; no other glyph the
 clock sets does), so the crossbar's fill ended in a vertical cut while the edge went on round it. Each glass `.g` has

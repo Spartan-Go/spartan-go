@@ -219,8 +219,10 @@ describe('the flat glass is built the way the photo glass is: an opaque glyph, a
 		const r = at(F + ' .g:not(.ghost)::before');
 		expect(r).toContain('opacity: 1');
 		expect(r).toContain('transition: opacity var(--clock-rim-ms) var(--ease)');
-		// rolling: the copy is transparent and takes no transition, so the rim is gone from the first frame
-		const rolling = at(F + ' .glyph[data-rolling] .g:not(.ghost)::before');
+		// rolling, or fading in under reduced motion (data-fading: the opacity animation makes the glyph a stacking context,
+		// which paints the rim copy over the glyph's own fill): the copy is transparent and takes no transition, so the rim
+		// is gone from the first frame
+		const rolling = at(F + ' .glyph:is([data-rolling], [data-fading]) .g:not(.ghost)::before');
 		expect(rolling).toContain('opacity: 0');
 		expect(rolling).toContain('transition: none');
 		expect(rolling).not.toContain('display');

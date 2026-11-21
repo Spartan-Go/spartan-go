@@ -1089,87 +1089,114 @@ async function run() {
 	// -webkit-text-stroke draws every contour: while a glyph rolled in or the old one left, the rim was such a stroke, and the
 	// 5 showed a triangle, the 9 a line inside it and the e a rectangle for the 350ms of the change (settled frames were
 	// clean, their rim being a stroked copy BEHIND the glyph). A rolling or leaving glyph has no rim now, and it fades in
-	// over 120ms when the glyph settles. Proved as drawn: "1 min" to "59 sec" changes every glyph at once; the roll is
-	// frozen at 60, 120, 200 and 300ms (every animation paused and seeked, at 2x), and each frame is taken twice, as it is
-	// and with every rim removed (the copies behind the glyphs hidden, every stroke 0). A rim is a bright line, so the two
-	// must not differ anywhere by more than rendering noise: the noise measured between the same frame taken twice is at
-	// most 5 of 255 in a channel, the old stroke differed by 17 to 220 over thousands of pixels in every frame, and the
-	// limit is 12.
+	// over 120ms when the glyph settles. The same holds with reduced motion, where nothing rolls but the new glyph
+	// cross-fades: an opacity animation makes the glyph a stacking context, which paints the stroked copy over the glyph's
+	// own fill (the same seams again, in 90 to 120ms of the 150), so the slot holds its rim back for the fade (data-fading).
+	// Proved as drawn: "1 min" to "59 sec" changes every glyph at once; the change is frozen at 60, 120, 200 and 300ms (30,
+	// 90 and 120ms of the 150 with reduced motion; every animation paused and seeked, at 2x), and each frame is taken
+	// twice, as it is and with every rim removed (the copies behind the glyphs hidden, every stroke 0). A rim is a bright
+	// line, so the two must not differ by more than rendering noise. The noise is edge jitter: the outline of a glyph
+	// that is moving is rasterised at a sub-pixel offset that depends on how the animation was seeked, and under load the
+	// two shots of one frame differed by 265 pixels (at most 23 of 255 in a channel) in a dotted line along the 'n'. So
+	// the comparison counts (n) every pixel that differs by more than 12 in a channel, which may be edge jitter (up to
+	// 1000; the old stroke differed over 3100 to 27000, in every frame), and (inner) those further than 3 device pixels
+	// from any edge of the rim-less picture, which is where a seam is (up to 60; jitter is 0 there, the old seams 190 and
+	// more).
 	/**
-	 * How many pixels differ by more than `limit` in some channel, between two screenshots of the same size (base64 PNG).
-	 * @param {Awaited<ReturnType<typeof openPage>>} p @param {string} a @param {string} b @param {number} limit
+	 * How two screenshots of the same size (base64 PNG) differ: `n` pixels by more than 12 in some channel, `inner` of
+	 * those more than 3 device pixels away from any edge of the second picture (an edge: it changes by more than 10
+	 * from the next pixel across or down).
+	 * @param {Awaited<ReturnType<typeof openPage>>} p @param {string} a @param {string} b
+	 * @returns {Promise<{ n: number, inner: number }>}
 	 */
-	const differing = (p, a, b, limit) =>
+	const differing = (p, a, b) =>
 		p.eval(`(async () => {
-			const load = async (b64) => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height).data; };
+			const load = async (b64) => { const i = new Image(); i.src = 'data:image/png;base64,' + b64; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0); return { d: g.getImageData(0, 0, i.width, i.height).data, w: i.width, h: i.height }; };
 			const A = await load(${JSON.stringify(a)}), B = await load(${JSON.stringify(b)});
-			let n = 0;
-			for (let i = 0; i < A.length; i += 4) if (Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > ${limit}) n++;
-			return n;
-		})()`);
-	for (const [w, h] of /** @type {[number, number][]} */ ([
-		[1440, 900],
-		[390, 844]
-	]))
-		for (const scheme of /** @type {const} */ (['light', 'dark']))
-			for (const ground of /** @type {const} */ (['flat', 'photo'])) {
-				const where = `${w}px, ${ground} ground, ${scheme}`;
-				const p = await openPage({
-					width: w,
-					height: h,
-					scheme,
-					dpr: 2,
-					time: at('2026-11-18T10:13:00'),
-					photo: ground === 'photo' ? 'calm-dark' : null
-				});
-				await sleep(1400);
-				const look = `${await p.eval(STYLE)}/${await p.eval(GROUND)}`;
-				await p.eval(`__advance(1000)`); // "1 min" to "59 sec": 5 9 s e c arrive, 1 m i n leave
-				await sleep(30);
-				await p.eval(`document.getAnimations().forEach((a) => { try { a.pause(); } catch {} })`);
-				const box = await p.eval(
-					`(() => { const r = document.querySelector('.stage-time').getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.left) - 30), y: Math.max(0, Math.floor(r.top + scrollY) - 30), width: Math.ceil(r.width) + 60, height: Math.ceil(r.height) + 60 }; })()`
-				);
-				const shot = async () =>
-					(await p.s('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } })).data;
-				/** @type {{ t: number, rolling: number, ghosts: number, strokes: number, rims: number, differing: number }[]} */
-				const frames = [];
-				for (const t of [60, 120, 200, 300]) {
-					await p.eval(
-						`document.getAnimations().forEach((a) => { try { a.currentTime = ${t}; } catch {} })`
-					);
-					await sleep(180);
-					const info = await p.eval(
-						`({ rolling: document.querySelectorAll('.stage-time [data-rolling]').length, ghosts: document.querySelectorAll('.stage-time .g.ghost').length, strokes: [...document.querySelectorAll('.stage-time .g')].filter((g) => parseFloat(getComputedStyle(g).webkitTextStrokeWidth) > 0).length, rims: [...document.querySelectorAll('.stage-time .glyph[data-rolling] .g:not(.ghost)')].filter((g) => getComputedStyle(g, '::before').opacity !== '0').length })`
-					);
-					const drawn = await shot();
-					await p.eval(`(() => {
-						const st = document.createElement('style'); st.id = 'smoke-norim';
-						st.textContent = '.stage-time .g:not(.ghost)::before { display: none !important; } .stage-time .g { -webkit-text-stroke: 0 !important; }';
-						document.head.append(st);
-					})()`);
-					await sleep(120);
-					const bare = await shot();
-					await p.eval(`document.getElementById('smoke-norim').remove()`);
-					frames.push({ t, ...info, differing: await differing(p, drawn, bare, 12) });
-				}
-				check(
-					`${where}: the roll frozen at 60, 120, 200 and 300ms draws no rim on a rolling or leaving glyph (the same pixels, within noise, with every rim removed, so no seam)`,
-					look === `glass/${ground}` &&
-						frames.every(
-							(f) =>
-								f.rolling >= 4 &&
-								f.ghosts >= 3 &&
-								f.strokes === 0 &&
-								f.rims === 0 &&
-								f.differing === 0
-						),
-					look + ' ' + JSON.stringify(frames)
-				);
-				await p.close();
+			const w = A.w, h = A.h, x = A.d, y = B.d;
+			const edge = new Uint8Array(w * h);
+			for (let r = 0; r < h - 1; r++) for (let c = 0; c < w - 1; c++) {
+				const i = (r * w + c) * 4, right = i + 4, down = i + w * 4;
+				for (let k = 0; k < 3; k++) if (Math.abs(y[i + k] - y[right + k]) > 10 || Math.abs(y[i + k] - y[down + k]) > 10) { edge[r * w + c] = 1; break; }
 			}
-	// ... and, in a roll that is not frozen, the rim is hidden while the glyphs roll, fades in over 120ms (not at once) when
-	// they settle, and is simply there with reduced motion; afterwards nothing is left rolling
+			const near = new Uint8Array(w * h);
+			for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) if (edge[r * w + c])
+				for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const rr = r + dy, cc = c + dx; if (rr >= 0 && rr < h && cc >= 0 && cc < w) near[rr * w + cc] = 1; }
+			let n = 0, inner = 0;
+			for (let p = 0; p < w * h; p++) {
+				const i = p * 4;
+				if (Math.max(Math.abs(x[i] - y[i]), Math.abs(x[i + 1] - y[i + 1]), Math.abs(x[i + 2] - y[i + 2])) > 12) { n++; if (!near[p]) inner++; }
+			}
+			return { n, inner };
+		})()`);
+	for (const reduce of [false, true])
+		for (const [w, h] of /** @type {[number, number][]} */ ([
+			[1440, 900],
+			[390, 844]
+		]))
+			for (const scheme of /** @type {const} */ (['light', 'dark']))
+				for (const ground of /** @type {const} */ (['flat', 'photo'])) {
+					const where = `${w}px, ${ground} ground, ${scheme}${reduce ? ', reduced motion' : ''}`;
+					const p = await openPage({
+						width: w,
+						height: h,
+						scheme,
+						dpr: 2,
+						time: at('2026-11-18T10:13:00'),
+						photo: ground === 'photo' ? 'calm-dark' : null,
+						media: reduce ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : []
+					});
+					await sleep(1400);
+					const look = `${await p.eval(STYLE)}/${await p.eval(GROUND)}`;
+					await p.eval(`__advance(1000)`); // "1 min" to "59 sec": 5 9 s e c arrive, 1 m i n leave
+					await sleep(30);
+					await p.eval(`document.getAnimations().forEach((a) => { try { a.pause(); } catch {} })`);
+					const box = await p.eval(
+						`(() => { const r = document.querySelector('.stage-time').getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.left) - 30), y: Math.max(0, Math.floor(r.top + scrollY) - 30), width: Math.ceil(r.width) + 60, height: Math.ceil(r.height) + 60 }; })()`
+					);
+					const shot = async () =>
+						(await p.s('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } }))
+							.data;
+					/** @type {{ t: number, rolling: number, fading: number, ghosts: number, strokes: number, rims: number, n: number, inner: number }[]} */
+					const frames = [];
+					for (const t of reduce ? [30, 90, 120] : [60, 120, 200, 300]) {
+						await p.eval(
+							`document.getAnimations().forEach((a) => { try { a.currentTime = ${t}; } catch {} })`
+						);
+						await sleep(180);
+						const info = await p.eval(
+							`({ rolling: document.querySelectorAll('.stage-time [data-rolling]').length, fading: document.querySelectorAll('.stage-time [data-fading]').length, ghosts: document.querySelectorAll('.stage-time .g.ghost').length, strokes: [...document.querySelectorAll('.stage-time .g')].filter((g) => parseFloat(getComputedStyle(g).webkitTextStrokeWidth) > 0).length, rims: [...document.querySelectorAll('.stage-time .glyph:is([data-rolling], [data-fading]) .g:not(.ghost)')].filter((g) => getComputedStyle(g, '::before').opacity !== '0').length })`
+						);
+						const drawn = await shot();
+						await p.eval(`(() => {
+							const st = document.createElement('style'); st.id = 'smoke-norim';
+							st.textContent = '.stage-time .g:not(.ghost)::before { display: none !important; } .stage-time .g { -webkit-text-stroke: 0 !important; }';
+							document.head.append(st);
+						})()`);
+						await sleep(120);
+						const bare = await shot();
+						await p.eval(`document.getElementById('smoke-norim').remove()`);
+						frames.push({ t, ...info, ...(await differing(p, drawn, bare)) });
+					}
+					check(
+						`${where}: the change frozen at ${reduce ? '30, 90 and 120' : '60, 120, 200 and 300'}ms draws no rim on a ${reduce ? 'fading' : 'rolling'} or leaving glyph (the same pixels, within edge noise, with every rim removed, so no seam)`,
+						look === `glass/${ground}` &&
+							frames.every(
+								(f) =>
+									(reduce ? f.fading >= 4 && f.rolling === 0 : f.rolling >= 4 && f.fading === 0) &&
+									f.ghosts >= 3 &&
+									f.strokes === 0 &&
+									f.rims === 0 &&
+									f.n <= 1000 &&
+									f.inner <= 60
+							),
+						look + ' ' + JSON.stringify(frames)
+					);
+					await p.close();
+				}
+	// ... and, in a change that is not frozen, the rim is hidden while the glyphs roll, fades in over 120ms (not at once) when
+	// they settle, and with reduced motion is hidden for the 150ms cross-fade and then simply there (a transition of 0);
+	// afterwards nothing is left marked
 	for (const ground of /** @type {const} */ (['flat', 'photo']))
 		for (const reduce of [false, true]) {
 			const p = await openPage({
@@ -1188,20 +1215,23 @@ async function run() {
 				return out;
 			})()`);
 			const rest = await p.eval(
-				`({ rolling: document.querySelectorAll('.stage-time [data-rolling]').length, ghosts: document.querySelectorAll('.stage-time .ghost, .stage-time [data-ghost]').length, text: ${TEXT} })`
+				`({ rolling: document.querySelectorAll('.stage-time [data-rolling], .stage-time [data-fading]').length, ghosts: document.querySelectorAll('.stage-time .ghost, .stage-time [data-ghost]').length, text: ${TEXT} })`
 			);
 			const partial = samples.filter(
 				(/** @type {{ min: number, max: number }} */ x) => x.min > 0.02 && x.max < 0.98
 			);
+			// the first moments of the change: with motion every changed glyph has no rim; with reduced motion too
+			const heldAtFirst = samples[0].min === 0;
 			check(
 				reduce
-					? `${ground} ground, reduced motion: the rim is there at once, with no fade (a transition of 0)`
+					? `${ground} ground, reduced motion: the rim is held back while the new glyphs cross-fade (no seams) and then appears at once, with no fade (a transition of 0)`
 					: `${ground} ground: the rim is hidden while the glyphs roll, partway for a moment as they settle, and full by the end`,
 				rest.rolling === 0 &&
 					rest.ghosts === 0 &&
 					rest.text === '59 sec' &&
+					heldAtFirst &&
 					(reduce
-						? samples.every((/** @type {{ min: number }} */ x) => x.min === 1)
+						? partial.length === 0 && samples.at(-1).min === 1 && samples.at(-1).max === 1
 						: samples[0].max === 0 &&
 							partial.length >= 2 &&
 							samples.at(-1).min === 1 &&
