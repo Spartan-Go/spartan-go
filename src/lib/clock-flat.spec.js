@@ -47,16 +47,16 @@ const media = block(
 
 /** Tokens whose value changes with the theme: each must be set in the light block AND in both dark blocks. */
 const THEMED = [
-	'--clock-flat-wash',
-	'--clock-flat-wash-tail',
-	'--clock-flat-hi',
-	'--clock-flat-lo',
-	'--clock-flat-rim',
+	'--clock-flat-top',
+	'--clock-flat-bottom',
+	'--clock-flat-top-tail',
+	'--clock-flat-bottom-tail',
+	'--clock-flat-sheen',
+	'--clock-flat-edge',
 	'--clock-flat-shadow'
 ];
 /** Tokens that are the same in both themes: set once in :root, so both themes have them. */
 const SHARED = [
-	'--clock-flat-bevel',
 	'--clock-flat-lift',
 	'--clock-flat-lift-blur',
 	'--clock-glass-min',
@@ -74,10 +74,13 @@ describe('the flat-ground clock tokens exist in both themes', () => {
 	it('the two dark blocks agree (the media copy is kept identical)', () => {
 		for (const t of THEMED) expect(media[t]).toBe(dark[t]);
 	});
-	it('the themes really differ where they should: smoke over the light ground, milk over the dark', () => {
+	it('the themes really differ where they should: ink glass over the light ground, milky glass over the dark', () => {
 		for (const t of THEMED) expect(dark[t]).not.toBe(light[t]);
-		expect(parseColor(light['--clock-flat-wash'])).toMatchObject({ r: 0, g: 0, b: 0 });
-		expect(parseColor(dark['--clock-flat-wash'])).toMatchObject({ r: 255, g: 255, b: 255 });
+		// the body is darker than the ground in light and lighter than it in dark
+		const lt = /** @type {any} */ (parseColor(light['--clock-flat-top']));
+		const dt = /** @type {any} */ (parseColor(dark['--clock-flat-top']));
+		expect(relLum(lt.r, lt.g, lt.b)).toBeLessThan(0.15);
+		expect(relLum(dt.r, dt.g, dt.b)).toBeGreaterThan(0.4);
 	});
 	it('the shared tokens are set once in :root', () => {
 		for (const t of SHARED) {
@@ -110,57 +113,108 @@ const over = (top, bottom) => ({
 });
 const lum = (/** @type {{ r: number, g: number, b: number }} */ c) => relLum(c.r, c.g, c.b);
 
+/** The share of the sheen that reaches ink: the brightest a digit's body gets (the sheen fades out across the upper left of the box). */
+const SHEEN_PEAK_ON_INK = 0.75;
+
 /**
- * What the eye sees as the body of a digit: its wash (a translucent text colour) over the HIGHLIGHT copy behind it
- * (a text-shadow, opaque). That composite, against the ground, is the contrast of the digit.
+ * The four body colours of a theme (opaque), the sheen over each at its peak on the ink, and the ground.
  * @param {Record<string, string>} theme
  */
 function body(theme) {
-	const ground = /** @type {any} */ (parseColor(theme['--bg']));
-	const hi = /** @type {any} */ (parseColor(theme['--clock-flat-hi']));
-	const w = /** @type {any} */ (parseColor(theme['--clock-flat-wash']));
+	const c = (/** @type {string} */ k) => /** @type {any} */ (parseColor(theme[k]));
+	const sheen = c('--clock-flat-sheen');
+	const lit = (/** @type {any} */ x) => over({ ...sheen, a: sheen.a * SHEEN_PEAK_ON_INK }, x);
 	return {
-		ground,
-		hi,
-		main: over(w, hi),
-		tailBody: over(/** @type {any} */ (parseColor(theme['--clock-flat-wash-tail'])), hi)
+		ground: c('--bg'),
+		top: c('--clock-flat-top'),
+		bottom: c('--clock-flat-bottom'),
+		tailTop: c('--clock-flat-top-tail'),
+		tailBottom: c('--clock-flat-bottom-tail'),
+		litTop: lit(c('--clock-flat-top')),
+		litTailTop: lit(c('--clock-flat-top-tail')),
+		litBottom: lit(c('--clock-flat-bottom')),
+		litTailBottom: lit(c('--clock-flat-bottom-tail'))
 	};
 }
 
-describe('the flat-ground digits reach their contrast, from the tokens', () => {
+describe('the flat-ground digits are legible, from the tokens', () => {
 	for (const [name, theme] of /** @type {[string, Record<string, string>][]} */ ([
 		['light', { ...light }],
 		['dark', { ...light, ...dark }]
 	])) {
-		it(`${name}: the main digits hold at least 4.5:1 on the ground, the tail at least 3:1`, () => {
+		const cr = (/** @type {any} */ a, /** @type {any} */ b) => contrastOf(lum(a), lum(b));
+		it(`${name}: at rest, every body colour holds at least 4.5:1 on the ground`, () => {
 			const b = body(theme);
-			expect(contrastOf(lum(b.main), lum(b.ground))).toBeGreaterThanOrEqual(4.5);
-			expect(contrastOf(lum(b.tailBody), lum(b.ground))).toBeGreaterThanOrEqual(3);
+			for (const k of /** @type {const} */ (['top', 'bottom', 'tailTop', 'tailBottom']))
+				expect(cr(b[k], b.ground), k).toBeGreaterThanOrEqual(4.5);
 		});
-		it(`${name}: the tail is lighter than the main digits, never the other way`, () => {
+		it(`${name}: where the sheen is brightest on the ink, the digits still hold 3:1 (large text) and the tail too`, () => {
 			const b = body(theme);
-			const m = contrastOf(lum(b.main), lum(b.ground));
-			const t = contrastOf(lum(b.tailBody), lum(b.ground));
-			expect(t).toBeLessThan(m);
+			for (const k of /** @type {const} */ (['litTop', 'litBottom', 'litTailTop', 'litTailBottom']))
+				expect(cr(b[k], b.ground), k).toBeGreaterThanOrEqual(3);
 		});
-		it(`${name}: the lit edge, the shade and the rim each differ from the ground and from each other (it reads as glass)`, () => {
-			const ground = /** @type {any} */ (parseColor(theme['--bg']));
-			const hi = /** @type {any} */ (parseColor(theme['--clock-flat-hi']));
-			const lo = /** @type {any} */ (parseColor(theme['--clock-flat-lo']));
-			const rim = /** @type {any} */ (parseColor(theme['--clock-flat-rim']));
-			const cr = (/** @type {any} */ a, /** @type {any} */ b) => contrastOf(lum(a), lum(b));
-			// each copy is opaque: a translucent one would show the other copies through it
-			for (const c of [hi, lo, rim]) expect(c.a).toBe(1);
-			expect(cr(hi, ground)).toBeGreaterThan(1.3);
-			// the shade is the dark line just outside the lower edge: in dark it is darker than a dark ground, so its
-			// ratio to the ground is small by nature, but it is a visible step
-			expect(cr(lo, ground)).toBeGreaterThan(1.1);
-			expect(cr(hi, lo)).toBeGreaterThan(1.3);
+		it(`${name}: the main digits are stronger than the tail, never the other way`, () => {
+			const b = body(theme);
+			// the top and the foot of the body gradient, against the tail's
+			expect(cr(b.top, b.ground) + cr(b.bottom, b.ground)).toBeGreaterThan(
+				cr(b.tailTop, b.ground) + cr(b.tailBottom, b.ground) - 0.0001
+			);
+		});
+		it(`${name}: the body is a gradient (the top and the foot differ), so it reads as glass and not as a flat colour`, () => {
+			const b = body(theme);
+			expect(Math.abs(lum(b.top) - lum(b.bottom))).toBeGreaterThan(0.02);
+		});
+		it(`${name}: the sheen is a translucent white and the rim a translucent light, the shadow translucent black`, () => {
+			const sheen = /** @type {any} */ (parseColor(theme['--clock-flat-sheen']));
+			const edge = /** @type {any} */ (parseColor(theme['--clock-flat-edge']));
+			const sh = /** @type {any} */ (parseColor(theme['--clock-flat-shadow']));
+			for (const c of [sheen, edge]) expect(c).toMatchObject({ r: 255, g: 255, b: 255 });
+			for (const c of [sheen, edge, sh]) {
+				expect(c.a).toBeGreaterThan(0);
+				expect(c.a).toBeLessThan(1);
+			}
+			expect(sh).toMatchObject({ r: 0, g: 0, b: 0 });
 		});
 	}
 	it('the ground the numbers are for is the page ground (a changed ground needs new numbers)', () => {
 		expect(parseColor(light['--bg'])).toEqual({ r: 245, g: 245, b: 247, a: 1 });
 		expect(parseColor(dark['--bg'])).toEqual({ r: 28, g: 28, b: 30, a: 1 });
+	});
+});
+
+describe('the flat glass is built the way the photo glass is: an opaque glyph, a rim behind it', () => {
+	const flat = css.replace(/\s+/g, ' ');
+	const at = (/** @type {string} */ sel) => {
+		const i = flat.indexOf(sel + ' {');
+		if (i < 0) throw new Error('no rule ' + sel);
+		return flat.slice(flat.indexOf('{', i) + 1, flat.indexOf('}', i)).trim();
+	};
+	const F = ".stage-clock[data-clock-style='glass'][data-clock-ground='flat']";
+	it('the glyph is cut to its shape from two flat layers: the sheen over the body gradient', () => {
+		const r = at(F + ' .g');
+		expect(r).toContain('background-clip: text');
+		expect(r).toContain('color: transparent');
+		expect(r).toMatch(/linear-gradient\(115deg, var\(--clock-flat-sheen\) 0%, transparent 38%\)/);
+		expect(r).toMatch(
+			/linear-gradient\(180deg, var\(--clock-flat-top\), var\(--clock-flat-bottom\)\)/
+		);
+		expect(r).not.toContain('text-shadow');
+	});
+	it('the tail is the same recipe one step lighter, from its own two tokens', () => {
+		const r = at(F + " [data-part='tail'] .g");
+		expect(r).toMatch(/var\(--clock-flat-top-tail\), var\(--clock-flat-bottom-tail\)/);
+	});
+	it('the lit rim is a stroked copy behind the glyph, so the variable font leaves no seams', () => {
+		const r = at(F + ' .g:not(.ghost)::before');
+		expect(r).toContain('content: attr(data-ch)');
+		expect(r).toContain('z-index: -1');
+		expect(r).toContain(
+			'-webkit-text-stroke: calc(2 * var(--clock-edge-w)) var(--clock-flat-edge)'
+		);
+	});
+	it('the run has the soft shadow, and the paint box has room for the 4 crossbar as on the photo glass', () => {
+		expect(at(F + ' .run')).toContain('drop-shadow(');
+		expect(at(F + ' .g')).toContain('padding-inline-end: var(--clock-glass-room)');
 	});
 });
 
@@ -191,7 +245,7 @@ describe('the last minute never takes the flat-ground tail under 3:1', () => {
 	])) {
 		it(`${name}: at the lowest point of whatever animates the tail, it holds at least 3:1`, () => {
 			const b = body(theme);
-			const lowest = animates ? over({ ...b.tailBody, a: trough }, b.ground) : b.tailBody;
+			const lowest = animates ? over({ ...b.litTailBottom, a: trough }, b.ground) : b.litTailBottom;
 			expect(contrastOf(lum(lowest), lum(b.ground))).toBeGreaterThanOrEqual(3);
 		});
 	}

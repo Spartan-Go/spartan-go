@@ -159,7 +159,7 @@ describe('sizes and style', () => {
 		expect(chooseClockStyle({ ...ok, noGlass: true })).toBe('plate'); // reduced transparency, contrast, forced colors
 		expect(chooseClockStyle({ ...ok, ready: false })).toBe('plate'); // not measured yet
 	});
-	it('with no wallpaper the digits are glass too: smoked or milky glass on the flat ground', () => {
+	it('with no wallpaper the digits are glass too: tinted glass on the flat ground', () => {
 		const flat = { hasWallpaper: false, ready: true, legible: false, glassPx: 150, noGlass: false };
 		expect(chooseClockStyle(flat)).toBe('glass');
 		expect(chooseClockStyle({ ...flat, glassPx: GLASS_MIN_PX })).toBe('glass');

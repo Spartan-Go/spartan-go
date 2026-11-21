@@ -170,7 +170,10 @@ describe('width tiers: the content box steps up on a big window, on one token', 
 	});
 
 	it('the nav band ends where the page begins, so it never blurs the first letters of a page', () => {
-		const band = rule(app, "[data-nav='side'] .nav-band", ['@media (min-width: 861px)']);
+		// only where a sidebar exists: /admin (main.bare) draws its own bar, so its band stays the top strip
+		const band = rule(app, "[data-nav='side']:not(:has(main.bare)) .nav-band", [
+			'@media (min-width: 861px)'
+		]);
 		expect(band.get('width')).toBe('var(--side-content)');
 		// and the page starts at --side-content: the same token
 		expect(

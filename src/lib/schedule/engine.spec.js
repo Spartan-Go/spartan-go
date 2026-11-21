@@ -200,7 +200,7 @@ describe('Ask', () => {
 		expect(askLocal('when does lunch end', mon9)).toBe('Lunch ends at 1:12 PM.');
 	});
 	it('answers next-class questions locally', () => {
-		expect(askLocal("what's next", mon9)).toMatch(/^Period 2 at 9:32 AM, in \d+:\d\d\.$/);
+		expect(askLocal("what's next", mon9)).toMatch(/^Period 2 at 9:32 AM, in \d+ min\.$/);
 	});
 	it('answers about the break that was named, not just the next day off', () => {
 		// Veterans Day (11/11) comes first; Fall/Thanksgiving Break starts Mon 11/23.

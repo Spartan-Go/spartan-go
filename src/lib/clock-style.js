@@ -8,9 +8,9 @@
  *   glass  the digits can be at least 96 px and glass text is available. On a photo: the digits are cut out of a
  *          magnified copy of the photo under a light tint, as on the design system's "Glass text" page, when this
  *          photo passes the legibility test (src/lib/legibility.js). On the flat ground there is no photo to cut
- *          from and a light tint over a flat light ground is invisible, so the digits are smoked glass (light
- *          theme) or milky glass (dark theme): a wash that reaches the contrast, with the glass edge, highlight,
- *          shade and shadow (the --clock-flat-* tokens in src/app.css).
+ *          from and a light tint over a flat light ground is invisible, so the digits are tinted glass: ink
+ *          glass (light theme) or milky glass (dark theme), with a sheen, a lit rim and a soft shadow (the
+ *          --clock-flat-* tokens in src/app.css).
  *   plate  glass digits would not read or would be too small (a busy or bright photo behind the clock, or a
  *          screen too narrow for 96 px digits): the time in ink on a Regular glass capsule. Under reduced
  *          transparency or more contrast the capsule is the solid 97% surface (the global solid-glass block in

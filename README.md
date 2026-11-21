@@ -172,29 +172,30 @@ the bell", the painted glyphs hidden from assistive tech), shown in one of three
 `src/lib/clock-style.js`: `data-clock-ground` is `photo` (a wallpaper is on) or `flat` (none), and `data-clock-style` is
 `glass` (digits of 96 px or more: on a photo, the design system's glass digits, cut out of a 1.15x copy of the photo under a
 light tint, only where the photo behind the clock passes the legibility test in `src/lib/legibility.js`; on the flat ground,
-smoked glass in the light theme and milky glass in the dark one, see below), `plate` (ink on a Regular glass capsule: a busy
+tinted glass: ink glass in the light theme and milky glass in the dark one, see below), `plate` (ink on a Regular glass capsule: a busy
 or bright photo, a screen too narrow for 96 px, and on a photo also reduced transparency, more contrast and forced colors) or
 `solid` (plain ink digits: reduced transparency, more contrast, forced colors or no `background-clip: text` with no
 wallpaper, and the first frame of a flat ground, before its digits have been measured). **Glass digits with no wallpaper**:
 the design system's Glass text page cuts the digits from a magnified copy of the ground under a light tint, and a light tint
-over a flat `#f5f5f7` or `#1c1c1e` is invisible, so the flat recipe follows its Adaptive glass page instead (a dark wash with
-a light edge on the light ground, a light wash with a dark edge on the dark one, the smallest wash that reaches the
-contrast). Each digit is its own text colour, a translucent wash (`--clock-flat-wash`), over three opaque copies of itself
-drawn behind it by `text-shadow` (the highlight 1.5 px up and left, the shade 1.5 px down and right, the rim 3 px down and
-right), with the Glass text page's soft shadow under the run: no `background-clip`, no pseudo-element, no SVG filter, and
-nothing for `src/lib/glass-ground.js` to register (it does not run on this ground). Because the copies are BEHIND the text,
-every browser paints them the same and a rolling glyph keeps them. Contrast, from the tokens (`src/lib/clock-flat.spec.js`
-reads them out of `app.css`) and from the pixels as drawn (`scripts/clock-smoke.mjs`): light, main digits 5.19:1 against the
-ground and the `min`/`sec` tail 3.62:1; dark, 5.13:1 and 3.97:1 (3:1 is the floor for large text, 4.5:1 the aim). The tail
-does not breathe on this look: the breathing fades it to 72%, which measured 2.65:1 and 2.63:1 as drawn, under that floor, so
-there it holds still and the last minute is told by the seconds ticking and the label's weight (the smoke test freezes every
-breathing animation at its midpoint and measures the tail there). The size on this ground is the size the solid digits had
+over a flat `#f5f5f7` or `#1c1c1e` is invisible, so with no photo the glass is TINTED: a body darker than the ground in the
+light theme (ink glass) and lighter than it in the dark theme (milky glass), lit from the upper left. It is built the way the
+photo's digits are: an opaque glyph cut to its shape with `background-clip: text` from two flat layers, a SHEEN (a diagonal
+white wash that fades out across the upper left of each digit, the glass's specular) over the BODY (a vertical gradient, thicker
+at the foot), the lit RIM as a stroked copy of the character behind the glyph (only its outer 1.5 px shows, so the variable
+font's overlapping contours leave no seams), and the Glass text page's soft shadow under the run. The tokens are
+`--clock-flat-top`, `--clock-flat-bottom`, their `-tail` pair for `min` / `sec` (one step lighter), `--clock-flat-sheen`,
+`--clock-flat-edge` and `--clock-flat-shadow`, in the light block and both dark blocks. Nothing here needs
+`src/lib/glass-ground.js` (it does not run on this ground). Contrast, from the tokens (`src/lib/clock-flat.spec.js` reads them
+out of `app.css`) and from the pixels as drawn (`scripts/clock-smoke.mjs`): every body colour holds 4.5:1 or more against the
+ground at rest, and 3:1 (the floor for large text) where the sheen is brightest. The tail does not breathe on this look: the
+breathing fades it to 72%, which would take its weakest point under that floor, so there it holds still and the last minute is
+told by the seconds ticking and the label's weight (the smoke test freezes every breathing animation at its midpoint and
+measures the tail there). The size on this ground is the size the solid digits had
 (`--font-size-clock`, 64 px to 136 px by width, and to 150 px from a 1680 px window: the one numeral cap, which is
 `GLASS_MAX_PX`), lifted to the design system's 96 px minimum for glass digits and never past what the column fits
 (`--clock-glass-min`, equal to `GLASS_MIN_PX`): 96 px on a phone or a tablet, 136 px on a desktop (150 from 1680 px), not
 the full-column 115 px a photo gets at 390 wide. On a desktop a photo's digits have the same cap, so a wallpaper does not
-change the size of the countdown. Those are
-the digit's body; its 1.5 px edge, shade and rim are decoration and read lower. On this ground the label under the clock is
+change the size of the countdown. On this ground the label under the clock is
 plain text, not a chip. On a phone the layout is the one column it always was; in a hero column 640 px wide or more (a
 container query on the Home stage, so a sidebar's 252 px is already taken out) the head and the countdown sit side by
 side, with the day bar and the week under them (with a wallpaper: the glass head card and the bare countdown side by side,

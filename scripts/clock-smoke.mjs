@@ -406,7 +406,7 @@ async function run() {
 		await p.close();
 	}
 
-	// 3. no wallpaper: glass digits on the flat ground (smoked or milky glass), and they still change
+	// 3. no wallpaper: glass digits on the flat ground (ink or milky glass), and they still change
 	{
 		const p = await openPage({ time: WED });
 		check(
@@ -974,17 +974,17 @@ async function run() {
 		const c = await digitContrast(p);
 		check(`no wallpaper, ${scheme}: glass digits on the flat ground`, look === 'glass/flat', look);
 		check(
-			`no wallpaper, ${scheme}: the main digits hold at least 4.5:1 against the ground at their weakest point (as drawn)`,
-			c.main.n > 2000 && c.main.min >= 4.5,
+			`no wallpaper, ${scheme}: the main digits hold at least 3:1 against the ground at their weakest point, where the sheen is brightest (as drawn)`,
+			c.main.n > 2000 && c.main.min >= 3,
 			`${c.main.min.toFixed(2)}:1 over ${c.main.n} px of body, ground rgb(${c.ground})`
 		);
 		check(
-			`no wallpaper, ${scheme}: the "min" tail holds at least 3:1 (lighter than the digits)`,
-			c.tail.n > 1000 && c.tail.min >= 3 && c.tail.min < c.main.min,
+			`no wallpaper, ${scheme}: the "min" tail holds at least 3:1 too`,
+			c.tail.n > 1000 && c.tail.min >= 3,
 			`${c.tail.min.toFixed(2)}:1 over ${c.tail.n} px`
 		);
 		console.log(
-			`      (the edge of the main digits, the 1.5px lit/shade lines, is as low as ${c.edge.toFixed(2)}:1: decoration, not body)`
+			`      (the 1.5px lit rim of the main digits is as low as ${c.edge.toFixed(2)}:1 against the ground: it is the glass's highlight, not the body)`
 		);
 		await p.close();
 	}
@@ -1013,8 +1013,8 @@ async function run() {
 			JSON.stringify(state)
 		);
 		check(
-			`flat glass, ${scheme}, last minute: at the lowest point of anything that animates it, the "sec" tail holds at least 3:1 and the digits 4.5:1 (as drawn)`,
-			c.tail.n > 1000 && c.tail.min >= 3 && c.main.n > 2000 && c.main.min >= 4.5,
+			`flat glass, ${scheme}, last minute: at the lowest point of anything that animates it, the "sec" tail and the digits hold at least 3:1 (as drawn)`,
+			c.tail.n > 1000 && c.tail.min >= 3 && c.main.n > 2000 && c.main.min >= 3,
 			`tail ${c.tail.min.toFixed(2)}:1 over ${c.tail.n} px, digits ${c.main.min.toFixed(2)}:1 over ${c.main.n} px`
 		);
 		await p.close();

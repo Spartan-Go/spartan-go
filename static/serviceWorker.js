@@ -5,7 +5,7 @@
  * /service-worker.js: every installed copy already has a worker registered at
  * this exact path, and a different path would leave the old one in charge.
  */
-const CACHE = 'spartan-go-v5'; // v5: the self-hosted Quicksand and Nunito fonts joined the shell
+const CACHE = 'spartan-go-v6'; // v6: the app's error-page node joins the shell (first boot offline); v5: the self-hosted fonts
 const PAGES = ['/', '/calendar', '/settings'];
 const SHELL = [...PAGES, '/manifest.json', '/icon.svg', '/icon-mask.svg'];
 const FONT = /\.woff2?(?:[?#].*)?$/i; // a font file name, in a page or in a stylesheet (see precacheFonts)
@@ -26,6 +26,26 @@ async function precache() {
 	}
 	await c.addAll([...code]);
 	await precacheFonts(c, fonts, [...code].filter((u) => u.endsWith('.css')));
+	await precacheNodes(c, [...code]);
+}
+
+// SvelteKit loads one file at boot that no page names: the error page's node (nodes/1.HASH.js). The pages modulepreload
+// the others (0, 2, 4, 5), so an app installed and then opened offline at once had its HTML and most of its code and
+// still came up blank ("Failed to fetch dynamically imported module .../nodes/1..."); it only worked after a second
+// online visit had cached that node on the way past. The app's entry file lists every node it can load, so the nodes
+// are read from there and added, one by one and best effort like the fonts.
+async function precacheNodes(c, code) {
+	for (const path of code.filter((u) => /\/entry\/app\.[^/]+\.js$/.test(u))) {
+		const res = await c.match(location.origin + path);
+		const js = res ? await res.text() : '';
+		const nodes = new Set();
+		for (const m of js.matchAll(/nodes\/\d+\.[\w-]+\.js/g)) nodes.add('/_app/immutable/' + m[0]);
+		await Promise.all(
+			[...nodes].map(async (u) => {
+				if (!(await c.match(location.origin + u))) await c.add(u).catch(() => {});
+			})
+		);
+	}
 }
 
 // The two self-hosted fonts (Quicksand and Nunito, hashed names such as /_app/immutable/assets/nunito-var.AbC123.woff2).

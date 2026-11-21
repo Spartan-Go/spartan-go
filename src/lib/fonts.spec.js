@@ -474,8 +474,13 @@ describe('src/app.css', () => {
 				r.sel.endsWith('::before') &&
 				decl(r.body, 'display') === 'none'
 		);
-		expect(hides).toHaveLength(1);
-		expect(hides[0].sel).toContain('.g:not(.ghost)::before');
+		// one for the photo's digits and one for the flat ground's, each leaving the outgoing digit alone
+		expect(hides).toHaveLength(2);
+		for (const h of hides) expect(h.sel).toContain('.g:not(.ghost)::before');
+		expect(hides.map((h) => /data-clock-ground='(\w+)'/.exec(h.sel)?.[1]).sort()).toEqual([
+			'flat',
+			'photo'
+		]);
 	});
 
 	it('never slants a face: no italic anywhere, and the browser may not fake one', () => {
@@ -761,9 +766,40 @@ describe('the service worker keeps the fonts for offline use', () => {
 		'/_app/immutable/assets/nunito-var.N1.woff2'
 	];
 
-	it('has a cache name newer than the one that shipped without fonts', () => {
+	it("keeps the error page's node too, so the app opens offline straight after it is installed", async () => {
+		// the pages modulepreload nodes 0, 2, 4 and 5; the entry file lists every node, node 1 (the error page) among them
+		const nodes = (/** @type {string} */ n) => '/_app/immutable/nodes/' + n + '.js';
+		const entry =
+			'const nodes=[()=>import("../nodes/0.A0.js"),()=>import("../nodes/1.B1.js"),()=>import("../nodes/2.C2.js")];';
+		const files = await install({
+			...base,
+			'/_app/immutable/entry/app.E1.js': entry,
+			[nodes('0.A0')]: '',
+			[nodes('1.B1')]: '',
+			[nodes('2.C2')]: '',
+			'/': page(preloads + '<link href="./_app/immutable/entry/app.E1.js" rel="modulepreload">'),
+			'/calendar': page(''),
+			'/settings': page('')
+		});
+		expect(files).toContain(nodes('1.B1'));
+		expect(files).toContain(nodes('0.A0'));
+	});
+
+	it('still installs when a node the entry file names cannot be fetched', async () => {
+		const files = await install({
+			...base,
+			'/_app/immutable/entry/app.E1.js': 'import("../nodes/1.B1.js")',
+			'/': page(preloads + '<link href="./_app/immutable/entry/app.E1.js" rel="modulepreload">'),
+			'/calendar': page(''),
+			'/settings': page('')
+		});
+		expect(files).toContain('/_app/immutable/entry/app.E1.js');
+		expect(files).not.toContain('/_app/immutable/nodes/1.B1.js');
+	});
+
+	it('has a cache name newer than the one that shipped without the error node', () => {
 		const v = Number(/const CACHE = 'spartan-go-v(\d+)'/.exec(src)?.[1]);
-		expect(v).toBeGreaterThanOrEqual(5);
+		expect(v).toBeGreaterThanOrEqual(6);
 	});
 
 	it('caches the fonts the pages preload', async () => {

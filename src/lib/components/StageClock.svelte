@@ -20,7 +20,7 @@
 	/**
 	 * The big countdown and its label. Three looks, chosen here and exposed as data-clock-style (see
 	 * src/lib/clock-style.js): glass (digits of 96 px or more: cut from the photo when there is a wallpaper and it
-	 * passes the legibility test, smoked or milky glass on the flat ground when there is none), plate (ink on a
+	 * passes the legibility test, tinted glass on the flat ground when there is none), plate (ink on a
 	 * Regular glass capsule) and solid (ink digits: reduced transparency and the like, and the first frame of a flat
 	 * ground). What the digits sit on is data-clock-ground, photo or flat. All of the styling is in src/app.css,
 	 * keyed by those attributes.

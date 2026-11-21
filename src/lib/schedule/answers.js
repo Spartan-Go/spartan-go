@@ -21,7 +21,7 @@ import {
 	dateKey,
 	fmtDate,
 	parseClock,
-	clockParts
+	bigCountdownParts
 } from './time.js';
 import {
 	buildPeriods,
@@ -4438,6 +4438,17 @@ function nowEdge(S) {
 	return null;
 }
 /** " Rm 204 · Mr. Lee." @param {Period} p */
+/**
+ * How long to a bell, in words: whole minutes (rounded up) from a minute on ("in 50 min", "in 1h 45m"), seconds only in
+ * the last minute ("in 45 sec"), the way the Home countdown counts. The answer is text that stays on the screen, so a
+ * seconds figure ("49:58") was stale the moment it was drawn.
+ * @param {number} mins
+ */
+function inText(mins) {
+	const c = bigCountdownParts(mins);
+	return c.main + ' ' + c.tail;
+}
+
 const roomTail = (p) => (roomLine(p) ? ' ' + roomLine(p) + '.' : '');
 /** @param {string} key */
 const roomOf = (key) => customMeta[key]?.room || '';
@@ -4525,11 +4536,9 @@ const SPECS = [
 			// Say both times and call neither "the bell", since which of them rings is not in the tables.
 			const cur = S.cur;
 			if (ctx.has('bellq') && cur && !cur.passing && cur.end < nx.start) {
-				const e = clockParts(cur.end - here);
-				return `${nameOf(cur)} ends at ${fmtTime(cur.end)}, in ${e.main}:${e.sec}; ${nameOf(nx)} starts at ${fmtTime(nx.start)}.${roomTail(nx)}`;
+				return `${nameOf(cur)} ends at ${fmtTime(cur.end)}, in ${inText(cur.end - here)}; ${nameOf(nx)} starts at ${fmtTime(nx.start)}.${roomTail(nx)}`;
 			}
-			const c = clockParts(nx.start - here);
-			return `${nameOf(nx)} at ${fmtTime(nx.start)}, in ${c.main}:${c.sec}.${roomTail(nx)}`;
+			return `${nameOf(nx)} at ${fmtTime(nx.start)}, in ${inText(nx.start - here)}.${roomTail(nx)}`;
 		}
 	},
 	{

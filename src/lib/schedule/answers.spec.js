@@ -1557,7 +1557,7 @@ describe('regressions: the bells', () => {
 		])
 			// Mid-class the end of the class comes first, and which of the two rings is not in the tables: both are said.
 			expect(ask(q, M('08:45'))?.text, q).toBe(
-				'Period 1 ends at 9:26 AM, in 41:00; Period 2 starts at 9:32 AM.'
+				'Period 1 ends at 9:26 AM, in 41 min; Period 2 starts at 9:32 AM.'
 			);
 		for (const q of [
 			'bell schedule',
@@ -1567,7 +1567,7 @@ describe('regressions: the bells', () => {
 		])
 			expect(ask(q, M('08:45'))?.text, q).toBe('Today is a Regular day, 8:30 AM to 3:15 PM.');
 		expectRows([
-			['how long till the bell', M('12:00'), 'Lunch at 12:42 PM, in 42:00.'],
+			['how long till the bell', M('12:00'), 'Lunch at 12:42 PM, in 42 min.'],
 			['is it lunch', M('12:00'), 'Not yet — lunch starts at 12:42 PM.'],
 			['is it lunch time', M('12:50'), 'Yes — lunch is on now, until 1:12 PM.'],
 			['has lunch begun', M('12:00'), 'Not yet, lunch starts at 12:42 PM.'],
@@ -4414,7 +4414,7 @@ describe('round 3: spelling, time and the people in the question', () => {
 			[
 				'where is chemistry and when is the next bell',
 				'2026-11-09T10:50:00-08:00',
-				'Chemistry is in Rm 204. Period 3 ends at 11:40 AM, in 50:00; Chemistry starts at 11:46 AM. Rm 204 · Mr. Lee.'
+				'Chemistry is in Rm 204. Period 3 ends at 11:40 AM, in 50 min; Chemistry starts at 11:46 AM. Rm 204 · Mr. Lee.'
 			],
 			[
 				"how many days until christmas. what's happening right now",
@@ -5126,7 +5126,7 @@ describe('round 3: spelling, time and the people in the question', () => {
 			[
 				"what's next",
 				'2026-11-02T07:00:00-08:00',
-				'Zero Period Choir at 7:28 AM, in 28:00. Rm 5 · Ms. Zero.'
+				'Zero Period Choir at 7:28 AM, in 28 min. Rm 5 · Ms. Zero.'
 			]
 		]);
 	});
@@ -5835,7 +5835,7 @@ describe('round 3: spelling, time and the people in the question', () => {
 				'Yes, tomorrow is a Block (odd) day, 8:30 AM to 3:13 PM. You have AP Calculus, World History, and English 10.'
 			],
 			["when's lunch im starving", '2026-11-09T07:40:00-08:00', 'Lunch is 12:42 PM to 1:12 PM.'],
-			['hi whats next', '2026-11-09T07:40:00-08:00', 'AP Calculus at 8:30 AM, in 50:00.'],
+			['hi whats next', '2026-11-09T07:40:00-08:00', 'AP Calculus at 8:30 AM, in 50 min.'],
 			[
 				'when is lunch bc im starving',
 				'2026-11-09T07:40:00-08:00',
@@ -7002,24 +7002,24 @@ describe('regressions from the fourth round of adversarial testing, pass A', () 
 			[
 				'how many minutes until the bell rings',
 				'2026-11-02T09:28:00-08:00',
-				'Period 2 at 9:32 AM, in 4:00.'
+				'Period 2 at 9:32 AM, in 4 min.'
 			],
 			[
 				'how many minutes until the bell rings',
 				'2026-11-02T06:45:00-08:00',
-				'Period 1 at 8:30 AM, in 1:45:00.'
+				'Period 1 at 8:30 AM, in 1h 45m.'
 			],
 			[
 				'how many minutes until the bell rings',
 				'2026-11-16T10:50:00-08:00',
-				'Period 3 ends at 11:40 AM, in 50:00; Period 4 starts at 11:46 AM.'
+				'Period 3 ends at 11:40 AM, in 50 min; Period 4 starts at 11:46 AM.'
 			]
 		]);
 	});
 
 	it('every whole-minute count is the time left rounded up, as the countdown on the Home screen is', () => {
 		expectRows([
-			['whats next', '2026-11-02T10:30:59-08:00', 'Period 3 at 10:44 AM, in 13:01.'],
+			['whats next', '2026-11-02T10:30:59-08:00', 'Period 3 at 10:44 AM, in 14 min.'],
 			['how long until 3rd period', '2026-11-02T10:30:59-08:00', '14 minutes until Period 3.'],
 			[
 				'am i late',
@@ -7057,42 +7057,42 @@ describe('regressions from the fourth round of adversarial testing, pass A', () 
 			[
 				"when's the next bell",
 				'2026-11-02T11:00:00-08:00',
-				'Period 3 ends at 11:40 AM, in 40:00; Period 4 starts at 11:46 AM.'
+				'Period 3 ends at 11:40 AM, in 40 min; Period 4 starts at 11:46 AM.'
 			],
 			["when's the next bell", '2026-11-02T14:30:00-08:00', R4],
-			["when's the next bell", '2026-11-02T09:28:00-08:00', 'Period 2 at 9:32 AM, in 4:00.'],
+			["when's the next bell", '2026-11-02T09:28:00-08:00', 'Period 2 at 9:32 AM, in 4 min.'],
 			[
 				'what time is the next bell',
 				'2026-11-02T11:00:00-08:00',
-				'Period 3 ends at 11:40 AM, in 40:00; Period 4 starts at 11:46 AM.'
+				'Period 3 ends at 11:40 AM, in 40 min; Period 4 starts at 11:46 AM.'
 			],
 			['what time is the next bell', '2026-11-02T14:30:00-08:00', R4],
-			['what time is the next bell', '2026-11-02T09:28:00-08:00', 'Period 2 at 9:32 AM, in 4:00.'],
+			['what time is the next bell', '2026-11-02T09:28:00-08:00', 'Period 2 at 9:32 AM, in 4 min.'],
 			[
 				'how long until the next bell',
 				'2026-11-02T11:00:00-08:00',
-				'Period 3 ends at 11:40 AM, in 40:00; Period 4 starts at 11:46 AM.'
+				'Period 3 ends at 11:40 AM, in 40 min; Period 4 starts at 11:46 AM.'
 			],
 			['how long until the next bell', '2026-11-02T14:30:00-08:00', R4],
 			[
 				'how long until the next bell',
 				'2026-11-02T09:28:00-08:00',
-				'Period 2 at 9:32 AM, in 4:00.'
+				'Period 2 at 9:32 AM, in 4 min.'
 			],
 			[
 				'when does the bell ring',
 				'2026-11-02T11:00:00-08:00',
-				'Period 3 ends at 11:40 AM, in 40:00; Period 4 starts at 11:46 AM.'
+				'Period 3 ends at 11:40 AM, in 40 min; Period 4 starts at 11:46 AM.'
 			],
 			['when does the bell ring', '2026-11-02T14:30:00-08:00', R4],
-			['when does the bell ring', '2026-11-02T09:28:00-08:00', 'Period 2 at 9:32 AM, in 4:00.'],
+			['when does the bell ring', '2026-11-02T09:28:00-08:00', 'Period 2 at 9:32 AM, in 4 min.'],
 			[
 				'how long till the bell',
 				'2026-11-02T11:00:00-08:00',
-				'Period 3 ends at 11:40 AM, in 40:00; Period 4 starts at 11:46 AM.'
+				'Period 3 ends at 11:40 AM, in 40 min; Period 4 starts at 11:46 AM.'
 			],
 			['how long till the bell', '2026-11-02T14:30:00-08:00', R4],
-			['how long till the bell', '2026-11-02T09:28:00-08:00', 'Period 2 at 9:32 AM, in 4:00.']
+			['how long till the bell', '2026-11-02T09:28:00-08:00', 'Period 2 at 9:32 AM, in 4 min.']
 		]);
 	});
 
@@ -8629,7 +8629,7 @@ describe('regressions from the fourth round of adversarial testing, pass A', () 
 			['how long left', '2026-12-16T09:00:00-08:00', '95 minutes left in Morning Final.'],
 			['how long left', '2026-12-16T12:00:00-08:00', R16],
 			['how long left', '2026-11-20T09:00:00-08:00', R17],
-			["what's next", '2026-12-16T09:00:00-08:00', 'Break at 10:35 AM, in 1:35:00.'],
+			["what's next", '2026-12-16T09:00:00-08:00', 'Break at 10:35 AM, in 1h 35m.'],
 			["what's next", '2026-12-16T12:00:00-08:00', R16],
 			["what's next", '2026-11-20T09:00:00-08:00', R17],
 			['how long until school ends', '2026-12-16T09:00:00-08:00', R16],
@@ -8647,7 +8647,7 @@ describe('regressions from the fourth round of adversarial testing, pass A', () 
 			['is school out yet', '2026-12-16T09:00:00-08:00', R16],
 			['is school out yet', '2026-12-16T12:00:00-08:00', R16],
 			['is school out yet', '2026-11-20T09:00:00-08:00', R17],
-			['whats after this', '2026-12-16T09:00:00-08:00', 'Break at 10:35 AM, in 1:35:00.'],
+			['whats after this', '2026-12-16T09:00:00-08:00', 'Break at 10:35 AM, in 1h 35m.'],
 			['whats after this', '2026-12-16T12:00:00-08:00', R16],
 			['whats after this', '2026-11-20T09:00:00-08:00', R17],
 			[
@@ -8870,7 +8870,7 @@ describe('regressions from the fourth round of adversarial testing, pass B', () 
 			[
 				'am i late & whats next',
 				q,
-				'Yes — Period 2 started 38 minutes ago. Break at 10:29 AM, in 18:40.'
+				'Yes — Period 2 started 38 minutes ago. Break at 10:29 AM, in 19 min.'
 			]
 		]);
 	});
@@ -9871,7 +9871,7 @@ describe('regressions from the fourth round of adversarial testing, pass B', () 
 			['when am i out', q, 'School gets out at 3:15 PM today.'],
 			['what time do we leave', q, 'School gets out at 3:15 PM today.'],
 			['what time do i leave', q, 'School gets out at 3:15 PM today.'],
-			['when is the bell', q, 'Period 3 ends at 11:40 AM, in 50:00; Period 4 starts at 11:46 AM.'],
+			['when is the bell', q, 'Period 3 ends at 11:40 AM, in 50 min; Period 4 starts at 11:46 AM.'],
 			['quick question when is lunch', q, 'Lunch is 12:42 PM to 1:12 PM.'],
 			['random but when is lunch', q, 'Lunch is 12:42 PM to 1:12 PM.'],
 			['but when is lunch', q, 'Lunch is 12:42 PM to 1:12 PM.'],
@@ -9930,7 +9930,7 @@ describe('regressions from the fourth round of adversarial testing, pass B', () 
 			'how long before the next class',
 			'how much time till next class'
 		])
-			expect(text(t, q), t).toBe('Chem at 11:46 AM, in 56:00.');
+			expect(text(t, q), t).toBe('Chem at 11:46 AM, in 56 min.');
 		expectRows([['how long until the next class ends', q, null]]);
 	});
 
@@ -10187,8 +10187,8 @@ describe('regressions from the fourth round of adversarial testing, pass B', () 
 		loadFeed(HS_FEED);
 		const q = '2026-11-16T10:50:00-08:00';
 		expectRows([
-			['wahts next', q, 'Period 4 at 11:46 AM, in 56:00.'],
-			['whts next', q, 'Period 4 at 11:46 AM, in 56:00.'],
+			['wahts next', q, 'Period 4 at 11:46 AM, in 56 min.'],
+			['whts next', q, 'Period 4 at 11:46 AM, in 56 min.'],
 			['is it a minmum day', q, 'No, today is a Regular day, 8:30 AM to 3:15 PM.'],
 			['is it a minimun day', q, 'No, today is a Regular day, 8:30 AM to 3:15 PM.'],
 			['is it a minimium day', q, 'No, today is a Regular day, 8:30 AM to 3:15 PM.'],
@@ -10408,7 +10408,7 @@ describe('regressions from the fourth round, regression audit', () => {
 			[
 				'what is next and when is lunch on a block day',
 				M30,
-				/^Period 4 at 11:46 AM, in 26:00\. Lunch is 12:54 PM to 1:24 PM on a Block \(even\) day/
+				/^Period 4 at 11:46 AM, in 26 min\. Lunch is 12:54 PM to 1:24 PM on a Block \(even\) day/
 			],
 			[
 				'when is lunch and when is the next minimum day',

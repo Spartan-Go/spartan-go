@@ -166,31 +166,31 @@
 
 	/* ===== THE HOME CLOCK ON THE FLAT GROUND: glass digits with no photo behind them (src/lib/clock-style.js) =====
 	   The design system's Glass text page cuts the digits from a magnified copy of the ground under a light tint, and a
-	   light tint over a flat #f5f5f7 or #1c1c1e ground is invisible. So the flat recipe follows its Adaptive glass page
-	   instead: a dark wash with a light edge on the light ground (smoked glass) and a light wash with a dark edge on the
-	   dark one (milky glass), the smallest wash that reaches the contrast. The digit is its own text colour, a
-	   translucent wash (--clock-flat-wash), over three opaque copies of itself drawn behind it by text-shadow (they are
-	   behind the text, so every browser paints them the same): the HIGHLIGHT copy 1.5px up and left (the lit edge,
-	   --glass-specular's strong inset), the SHADE copy 1.5px down and right (the inner shade, seen through the wash along
-	   the lower edge, and a dark line just outside it), and a RIM copy 3px down and right (the edge's light, the pair of
-	   the specular's weak inset). The wash is over the highlight copy, so the body is (1 - wash) of it: the numbers
-	   below are that composite against the ground, measured in src/lib/clock-flat.spec.js from these very tokens.
-	     light  ground #f5f5f7: highlight = 22% black over it (#bfbfc1); body = 46% black over that = #676768,
-	            5.19:1 on the ground; tail 33% = #808081, 3.62:1.  Shade 55% black (#6e6e6f), rim 80% white (#fdfdfd).
-	     dark   ground #1c1c1e: highlight = 24% white over it (#525254); body = 34% white over that = #8d8d8e,
-	            5.13:1; tail 23% = #7a7a7b, 3.97:1.  Shade 60% black (#0b0b0c), rim 12% white (#373739).
-	   The soft shadow that lifts the run is the Glass text page's own (0 6px 14px), a little stronger in dark like the
-	   capsule shadow (18% light, 40% dark). The main digits are the numerals at 96px or more (3:1 is the floor for
-	   large text, these hold 4.5:1); the min / sec tail is lighter and holds 3:1. */
-	--clock-flat-wash: rgba(0, 0, 0, 0.46);
-	--clock-flat-wash-tail: rgba(0, 0, 0, 0.33);
-	--clock-flat-hi: #bfbfc1;
-	--clock-flat-lo: #6e6e6f;
-	--clock-flat-rim: #fdfdfd;
-	--clock-flat-bevel: 1.5px;
+	   light tint over a flat #f5f5f7 or #1c1c1e ground is invisible, so with no photo the glass is TINTED GLASS: a body
+	   that is darker than the ground in light (ink glass) and lighter than it in dark (milky glass), lit from the upper
+	   left. Each digit is built the way the photo's digits are (src/app.css, the glass rules below): the glyph is
+	   opaque, filled by two flat layers cut to its shape with background-clip: text, from the top: a SHEEN, a diagonal
+	   white wash that fades out across the upper left of every digit (the glass's specular), and the BODY, a vertical
+	   gradient from its top colour to its bottom colour (the glass is thicker at the foot). The EDGE is the lit rim: a
+	   stroked copy of the character behind the glyph, of which only the outer 1.5px shows (as on the photo's digits, so
+	   the variable font's overlapping contours leave no seams). The soft shadow under the run lifts it (the Glass text
+	   page's 0 6px 14px, a little deeper). The `min` / `sec` tail has the same recipe one step lighter.
+	   Contrast, body against the ground (src/lib/clock-flat.spec.js recomputes it from these very tokens, and
+	   scripts/clock-smoke.mjs reads it from the drawn pixels):
+	     light  ground #f5f5f7: body #464a5c at the top = 8.0:1, #262837 at the foot = 13.5:1; tail #5d627a = 5.6:1,
+	            #3d4157 = 9.6:1.   dark  ground #1c1c1e: body #cfd4e6 = 11.5:1, #9aa2bd = 6.7:1; tail #a3abc4 = 7.5:1,
+	            #838ba6 = 5.0:1.
+	   The rim is a light, not an ink: it is the glass's lit edge, so it reads as a highlight on the dark body in light
+	   and on the milky body in dark; the digit's shape is carried by the body, never by the rim. */
+	--clock-flat-top: #464a5c;
+	--clock-flat-bottom: #262837;
+	--clock-flat-top-tail: #5d627a;
+	--clock-flat-bottom-tail: #3d4157;
+	--clock-flat-sheen: rgba(255, 255, 255, 0.34);
+	--clock-flat-edge: rgba(255, 255, 255, 0.95);
 	--clock-flat-shadow: rgba(0, 0, 0, 0.28);
 	--clock-flat-lift: 6px;
-	--clock-flat-lift-blur: 14px;
+	--clock-flat-lift-blur: 12px;
 
 	/* ===== v19 ADDITIONS (2026-11-06): ink, selection, controls, press glass, toast, icons, springs ===== */
 	--link: #0055b3; /* link text on every surface, underlined in running text: 6.5:1 on #f5f5f7, 7.1:1 on white */
@@ -481,12 +481,13 @@
 	--clock-glass-tint: rgba(255, 255, 255, 0.18);
 	/* An outside-only edge at 0.18 is the same grey as the fill: it cannot be seen. */
 	--clock-glass-edge: rgba(255, 255, 255, 0.3);
-	--clock-flat-wash: rgba(255, 255, 255, 0.34);
-	--clock-flat-wash-tail: rgba(255, 255, 255, 0.23);
-	--clock-flat-hi: #525254;
-	--clock-flat-lo: #0b0b0c;
-	--clock-flat-rim: #373739;
-	--clock-flat-shadow: rgba(0, 0, 0, 0.5);
+	--clock-flat-top: #cfd4e6;
+	--clock-flat-bottom: #9aa2bd;
+	--clock-flat-top-tail: #a3abc4;
+	--clock-flat-bottom-tail: #838ba6;
+	--clock-flat-sheen: rgba(255, 255, 255, 0.5);
+	--clock-flat-edge: rgba(255, 255, 255, 0.55);
+	--clock-flat-shadow: rgba(0, 0, 0, 0.55);
 	--viz-1: #3987e5;
 	--viz-2: #d95926;
 	--viz-3: #199e70;
@@ -536,12 +537,13 @@
 		--wallpaper-wash: rgba(0, 0, 0, 0.38);
 		--clock-glass-tint: rgba(255, 255, 255, 0.18);
 		--clock-glass-edge: rgba(255, 255, 255, 0.3);
-		--clock-flat-wash: rgba(255, 255, 255, 0.34);
-		--clock-flat-wash-tail: rgba(255, 255, 255, 0.23);
-		--clock-flat-hi: #525254;
-		--clock-flat-lo: #0b0b0c;
-		--clock-flat-rim: #373739;
-		--clock-flat-shadow: rgba(0, 0, 0, 0.5);
+		--clock-flat-top: #cfd4e6;
+		--clock-flat-bottom: #9aa2bd;
+		--clock-flat-top-tail: #a3abc4;
+		--clock-flat-bottom-tail: #838ba6;
+		--clock-flat-sheen: rgba(255, 255, 255, 0.5);
+		--clock-flat-edge: rgba(255, 255, 255, 0.55);
+		--clock-flat-shadow: rgba(0, 0, 0, 0.55);
 		--viz-1: #3987e5;
 		--viz-2: #d95926;
 		--viz-3: #199e70;
@@ -1816,7 +1818,9 @@ main.bare > .page {
 	/* The band ends where the page begins. The system draws it 280 wide over 252 of padding (components/sidebar), so its
 	   last 28px lay over the first letters of every page at windows up to about 1330, and the leading glyphs were soft.
 	   The page starts at --side-content, so the band is that wide: its masks are all clear by its right edge. */
-	[data-nav='side'] .nav-band {
+	/* Only where a sidebar exists: the owner's /admin (main.bare) draws its own bar whichever navigation the student
+	   picked, so its band stays the top strip and never blurs the page down the left edge. */
+	[data-nav='side']:not(:has(main.bare)) .nav-band {
 		top: 0;
 		bottom: 0;
 		right: auto;
@@ -2203,7 +2207,7 @@ body:has(dialog[open]) {
      ground  photo (a wallpaper is on) or flat (the page's own ground).
      glass   digits of 96px or more. On a photo, with a calm ground behind them, they are cut out of a magnified
              copy of the photo (the design system's Glass text page). On the flat ground, which has nothing to cut
-             them from, they are smoked glass (light) or milky glass (dark), see --clock-flat-wash.
+             them from, they are tinted glass, ink (light) or milky (dark), see --clock-flat-top.
      plate   a photo that is not calm enough, or digits that cannot be 96px wide: the time in ink on a Regular glass
              capsule.
      solid   big ink digits, the tail in --text-secondary: reduced transparency, more contrast, forced colors, no
@@ -2470,26 +2474,55 @@ body:has(dialog[open]) {
 	display: none;
 }
 
-/* GLASS ON THE FLAT GROUND: no photo to cut the digits from, so the digit is a translucent wash with a lit edge, an
-   inner shade and a soft shadow (the tokens and the numbers are with --clock-flat-wash above). It is all text-shadow
-   and a text colour: no background-clip, no pseudo-element, no filter but the soft shadow. The copies sit BEHIND the
-   text, so a rolling glyph (a stacking context of its own) keeps its edge and shade the whole roll, and an outgoing
-   glyph (drawn by its own ::before, which inherits both) is the same glass. Nothing here needs the photo's
-   registration (src/lib/glass-ground.js), so on this ground it does not run. */
+/* GLASS ON THE FLAT GROUND: no photo to cut the digits from, so the digit is tinted glass (the tokens, the numbers and
+   the reasons are with --clock-flat-top above). It is built exactly like the photo's digit: an opaque glyph filled
+   with background-clip: text (here the sheen over the body gradient, both flat), the lit rim as a stroked copy BEHIND
+   it, and the soft shadow around the run. Nothing here needs the photo's registration (src/lib/glass-ground.js), so on
+   this ground it does not run. */
 .stage-clock[data-clock-style='glass'][data-clock-ground='flat'] .run {
 	filter: drop-shadow(
 		0 var(--clock-flat-lift) var(--clock-flat-lift-blur) var(--clock-flat-shadow)
 	);
 }
 .stage-clock[data-clock-style='glass'][data-clock-ground='flat'] .g {
-	color: var(--clock-flat-wash);
-	text-shadow:
-		calc(-1 * var(--clock-flat-bevel)) calc(-1 * var(--clock-flat-bevel)) 0 var(--clock-flat-hi),
-		var(--clock-flat-bevel) var(--clock-flat-bevel) 0 var(--clock-flat-lo),
-		calc(2 * var(--clock-flat-bevel)) calc(2 * var(--clock-flat-bevel)) 0 var(--clock-flat-rim);
+	color: transparent;
+	/* As on the photo's digits: room on the right for the 4's crossbar, taken back out of the layout. */
+	padding-inline-end: var(--clock-glass-room);
+	margin-inline-end: calc(-1 * var(--clock-glass-room));
+	-webkit-background-clip: text;
+	background-clip: text;
+	background-repeat: no-repeat;
+	background-size: 100% 100%;
+	background-image:
+		linear-gradient(115deg, var(--clock-flat-sheen) 0%, transparent 38%),
+		linear-gradient(180deg, var(--clock-flat-top), var(--clock-flat-bottom));
 }
 .stage-clock[data-clock-style='glass'][data-clock-ground='flat'] [data-part='tail'] .g {
-	color: var(--clock-flat-wash-tail);
+	background-image:
+		linear-gradient(115deg, var(--clock-flat-sheen) 0%, transparent 38%),
+		linear-gradient(180deg, var(--clock-flat-top-tail), var(--clock-flat-bottom-tail));
+}
+/* The lit rim: the same technique as the photo's edge (see its comment above): a stroked copy behind the glyph, the
+   opaque fill covering its inner half and every overlap of the variable font's contours. */
+.stage-clock[data-clock-style='glass'][data-clock-ground='flat'] .g:not(.ghost)::before {
+	content: attr(data-ch);
+	position: absolute;
+	top: var(--clock-win-y);
+	left: var(--clock-win-x);
+	z-index: -1;
+	white-space: nowrap;
+	color: transparent;
+	-webkit-text-stroke: calc(2 * var(--clock-edge-w)) var(--clock-flat-edge);
+	pointer-events: none;
+}
+.stage-clock[data-clock-style='glass'][data-clock-ground='flat'] .g.ghost,
+.stage-clock[data-clock-style='glass'][data-clock-ground='flat'] .glyph[data-rolling] .g {
+	-webkit-text-stroke: var(--clock-edge-w) var(--clock-flat-edge);
+}
+.stage-clock[data-clock-style='glass'][data-clock-ground='flat']
+	.glyph[data-rolling]
+	.g:not(.ghost)::before {
+	display: none;
 }
 /* The tail does not breathe on this look. It is lighter than the digits (3.62:1 light, 3.97:1 dark at rest) and the
    breathing fades it to 72%, which measures 2.65:1 and 2.63:1 as drawn, under the 3:1 that large text needs (glass/text:
