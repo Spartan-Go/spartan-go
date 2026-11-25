@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<!-- Nothing here may reach the network: no request leaves this page except the move itself. -->
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'"
+		/>
+		<meta name="referrer" content="no-referrer" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="color-scheme" content="light dark" />
+		<title>Spartan Go has a new home</title>
+		<meta
+			name="description"
+			content="Spartan Go has moved. Your settings come with you to the new address."
+		/>
+		<!-- Browser chrome follows the ground. Static markup cannot read a CSS variable, so these two mirror --bg below. -->
+		<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
+		<meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)" />
+		<link rel="manifest" href="/manifest.json" />
+		<link rel="icon" href="/icon.svg" type="image/svg+xml" />
+		<link rel="apple-touch-icon" href="/icon.svg" />
+		<noscript><meta http-equiv="refresh" content="0;url=__NEW_ORIGIN_HTML__/" /></noscript>
+		<style>
+			/* Tokens: the owner's design system, General layer. Every colour, size and weight below is a variable. */
+			:root {
+				color-scheme: light dark;
+				--bg: #f5f5f7;
+				--surface: #ffffff;
+				--text-primary: rgba(0, 0, 0, 0.92);
+				--text-secondary: #6e6e73;
+				--accent: #0071e3;
+				--accent-soft: rgba(0, 113, 227, 0.1);
+				--accent-fill: #0071e3;
+				--accent-fill-hover: #005cba;
+				--on-accent-fill: #ffffff;
+				--link: #0055b3;
+				--focus-ring: 0 0 0 3px var(--accent-soft), 0 0 0 1px var(--accent);
+				--edge: rgba(0, 0, 0, 0.05);
+				--film: rgba(255, 255, 255, 0.07);
+				--film-hover: rgba(255, 255, 255, 0.12);
+				--tint-neutral: rgba(120, 120, 128, 0.22);
+				--modal-bg: rgba(255, 255, 255, 0.97);
+
+				--font-rounded:
+					ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+				--font-body: var(--font-rounded);
+				--font-display: var(--font-rounded);
+				--font-size-xs: 12px;
+				--font-size-sm: 13px;
+				--font-size-md: 15px;
+				--font-size-base: 17px;
+				--font-size-2xl: 28px;
+				--fw-read: 400;
+				--fw-small: 400;
+				--fw-tap: 600;
+				--fw-caps: 600;
+				--fw-title: 700;
+				--leading-tight: 1.15;
+				--leading-normal: 1.3;
+				--leading-relaxed: 1.5;
+				--leading-loose: 1.65;
+				--tracking-tighter: -0.02em;
+				--tracking-snug: -0.01em;
+
+				--space-1: 4px;
+				--space-2: 8px;
+				--space-3: 12px;
+				--space-4: 16px;
+				--space-5: 20px;
+				--space-6: 24px;
+				--space-8: 32px;
+				--radius-xs: 8px;
+				--radius-xl: 28px;
+				--radius-pill: 999px;
+				--target-touch: 44px;
+				--card-max: 440px;
+				--ease: cubic-bezier(0.4, 0, 0.6, 1);
+			}
+			@media (prefers-color-scheme: dark) {
+				:root {
+					--bg: #1c1c1e;
+					--surface: #2c2c2e;
+					--text-primary: #ffffff;
+					--text-secondary: #a1a1a6;
+					--accent: #3d9bff;
+					--accent-soft: rgba(61, 155, 255, 0.18);
+					--link: #3d9bff;
+					--edge: rgba(255, 255, 255, 0.08);
+					--film: rgba(255, 255, 255, 0.05);
+					--film-hover: rgba(255, 255, 255, 0.09);
+					--modal-bg: rgba(34, 34, 38, 0.97);
+				}
+			}
+
+			*,
+			*::before,
+			*::after {
+				box-sizing: border-box;
+			}
+			h1,
+			p,
+			ul {
+				margin: 0;
+			}
+			html {
+				background: var(--bg);
+			}
+			body {
+				margin: 0;
+				min-height: 100vh;
+				min-height: 100dvh;
+				display: grid;
+				place-items: center;
+				padding: max(var(--space-5), env(safe-area-inset-top))
+					max(var(--space-4), env(safe-area-inset-right))
+					max(var(--space-5), env(safe-area-inset-bottom))
+					max(var(--space-4), env(safe-area-inset-left));
+				background: var(--bg);
+				color: var(--text-primary);
+				font-family: var(--font-body);
+				font-weight: var(--fw-read);
+				font-synthesis: none;
+				font-size: var(--font-size-base);
+				line-height: var(--leading-loose);
+				-webkit-font-smoothing: antialiased;
+				-webkit-text-size-adjust: 100%;
+				text-size-adjust: 100%;
+			}
+			button,
+			input {
+				font-family: inherit;
+			}
+			strong {
+				font-weight: var(--fw-tap);
+			}
+			[hidden] {
+				display: none !important;
+			}
+
+			/* One solid card on the flat ground. */
+			.card {
+				width: 100%;
+				max-width: var(--card-max);
+				padding: var(--space-6);
+				border: 0.5px solid var(--edge);
+				border-radius: var(--radius-xl);
+				background: var(--surface);
+			}
+			@media (max-width: 359px) {
+				.card {
+					padding: var(--space-5);
+				}
+			}
+			.mark {
+				display: block;
+				width: 56px;
+				height: 56px;
+				margin-bottom: var(--space-5);
+				border-radius: var(--radius-xs);
+			}
+			h1 {
+				font-family: var(--font-display);
+				font-size: var(--font-size-2xl);
+				font-weight: var(--fw-title);
+				line-height: var(--leading-tight);
+				letter-spacing: var(--tracking-tighter);
+				text-wrap: balance;
+				overflow-wrap: break-word;
+			}
+			.lead {
+				margin-top: var(--space-3);
+				font-size: var(--font-size-base);
+				line-height: var(--leading-relaxed);
+				letter-spacing: var(--tracking-snug);
+			}
+			.note {
+				margin-top: var(--space-3);
+				font-size: var(--font-size-md);
+				font-weight: var(--fw-small);
+				line-height: var(--leading-relaxed);
+				letter-spacing: var(--tracking-snug);
+				color: var(--text-secondary);
+			}
+			.link {
+				color: var(--link);
+				text-decoration: underline;
+				text-underline-offset: 2px;
+			}
+
+			/* Buttons: one solid primary, one frosted tinted pill. 44px tall, whatever the pointer. */
+			.actions {
+				display: grid;
+				gap: var(--space-2);
+				margin-top: var(--space-6);
+			}
+			.btn,
+			.btn-primary {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				min-height: var(--target-touch);
+				padding: 10px 20px;
+				border-radius: var(--radius-pill);
+				font-size: var(--font-size-md);
+				font-weight: var(--fw-tap);
+				line-height: var(--leading-normal);
+				letter-spacing: var(--tracking-snug);
+				text-align: center;
+				text-decoration: none;
+				cursor: pointer;
+				transition:
+					background 0.15s var(--ease),
+					transform 0.12s var(--ease);
+			}
+			.btn-primary {
+				border: 0;
+				background: var(--accent-fill);
+				color: var(--on-accent-fill);
+			}
+			.btn-primary:hover {
+				background: var(--accent-fill-hover);
+			}
+			.btn {
+				position: relative;
+				overflow: hidden;
+				border: 0.5px solid var(--edge);
+				background: var(--tint-neutral);
+				color: var(--text-primary);
+			}
+			.btn::before {
+				content: '';
+				position: absolute;
+				inset: 0;
+				z-index: 1;
+				pointer-events: none;
+				border-radius: inherit;
+				background: var(--film);
+				-webkit-backdrop-filter: blur(12px) saturate(150%);
+				backdrop-filter: blur(12px) saturate(150%);
+				transition: background 0.15s var(--ease);
+			}
+			.btn:hover::before {
+				background: var(--film-hover);
+			}
+			.btn > span {
+				position: relative;
+				z-index: 2;
+			}
+			.btn:active,
+			.btn-primary:active {
+				transform: scale(0.97);
+			}
+			:where(a, button, input):focus-visible {
+				outline: 2px solid transparent;
+				outline-offset: 2px;
+				box-shadow: var(--focus-ring);
+			}
+
+			/* The copy fallback: a field with the link selected, for a browser that will not copy. */
+			.field {
+				width: 100%;
+				margin-top: var(--space-3);
+				min-height: var(--target-touch);
+				padding: var(--space-3) var(--space-4);
+				border: 0.5px solid var(--edge);
+				border-radius: var(--radius-xs);
+				background: var(--bg);
+				color: var(--text-primary);
+				font-size: var(--font-size-md);
+				text-overflow: ellipsis;
+			}
+			.status {
+				min-height: calc(var(--font-size-md) * var(--leading-relaxed));
+				margin-top: var(--space-3);
+				font-size: var(--font-size-md);
+				line-height: var(--leading-relaxed);
+				color: var(--text-secondary);
+			}
+
+			/* Adding it to the Home Screen again: two rows with a hairline between. */
+			.how {
+				margin-top: var(--space-6);
+				padding: 0;
+				list-style: none;
+				border-top: 0.5px solid var(--edge);
+			}
+			.how li {
+				padding: var(--space-4) 0;
+				font-size: var(--font-size-md);
+				line-height: var(--leading-relaxed);
+				letter-spacing: var(--tracking-snug);
+			}
+			.how li + li {
+				border-top: 0.5px solid var(--edge);
+			}
+			.how .hint {
+				display: block;
+				font-size: var(--font-size-sm);
+				font-weight: var(--fw-small);
+				color: var(--text-secondary);
+			}
+			.fine {
+				font-size: var(--font-size-sm);
+				font-weight: var(--fw-small);
+				line-height: var(--leading-relaxed);
+				color: var(--text-secondary);
+			}
+
+			/* A normal tab leaves at once. If it is still here after a moment, the link appears. This is CSS on purpose:
+			   it works when the script cannot run. Until it appears the link is hidden from the keyboard and from screen
+			   readers too, not only invisible. */
+			.fallback {
+				margin-top: var(--space-6);
+				opacity: 0;
+				visibility: hidden;
+				animation: reveal 0.2s var(--ease) 1.5s forwards;
+			}
+			@keyframes reveal {
+				to {
+					opacity: 1;
+					visibility: visible;
+				}
+			}
+
+			@media (prefers-reduced-motion: reduce) {
+				*,
+				*::before,
+				*::after {
+					transition: none !important;
+					animation: none !important;
+				}
+				.fallback {
+					opacity: 1;
+					visibility: visible;
+				}
+				.btn:active,
+				.btn-primary:active {
+					transform: none !important;
+				}
+			}
+			@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+				.btn::before {
+					content: none;
+				}
+				.btn {
+					background: var(--modal-bg);
+				}
+			}
+		</style>
+		<noscript
+			><style>
+				#going,
+				#moved {
+					display: none !important;
+				}
+			</style></noscript
+		>
+	</head>
+	<body>
+		<!-- A normal browser tab: the script has already sent it on. This is what shows for a moment, and the link is
+		     for the rare tab that does not leave. Its address is the plain new one until the script fills in the data. -->
+		<main class="card" id="going">
+			<img class="mark" src="/icon.svg" width="56" height="56" alt="" />
+			<h1>Taking you to the new Spartan Go</h1>
+			<p class="note">Your settings come with you.</p>
+			<div class="fallback">
+				<a class="btn-primary" id="go" href="__NEW_ORIGIN_HTML__/">Open the new Spartan Go</a>
+			</div>
+		</main>
+
+		<!-- The installed app: it does not leave on its own. It explains, and hands over the link. -->
+		<main class="card" id="moved" hidden>
+			<img class="mark" src="/icon.svg" width="56" height="56" alt="" />
+			<h1>Spartan Go has a new home</h1>
+			<p class="lead">
+				Same app, new address. Your settings come with you. Open it in your browser, then add it to
+				your Home Screen again so you get the new icon.
+			</p>
+			<div class="actions">
+				<a class="btn-primary" id="open" href="__NEW_ORIGIN_HTML__/">Open the new Spartan Go</a>
+				<button class="btn" id="copy" type="button"><span>Copy link</span></button>
+			</div>
+			<p class="status" id="status" role="status" aria-live="polite"></p>
+			<input class="field" id="manual" type="text" readonly hidden aria-label="Link to copy" />
+			<ul class="how">
+				<li>
+					<strong>iPhone</strong><span class="hint">Tap Share, then Add to Home Screen.</span>
+				</li>
+				<li>
+					<strong>Android</strong><span class="hint">Open the menu, then tap Install app.</span>
+				</li>
+			</ul>
+			<p class="fine">
+				If the button opens the page inside this app, tap Copy link and paste it into your browser
+				instead.
+			</p>
+		</main>
+
+		<noscript>
+			<main class="card">
+				<img class="mark" src="/icon.svg" width="56" height="56" alt="" />
+				<h1>Spartan Go has a new home</h1>
+				<p class="lead">
+					Your browser has JavaScript turned off, so your settings cannot come along. They are still
+					saved here.
+				</p>
+				<div class="actions">
+					<a class="btn-primary" href="__NEW_ORIGIN_HTML__/">Open the new Spartan Go</a>
+				</div>
+			</main>
+		</noscript>
+
+		<script>
+			/*__SCRIPT__*/
+		</script>
+	</body>
+</html>

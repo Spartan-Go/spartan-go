@@ -5,6 +5,8 @@ node_modules
 .vercel
 /.svelte-kit
 /build
+# The signpost for the old address, built by `npm run bridge:build` (docs/moving-hosts.md)
+/bridge-dist
 *.zip
 
 # Wrangler's local state (the emulated D1 database lives here during `npm run cf:dev`)

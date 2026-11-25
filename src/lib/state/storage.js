@@ -30,6 +30,15 @@ export const KEYS = {
 export const DATA_KEYS = [KEYS.settings, KEYS.names, KEYS.meta, KEYS.live, KEYS.wallpaper];
 
 /**
+ * The saved keys a student writes with their own hands: their settings, their class names, their rooms and teachers.
+ * A move from the old address (docs/moving-hosts.md) never overwrites these. The rest of DATA_KEYS does not mean "this
+ * student has set things up here": the calendar copy is the app's own download, written a second or two after any plain
+ * visit, and a wallpaper is never moved at all. Counting them would stop a student who merely opened the new address
+ * first from ever being moved.
+ */
+export const OWN_DATA_KEYS = [KEYS.settings, KEYS.names, KEYS.meta];
+
+/**
  * One saved string, or null when there is none or storage is blocked.
  * @param {string} key @returns {string | null}
  */

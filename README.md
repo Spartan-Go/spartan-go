@@ -444,6 +444,15 @@ Ask tries three things in order:
 The school calendar is saved in `localStorage` under `spartan.live` after every
 good sync and restored on load, so day types and events work with no signal.
 
+## Moving to a new address (the bridge)
+
+A browser ties a student's saved settings to one web address, so a new address starts empty. When the app moves, `bridge/`
+is a tiny static site for the OLD address: it sends students to the new one and carries their settings along, after a `#`
+(which a browser never sends to any website). `npm run bridge:build` makes it (`bridge-dist/`, not in git; the new
+address is the one line in `bridge/config.json`), `takeMoved` in `src/lib/state/settings.svelte.js` receives it before
+the first render, and `scripts/bridge-e2e.mjs` tests the whole move in a real Chrome. What students see, what comes
+along and what does not, the deploy steps in order and how to undo it: `docs/moving-hosts.md`.
+
 ## Deploy on Cloudflare Pages
 
 The app is a **Cloudflare Pages Direct Upload** project: you build on your computer and upload the build with `wrangler`

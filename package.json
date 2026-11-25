@@ -18,7 +18,8 @@
 		"cf:dev": "npm run build && wrangler pages dev",
 		"cf:db:local": "wrangler d1 migrations apply STATS_DB --local",
 		"cf:check": "node scripts/cf-check.mjs",
-		"cf:deploy": "npm run cf:check && npm run build && wrangler pages deploy --branch main"
+		"cf:deploy": "npm run cf:check && npm run build && wrangler pages deploy --branch main",
+		"bridge:build": "node scripts/build-bridge.mjs"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

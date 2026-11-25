@@ -291,6 +291,23 @@ class names, rooms and teachers inside it, is sent to the website host like any 
 keep it. The app still opens those older links. If the student sends a link to a friend, that is the student's own choice, and
 anyone who has the link can read what is in it.
 
+### When the app moves to a new web address
+
+A browser keeps saved data apart for each web address, so a new address starts empty. When the app moves, the old address
+shows a small signpost page (the "bridge", described in `docs/moving-hosts.md`) that sends the student to the new address and
+brings their settings, class names, rooms and teachers with them, so they do not have to type them again. It works like a
+share link that the student makes for their own phone: the contents are kept after a `#` in the address, and a browser never
+sends that part to a website. The new address removes the long code from the address bar and from the page's own Back and
+Forward entry as soon as it has been read. Like any link a student opens, the browser's own history list may still keep the
+long link (and the account's synced history, if the student has sync on), so a student should treat it as they would a share
+link. The signpost page writes nothing to the old address's saved data, sets no cookie, and asks only for its own files (the
+page, its icon and its manifest). It reads only the three saved items above that hold the settings, the class names, and the
+rooms and teachers. It never reads or sends the wallpaper, the saved calendar, the usage record or anything else. The two
+privacy switches come along only when they are **off**: a student who turned counting or class-name sharing off stays off, and
+nothing in a moved or shared link can turn either on. The Class reminders switch comes over off, because a browser's
+permission to send reminders belongs to one address. Like any page, opening the old address tells the old website host which
+page was asked for (see "Honest limits"), never what is after the `#`.
+
 ### The app's own files: fonts
 
 The app is set in two typefaces, Quicksand and Nunito (both under the SIL Open Font License, 1.1). They are files kept on
