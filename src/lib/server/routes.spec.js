@@ -471,6 +471,27 @@ describe('in the Worker (Cloudflare), with and without the database', () => {
 		expect(fake.queries).toBeLessThan(50 * 8); // (each request is its own invocation; this is only a sanity bound)
 	});
 
+	it('a counter that stays busy is a 500 that the log calls StatsStoreBusy: a crowd on one key, not a broken database', async () => {
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.spyOn(Math, 'random').mockReturnValue(0); // the ping picks part 0 of the day, and waits the least
+		/** @type {ReturnType<typeof createD1Fake>} */
+		let fake;
+		fake = createD1Fake({
+			onQuery(sql) {
+				// every write loses to another ping that got in first
+				if (/^UPDATE/.test(sql)) fake.raw(`UPDATE stats_kv SET version = version + 1`);
+			}
+		});
+		fake.raw(`INSERT INTO stats_kv (key, value) VALUES ('daily/2026-11-14/0', '{}')`);
+		const { ping } = await inWorker({ STATS_DB: fake.db });
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2026-11-14T20:00:00Z'));
+		const res = await ping.POST(/** @type {any} */ ({ request: post(good()) }));
+		expect(res.status).toBe(500);
+		expect(err).toHaveBeenCalledTimes(1);
+		expect(String(err.mock.calls[0][0])).toBe('stats: could not save a count (StatsStoreBusy)');
+	});
+
 	it('a database that fails answers 500 for a ping and the dashboard, naming only the kind of error', async () => {
 		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const broken = {

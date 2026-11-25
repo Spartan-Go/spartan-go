@@ -2,6 +2,12 @@ import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 
+// A prerendered page is also a file (calendar.html), and Pages answers a request for that file by sending the browser
+// to the page's own address (/calendar). Only a request that does not reach the Worker gets that: the adapter keeps
+// the pages' own addresses out of the Worker, and these file names have to be kept out by hand (the old host answered
+// them with the page). A test (src/lib/cfConfig.spec.js) checks that this list has every page.
+const PAGE_FILES = ['/index.html', '/admin.html', '/calendar.html', '/settings.html'];
+
 export default defineConfig({
 	plugins: [
 		sveltekit({
@@ -16,7 +22,12 @@ export default defineConfig({
 			// Vitest gets no adapter: its Vite plugins would start workerd for every test run.
 			adapter: process.env.VITEST
 				? undefined
-				: adapter({ platformProxy: { remoteBindings: false } })
+				: adapter({
+						platformProxy: { remoteBindings: false },
+						// "<all>" is every file and prerendered page, which the adapter keeps out of the Worker (static files
+						// are free and unlimited on Pages; only /api/* and unknown addresses run it)
+						routes: { include: ['/*'], exclude: ['<all>', ...PAGE_FILES] }
+					})
 		})
 	],
 	test: {

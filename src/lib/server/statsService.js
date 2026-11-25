@@ -20,6 +20,7 @@ import {
 	buildSummary,
 	mergeDaily,
 	mergeTotals,
+	DETAIL_DAYS,
 	SERIES_DAYS,
 	SHARDS
 } from '#lib/server/stats.js';
@@ -98,11 +99,14 @@ export async function loadSummary(store, { now = new Date(), enabled = false } =
 	const got = await store.getMany(wanted);
 	/** @type {Record<string, unknown>} */
 	const days = {};
+	// The summary reads a day's versions and settings only for the newest DETAIL_DAYS complete days. Older days, and
+	// today (only its installs are used, to take them off the total), are added up for their counts alone.
+	const detailFrom = shiftDate(today, -DETAIL_DAYS);
 	for (const date of dates) {
 		const parts = dailyKeys(date)
 			.map((k) => got.get(k))
 			.filter((d) => d != null);
-		if (parts.length) days[date] = mergeDaily(parts);
+		if (parts.length) days[date] = mergeDaily(parts, date < detailFrom || date >= today);
 	}
 	const totals = mergeTotals(totalsKeys().map((k) => got.get(k)));
 	return buildSummary({

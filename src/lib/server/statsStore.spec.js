@@ -10,9 +10,17 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mkdtemp, rm, readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createD1Store, assertKey, StatsStoreUnavailable, TABLE, BINDING } from './statsStore.js';
+import {
+	createD1Store,
+	assertKey,
+	StatsStoreUnavailable,
+	StatsStoreBusy,
+	TABLE,
+	BINDING
+} from './statsStore.js';
 import { createFileStore } from './statsFileStore.js';
 import { inWorkerd } from './runtime.js';
+import { errorKind } from './statsHttp.js';
 import { createD1Fake, D1_MAX_PARAMS } from './d1Fake.js';
 import {
 	recordPing,
@@ -22,7 +30,14 @@ import {
 	totalsKeys,
 	MAX_DELETES_PER_PING
 } from './statsService.js';
-import { validatePing, SHARDS } from './stats.js';
+import {
+	validatePing,
+	SHARDS,
+	mergeDaily,
+	mergeTotals,
+	buildSummary,
+	DETAIL_DAYS
+} from './stats.js';
 import { shiftDate, RETENTION_DAYS } from '#lib/stats-shared.js';
 
 /** @type {string[]} */
@@ -353,6 +368,48 @@ describe('the D1 store', () => {
 		expect(await store.get('totals')).toEqual({ n: 1 }); // nothing half-written
 	});
 
+	it('says it was busy by name, so the log can tell a crowd on one counter from a database that is down', async () => {
+		/** @type {ReturnType<typeof createD1Fake>} */
+		let fake;
+		const store = createD1Store(
+			(fake = createD1Fake({
+				onQuery(sql) {
+					if (/^UPDATE/.test(sql)) fake.raw(`UPDATE stats_kv SET version = version + 1`);
+				}
+			})).db,
+			{ tries: 2, pause: async () => {} }
+		);
+		await store.set('totals', { n: 1 });
+		/** @type {unknown} */ let busy;
+		try {
+			await store.update('totals', (c) => c);
+		} catch (e) {
+			busy = e;
+		}
+		expect(busy).toBeInstanceOf(StatsStoreBusy);
+		expect(errorKind(busy)).toBe('StatsStoreBusy');
+		expect(errorKind(new Error('x'))).toBe('Error');
+		expect(errorKind(new StatsStoreUnavailable())).toBe('StatsStoreUnavailable');
+	});
+
+	it('does not wait after its last try', async () => {
+		/** @type {number[]} */
+		const waits = [];
+		/** @type {ReturnType<typeof createD1Fake>} */
+		let fake;
+		const store = createD1Store(
+			(fake = createD1Fake({
+				onQuery(sql) {
+					if (/^UPDATE/.test(sql)) fake.raw(`UPDATE stats_kv SET version = version + 1`);
+				}
+			})).db,
+			{ tries: 1, pause: async (ms) => void waits.push(ms) }
+		);
+		await store.set('totals', { n: 1 });
+		await expect(store.update('totals', (c) => c)).rejects.toThrow('stats store busy');
+		expect(waits).toEqual([]);
+	});
+
 	it('tries 8 times by default, which is 16 queries: well inside the 50 a request may run on the Free plan', async () => {
 		/** @type {ReturnType<typeof createD1Fake>} */
 		let fake;
@@ -384,7 +441,7 @@ describe('the D1 store', () => {
 		);
 		await store.set('totals', { n: 1 });
 		await expect(store.update('totals', (c) => c)).rejects.toThrow('stats store busy');
-		expect(waits).toHaveLength(8);
+		expect(waits).toHaveLength(7); // after each lost try but the last: nothing follows that one
 		waits.forEach((ms, i) => {
 			expect(ms).toBeGreaterThanOrEqual(5);
 			expect(ms).toBeLessThan(5 + Math.min(600, 30 * 2 ** i));
@@ -802,6 +859,58 @@ describe('loadSummary', () => {
 		expect(sum.classes.shown).toEqual([{ name: 'algebra 1', count: 6 }]);
 		expect(sum.classes.someHidden).toBe(false); // "underwater basket" is not a school name: dropped, never counted
 		expect(sum.teachers.shown).toEqual([{ name: 'mr smith', count: 6 }]);
+	});
+
+	it('is the summary of every day read in full: older days are added up for their counts only, and nothing shows', async () => {
+		const s = createFileStore(path.join(await tmp(), 'stats'));
+		const day = (/** @type {number} */ back) => new Date(NOW.getTime() - back * 86400000);
+		// 40 days of pings that differ in every setting, so a setting read from the wrong day would change the answer
+		for (let back = 0; back <= 40; back++)
+			for (let i = 0; i < 7; i++)
+				await recordPing(
+					s,
+					ping({
+						first: i === 0,
+						v: back % 3 ? '2.2' : '2.1',
+						band: (back + i) % 2 ? '78' : '912',
+						theme: ['system', 'dark', 'light'][(back + i) % 3],
+						asks: { ai: back % 4, instant: i },
+						classes: i < 6 ? ['Algebra 1'] : [],
+						teachers: i < 6 ? ['Mr. Smith'] : []
+					}),
+					day(back),
+					() => (back * 7 + i) / 300
+				);
+		const got = await loadSummary(s, { now: NOW, enabled: true });
+		// the same summary from every day merged in full, the way it was before
+		const dates = Array.from({ length: 31 }, (_, i) => shiftDate(TODAY, i - 30));
+		const read = await s.getMany([
+			...dates.flatMap(dailyKeys),
+			...totalsKeys(),
+			'classes',
+			'teachers'
+		]);
+		/** @type {Record<string, unknown>} */
+		const days = {};
+		for (const date of dates) {
+			const parts = dailyKeys(date)
+				.map((k) => read.get(k))
+				.filter((d) => d != null);
+			if (parts.length) days[date] = mergeDaily(parts);
+		}
+		const want = buildSummary({
+			today: TODAY,
+			days,
+			totals: mergeTotals(totalsKeys().map((k) => read.get(k))),
+			classes: read.get('classes'),
+			teachers: read.get('teachers'),
+			enabled: true,
+			now: NOW
+		});
+		expect(got).toEqual(want);
+		expect(got.versions.byDay.some((d) => Object.keys(d.v).length > 0)).toBe(true);
+		expect(got.latest7.used).toBe(7);
+		expect(DETAIL_DAYS).toBeGreaterThanOrEqual(14); // the 14 days of version adoption come from the full read
 	});
 
 	it('is a valid empty summary on a store with nothing in it', async () => {

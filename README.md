@@ -367,7 +367,7 @@ How it works, in short:
   reads the row and its `version`, runs the change, and writes back only if the version is still the one it read
   (`UPDATE ... WHERE key = ? AND version = ?`, or `INSERT ... ON CONFLICT DO NOTHING` for a new row), then looks at
   `meta.changes`: 1 means it won, 0 means another ping wrote first, so it reads again and redoes the change on top of
-  theirs (8 tries, jittered waits, then an error rather than a lost count). Every count the server acknowledged is in the
+  theirs (8 tries, jittered waits, then an error rather than a lost count: the log line for that says `StatsStoreBusy`, which means a crowd on one counter, not a broken database). Every count the server acknowledged is in the
   totals: in a test against a local D1, bursts of 200 pings (100 at a time) were all counted exactly, and in a burst of 300
   at once the totals matched the answers that said 204 to the count, while the phones that got a 500 try again later. The Free plan allows 50 D1 queries a request and a `db.batch()` counts as one, so the dashboard reads all 258 rows
   in one batch (`getMany`), a ping runs 2 to 8 queries, and old days are deleted a few at a time (at most 16 a ping). The
@@ -463,7 +463,11 @@ Things to know first:
   `@sveltejs/adapter-cloudflare` 9.0.0 (2026-11-18) builds for Workers only and refuses Pages. Pages still works and has no
   retirement date, but the SvelteKit team says it will eventually be removed (sveltejs/kit pull 17479). If that day comes,
   moving to Workers is mostly configuration (`wrangler.jsonc` and one adapter upgrade); do not run `npm update` on
-  `@sveltejs/adapter-cloudflare` before then (it is pinned without a `^`).
+  `@sveltejs/adapter-cloudflare` before then (it is pinned without a `^`). The pin is `8.0.4`, which was published on
+  2026-11-24, the day it was chosen, so before the first deploy run `npm view @sveltejs/adapter-cloudflare dist-tags` and
+  look at `adapter-cloudflare-8`: a later 8.x is fine to take (change the pin, run `npm install`, then `npm run check`,
+  `npm run lint`, `npm test` and `npm run build`), 9.x is not. `npm ls wrangler` shows two copies (this project's, and one
+  inside the adapter's Vite plugin, which pins its own); that is expected and harmless.
 - **A new web address is a new site to a phone.** `localStorage`, the installed app and the service worker belong to the old
   address, so nothing carries over by itself. See the last section of this file before switching students over.
 
@@ -531,15 +535,16 @@ Do these once, in order. You need a free Cloudflare account and a terminal in th
 
 ### After every deploy: the checklist
 
-Replace `<name>` and run these (the `-A` gives curl a name: Cloudflare turns away clients that send a bare library name):
+Replace `<name>` and run these (the `-A` just gives curl a name of its own):
 
 ```bash
 S=https://<name>.pages.dev
 for p in / /calendar /settings /admin; do curl -s -o /dev/null -w "$p %{http_code}\n" -A spartan-check $S$p; done   # four 200s, no .html in any address
 curl -s -o /dev/null -w "/nope %{http_code}\n" -A spartan-check $S/nope                                          # 404
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -A spartan-check $S/calendar.html                      # 308 to .../calendar (an old file-style address)
 curl -sI -A spartan-check $S/serviceWorker.js | grep -i cache-control                                            # no-cache
 curl -sI -A spartan-check $S/admin | grep -i -E "cache-control|x-robots-tag"                                     # no-store, noindex, nofollow
-curl -s -A spartan-check $S/ | grep -c -i -E "cloudflareinsights|data-cf-beacon"                                 # 0: no analytics script
+curl -s -A spartan-check $S/ | grep -c -i -E "cloudflareinsights|data-cf-beacon"                                 # 0: no analytics script (run it again on a custom domain, below)
 curl -s -A spartan-check $S/api/stats/config                                                                     # {"enabled":false} until you turn counting on
 curl -s -D- -o /dev/null -A spartan-check "$S/api/calendar?id=3" | grep -i -E "^HTTP|cache-control|x-calendar"    # 200, x-calendar-cache: miss
 curl -s -D- -o /dev/null -A spartan-check "$S/api/calendar?id=3" | grep -i -E "^HTTP|x-calendar"                  # 200, x-calendar-cache: hit
@@ -551,14 +556,31 @@ Also check, by hand:
 - **The calendar returns real events** from the Cloudflare side (open `$S/api/calendar?id=3` and look for `events`). The school's
   website sits behind Cloudflare too, and in principle could turn away another Cloudflare Worker. If it does, the answer is a
   502 and the app keeps showing its saved copy; keep the old site live until this works.
-- **No CPU errors.** The Free plan gives a Worker about 10 ms of CPU a request. `/api/calendar` is the heaviest route (about
-  5 ms measured on the real feed in `workerd`, then cached for 30 minutes). While you open the app a few times, run
-  `npx wrangler pages deployment tail --project-name <name> --status error`: a request that ran out of CPU shows as
-  "Worker exceeded resource limits" (error 1102). If it keeps happening, Workers Paid ($5 a month, 30 seconds of CPU) is the
-  fix. The first request after a deploy runs cold, so a single error right after a deploy is not a sign of trouble.
+- **No CPU errors, checked for a day before you tell students.** The Free plan gives a Worker about 10 ms of CPU a request, and
+  a request that runs out is stopped and shows nothing (error 1102, "Worker exceeded resource limits"). `/api/calendar` is the
+  heaviest route: turning the school's 300 KB feed into days took about 2 to 5 ms of CPU once warm on a quiet computer and up
+  to 7 or 10 on a busy one, measured in `workerd`, which does not enforce the limit, and a Worker that has just started (after
+  a deploy or a quiet spell, "cold") needs two to three times that on its first requests. **None of this is proven on
+  Cloudflare itself**, so the route is built to keep the read away from students: the answer is kept in the data centre's
+  cache for 30 minutes; after that it is still handed out at once (`x-calendar-cache: stale`) while a fresh one is read
+  after the response is sent; and only a data centre that holds no answer at all (its first request, or none for 3 days)
+  reads the feed while a student waits, in which case a failure leaves the app showing its saved copy. To see it for real,
+  leave `npx wrangler pages deployment tail --project-name <name> --status error` running in a terminal while you and a few
+  friends use the app for a day (and look at the project's metrics in the dashboard): any 1102 on `/api/calendar` or `/admin`
+  is the sign. A single error right after a deploy is not. If it keeps happening, the fixes are Workers Paid ($5 a month, 30
+  seconds of CPU a request), or a scheduled job that reads the feed and publishes the calendar as a file.
 - **Web Analytics stays off.** In the dashboard, open Web Analytics: no site for this project is listed.
 - **Counting (only if you turned it on):** `/api/stats/config` says `{"enabled":true}`, and after an hour of use `/admin` with
   your `STATS_KEY` shows days (it shows finished days only, so today appears tomorrow).
+
+### What Cloudflare adds to responses
+
+- **Static files** (the pages, scripts, fonts, `/serviceWorker.js`, and the `/admin` page itself) get `Access-Control-Allow-Origin: *`,
+  `X-Content-Type-Options: nosniff` and a referrer policy from Pages, on top of `_headers`. They are public files, so
+  that is harmless. The "no CORS headers" promise (here and in `docs/privacy.md`) is about the `/api/stats` answers, which the
+  Worker makes and sets its own headers on.
+- **`_headers` reaches static files only.** A 404 the Worker makes (for example `/admin/x`) has no `no-store` or `noindex`; it
+  carries no page and no data, so that costs nothing. Every `/api` answer sets its own `Cache-Control` in code.
 
 ### Every later deploy
 
@@ -569,23 +591,32 @@ roll back to an earlier one. Changing a secret or the config needs a new deploy 
 
 Checked against Cloudflare's documentation on 2026-11-24; limits change, so look again before relying on one.
 
-| Limit (Free plan)             | Value                                  | This app                                                                                                                             |
-| ----------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Static files (pages, JS, CSS) | Free and unlimited                     | Every page and file, as `_routes.json` keeps them out of the Worker                                                                  |
-| Worker requests (`/api/*`)    | 100,000 a day, shared with the account | Ask, briefing, calendar and counters. Roughly 1,500 students use a few a day each                                                    |
-| CPU time per request          | 10 ms                                  | calendar about 5 ms on a miss, a cache hit about 1 ms or less; dashboard about 4 ms; a ping, Ask and the briefing about 1 ms or less |
-| Subrequests per request       | 50                                     | Ask and briefing at most 9 (the AI), calendar at most 12 with the cache calls                                                        |
-| D1 queries per request        | 50 (a `batch` counts as one)           | a ping 2 to 8 (25 on the rare day-start clean-up), the dashboard 1                                                                   |
-| D1 rows written / read a day  | 100,000 / 5,000,000                    | a ping writes 1 to 4 rows                                                                                                            |
-| Worker size                   | 64 MiB uncompressed                    | about 0.3 MB (82 KB gzipped)                                                                                                         |
-| Files in an upload            | 20,000, each 25 MiB at most            | 48 files                                                                                                                             |
+| Limit (Free plan)             | Value                                  | This app                                                                                                                                                                                                                                |
+| ----------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Static files (pages, JS, CSS) | Free and unlimited                     | Every page and file, as `_routes.json` keeps them out of the Worker                                                                                                                                                                     |
+| Worker requests (`/api/*`)    | 100,000 a day, shared with the account | Ask, briefing, calendar and counters. Roughly 1,500 students use a few a day each                                                                                                                                                       |
+| CPU time per request          | 10 ms                                  | calendar a read 2 to 5 ms warm (more cold; see above), done after the response when an old answer exists, a cache hit about 1 ms or less; dashboard 2 to 4 ms (more on a busy machine); a ping, Ask and the briefing about 1 ms or less |
+| Subrequests per request       | 50                                     | Ask and briefing at most 9 (the AI), calendar at most 12 with the cache calls                                                                                                                                                           |
+| D1 queries per request        | 50 (a `batch` counts as one)           | a ping 2 to 8 (25 on the rare day-start clean-up), the dashboard 1                                                                                                                                                                      |
+| D1 rows written / read a day  | 100,000 / 5,000,000                    | a ping writes 1 to 4 rows                                                                                                                                                                                                               |
+| Worker size                   | 64 MiB uncompressed                    | about 0.3 MB (82 KB gzipped)                                                                                                                                                                                                            |
+| Files in an upload            | 20,000, each 25 MiB at most            | 48 files                                                                                                                                                                                                                                |
 
 If you ever outgrow these: Workers Paid is $5 a month for the account, and raises the CPU limit to 30 seconds a request.
 
 ### Custom domain (optional, recommended before telling students)
 
 A domain you own makes the address survive any later move (Pages to Workers, or another host). In the project: Custom domains →
-Set up a custom domain. Everything above works the same on it, and the calendar cache and `_headers` apply to it too.
+Set up a custom domain. Everything above works the same on it, and the calendar cache and `_headers` apply to it too, with one
+exception that matters for privacy:
+
+- **Web Analytics can be on by itself on a custom domain.** On the `<name>.pages.dev` address it is opt-in (step 8). A domain that
+  goes through a Cloudflare zone is different: Cloudflare's documentation says its Web Analytics setup is on by default for a
+  site that Cloudflare proxies (and for sites that had Browser Insights), and then it adds its script to the pages. The repo
+  puts no script in any page, so this would come from the zone's setting. After attaching a domain, run the beacon check above
+  against it (`S=https://your.domain`, expect 0), and in the dashboard open that domain's Web Analytics (or Browser Insights)
+  and make sure it is off for the hostname. Repeat after any change to the zone. `docs/privacy.md` says "no analytics", and
+  that is only true while those checks pass.
 
 ## Moving from Netlify
 
@@ -602,6 +633,10 @@ What moving means for students and for you:
 - **The usage counters start from zero.** The old totals stay in the old site's Netlify Blobs store, are not copied, and every
   phone counts as new on the new address (so "first-time installs" counts everyone again). That is the main reason to switch
   everyone at once, and to choose the final name and a custom domain first.
+- **File-style addresses.** `/index.html`, `/calendar.html`, `/settings.html` and `/admin.html` opened the page on Netlify. On
+  Cloudflare they answer a 308 redirect to `/`, `/calendar`, `/settings` and `/admin` (Pages does that for any page file that
+  does not run through the Worker; `vite.config.js` lists them, and a test checks the list has every page). Nothing in the app
+  or the install manifest uses them.
 - **The old site's secrets are not copied.** You set the AI key (and the two counting settings, if you use them) again in
   Cloudflare (step 6). The old ones can be deleted from Netlify once you are happy.
 

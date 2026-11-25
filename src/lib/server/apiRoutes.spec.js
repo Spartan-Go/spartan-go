@@ -1,7 +1,8 @@
 /**
  * The /api routes that are not the usage counters (those are in routes.spec.js): every answer sets its own
  * Cache-Control (Cloudflare Pages' `_headers` file only reaches static files), and the calendar answer is kept
- * in the Worker's cache so only one request in 30 minutes reads the school's feed.
+ * in the Worker's cache so a request almost never reads the school's feed: it is renewed after the response once
+ * it is 30 minutes old.
  */
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 
@@ -11,9 +12,11 @@ beforeEach(() => {
 		if (/^(ZHIPU|GLM|LLM|XIAOMI|MOONSHOT|KIMI|DASHSCOPE|QWEN)_/i.test(k)) vi.stubEnv(k, '');
 });
 afterEach(() => {
+	vi.useRealTimers();
 	vi.unstubAllGlobals();
 	vi.unstubAllEnvs();
 	vi.restoreAllMocks();
+	vi.doUnmock('cloudflare:workers');
 });
 
 const VEVENT = (/** @type {string} */ title, /** @type {string} */ day) =>
@@ -63,10 +66,17 @@ function stubFeed({ status = 200, wait = 0 } = {}) {
 	return fetchFn;
 }
 
-/** A fresh copy of the route (it remembers requests in flight) @param {{ worker?: boolean }} [o] */
-async function load({ worker = true } = {}) {
+/**
+ * A fresh copy of the route (it remembers requests in flight).
+ * `waitUntil`: what `cloudflare:workers` offers for work after the response; null = the module has none, and
+ * leaving it out = the module cannot be loaded at all (Node).
+ * @param {{ worker?: boolean, waitUntil?: ((job: Promise<unknown>) => void) | null }} [o]
+ */
+async function load({ worker = true, waitUntil } = {}) {
 	vi.resetModules();
 	if (worker) vi.stubGlobal('navigator', { userAgent: 'Cloudflare-Workers' });
+	if (waitUntil !== undefined)
+		vi.doMock('cloudflare:workers', () => (waitUntil ? { env: {}, waitUntil } : { env: {} }));
 	const mod = await import('../../routes/api/calendar/+server.js');
 	/** @param {string} [query] */
 	return (query = '?id=3') =>
@@ -192,6 +202,176 @@ describe('GET /api/calendar in the Worker', () => {
 		const res = await (await load())();
 		expect(res.status).toBe(200);
 		expect(res.headers.get('x-calendar-cache')).toBeNull();
+	});
+});
+
+describe('GET /api/calendar: an answer older than 30 minutes is renewed after the response', () => {
+	const T0 = Date.parse('2026-11-24T12:00:00Z');
+	const MIN = 60 * 1000;
+	/** Only Date is faked, so the stubbed feed's own waits still run. */
+	const clock = (/** @type {number} */ at) => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(at);
+	};
+	/** A feed that answers when told to, so a test can look at the world while a reading is still under way. */
+	function heldFeed() {
+		/** @type {((text: string) => void)[]} */
+		const waiting = [];
+		const fetchFn = vi.fn(
+			() => new Promise((resolve) => waiting.push((text) => resolve(new Response(text))))
+		);
+		vi.stubGlobal('fetch', fetchFn);
+		return { fetchFn, answer: (/** @type {string} */ text) => waiting.shift()?.(text) };
+	}
+
+	it('keeps an answer for 3 days, says how old it is only inside the cache, and returns it fresh for 30 minutes', async () => {
+		clock(T0);
+		const feed = stubFeed();
+		const cache = fakeCaches();
+		vi.stubGlobal('caches', cache);
+		/** @type {Promise<unknown>[]} */
+		const later = [];
+		const get = await load({ waitUntil: (job) => later.push(job) });
+		await (await get()).text();
+		const kept = [...cache.kept.values()][0];
+		const keptHeaders = Object.fromEntries(kept.headers);
+		expect(keptHeaders['cache-control']).toBe('public, max-age=259200');
+		expect(keptHeaders['x-calendar-built']).toBe(String(T0));
+
+		clock(T0 + 29 * MIN);
+		const hit = await get();
+		expect(hit.headers.get('x-calendar-cache')).toBe('hit');
+		expect(hit.headers.get('cache-control')).toBe('public, max-age=1800');
+		expect(hit.headers.get('x-calendar-built')).toBeNull();
+		expect(feed).toHaveBeenCalledTimes(1);
+		expect(later).toHaveLength(0);
+	});
+
+	it('serves the old answer at once, reads the feed behind the response, and the next request gets the new answer', async () => {
+		clock(T0);
+		const held = heldFeed();
+		const cache = fakeCaches();
+		vi.stubGlobal('caches', cache);
+		/** @type {Promise<unknown>[]} */
+		const later = [];
+		const get = await load({ waitUntil: (job) => later.push(job) });
+		const firstP = get(); // nothing is kept yet: this one has to wait for the feed
+		await vi.waitFor(() => expect(held.fetchFn).toHaveBeenCalledTimes(1));
+		held.answer(FEED);
+		const first = await firstP;
+		const firstText = await first.text();
+		expect(first.headers.get('x-calendar-cache')).toBe('miss');
+
+		clock(T0 + 31 * MIN);
+		const stale = await get(); // returns while the feed has not been asked for an answer
+		expect(stale.status).toBe(200);
+		expect(stale.headers.get('x-calendar-cache')).toBe('stale');
+		expect(stale.headers.get('cache-control')).toBe('public, max-age=60');
+		expect(stale.headers.get('x-calendar-built')).toBeNull();
+		expect(await stale.text()).toBe(firstText);
+		expect(later).toHaveLength(1);
+		expect(held.fetchFn).toHaveBeenCalledTimes(2); // the renewal is under way
+
+		// a request that comes while it runs does not start another
+		expect((await get()).headers.get('x-calendar-cache')).toBe('stale');
+		expect(held.fetchFn).toHaveBeenCalledTimes(2);
+		expect(later).toHaveLength(1);
+
+		held.answer(FEED + VEVENT('Snow Day', '20261201'));
+		await Promise.all(later);
+		const fresh = await get();
+		expect(fresh.headers.get('x-calendar-cache')).toBe('hit');
+		expect(Object.keys((await fresh.json()).events)).toContain('12/01/2026');
+		expect(held.fetchFn).toHaveBeenCalledTimes(2);
+	});
+
+	it('a renewal that fails keeps the old answer, and the feed is left alone for a minute', async () => {
+		clock(T0);
+		const cache = fakeCaches();
+		vi.stubGlobal('caches', cache);
+		/** @type {Promise<unknown>[]} */
+		const later = [];
+		const get = await load({ waitUntil: (job) => later.push(job) });
+		stubFeed();
+		const firstText = await (await get()).text();
+
+		clock(T0 + 31 * MIN);
+		const feed = stubFeed({ status: 503 });
+		const a = await get();
+		expect([a.status, a.headers.get('x-calendar-cache')]).toEqual([200, 'stale']);
+		await Promise.all(later);
+		expect(feed).toHaveBeenCalledTimes(1);
+		expect(cache.calls.put).toBe(1); // the failure was not kept
+
+		clock(T0 + 31 * MIN + 30 * 1000);
+		const b = await get();
+		expect(await b.text()).toBe(firstText); // still the old answer
+		expect(feed).toHaveBeenCalledTimes(1); // no new attempt inside the minute
+
+		clock(T0 + 31 * MIN + 61 * 1000);
+		await get();
+		expect(feed).toHaveBeenCalledTimes(2);
+	});
+
+	it('where the Worker cannot work after a response, an old answer is read again while the student waits', async () => {
+		for (const waitUntil of [null, undefined]) {
+			clock(T0);
+			const feed = stubFeed();
+			vi.stubGlobal('caches', fakeCaches());
+			const get = await load({ waitUntil });
+			await get();
+			clock(T0 + 31 * MIN);
+			const again = await get();
+			expect(again.headers.get('x-calendar-cache')).toBe('miss');
+			expect(feed).toHaveBeenCalledTimes(2);
+		}
+	});
+
+	it('an entry with no age on it counts as old', async () => {
+		clock(T0);
+		const feed = stubFeed();
+		const cache = fakeCaches();
+		vi.stubGlobal('caches', cache);
+		/** @type {Promise<unknown>[]} */
+		const later = [];
+		const get = await load({ waitUntil: (job) => later.push(job) });
+		await get();
+		const entry = [...cache.kept.values()][0];
+		entry.headers = entry.headers.filter(([k]) => k !== 'x-calendar-built');
+		const res = await get();
+		expect(res.headers.get('x-calendar-cache')).toBe('stale');
+		await Promise.all(later);
+		expect(feed).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('GET /api/calendar: a reading that another request started and lost', () => {
+	it('requests that were waiting on it read the feed again for themselves, once between them', async () => {
+		vi.stubGlobal('caches', fakeCaches());
+		let calls = 0;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => {
+				calls++;
+				await new Promise((r) => setTimeout(r, 20));
+				// the first reading is cut off, as when the client that started it leaves; later ones work
+				if (calls === 1) throw new Error('The operation was aborted');
+				return new Response(FEED);
+			})
+		);
+		const get = await load();
+		const answers = await Promise.all([get(), get(), get(), get()]);
+		expect(answers.map((a) => a.status)).toEqual([502, 200, 200, 200]);
+		expect(calls).toBe(2); // one more reading, shared by the three that waited
+	});
+
+	it('does not read again for a failure it started itself (a feed that is down is one request)', async () => {
+		vi.stubGlobal('caches', fakeCaches());
+		const feed = stubFeed({ status: 503, wait: 20 });
+		const get = await load();
+		const answers = await Promise.all([get()]);
+		expect(answers[0].status).toBe(502);
+		expect(feed).toHaveBeenCalledTimes(1);
 	});
 });
 

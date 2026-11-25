@@ -18,6 +18,8 @@
 // =============================================================================
 
 const FEED_BASE = 'https://www.lcusd.net/apps/events/ical/?id=';
+/** How long an answer is good for (its Cache-Control max-age), and how long the route keeps and reuses it. */
+export const FRESH_SECONDS = 1800;
 const ALLOWED = { 0: 'District', 1: 'LCE', 2: 'LCHS 7/8', 3: 'LCHS 9-12', 4: 'PCR', 5: 'PCY' };
 
 // title keyword -> bell schedule type. First match wins; keep conservative so we
@@ -172,6 +174,8 @@ function key(y, m, d) {
 	return `${pad(m)}/${pad(d)}/${y}`;
 }
 function unesc(s) {
+	// every change below starts from a backslash, so text without one (nearly all of it) only needs trimming
+	if (s.indexOf('\\') === -1) return s.trim();
 	return s
 		.replace(/\\n/gi, ' ')
 		.replace(/\\,/g, ',')
@@ -186,30 +190,58 @@ function fmt12(hhmm) {
 	h = h % 12 || 12;
 	return m === '00' ? `${h} ${ap}` : `${h}:${m} ${ap}`;
 }
+/** Whether the `n` characters of `s` from `at` are all digits. @param {string} s @param {number} at @param {number} n */
+function digitsAt(s, at, n) {
+	if (s.length < at + n) return false;
+	for (let i = at; i < at + n; i++) {
+		const c = s.charCodeAt(i);
+		if (c < 48 || c > 57) return false;
+	}
+	return true;
+}
 function ymd(v) {
+	// A date as the feed writes it (20261119, or 20261119T133000) starts with its 8 digits, which is also where
+	// the pattern below would find them first.
+	if (digitsAt(v, 0, 8)) return { y: +v.slice(0, 4), m: +v.slice(4, 6), d: +v.slice(6, 8) };
 	const m = v.match(/(\d{4})(\d{2})(\d{2})/);
 	return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
+}
+/** The time of day in a DTSTART value (20261119T133000 -> "1:30 PM"), or null when it has none. @param {string} v */
+function timeOf(v) {
+	// After 8 digits the first T is the one at 8, so this finds what v.match(/T(\d{2})(\d{2})/) finds
+	if (digitsAt(v, 0, 8) && v.charCodeAt(8) === 84 && digitsAt(v, 9, 4))
+		return fmt12(v.slice(9, 13));
+	const t = v.match(/T(\d{2})(\d{2})/);
+	return t ? fmt12(t[1] + t[2]) : null;
 }
 function minusDay(o) {
 	const d = new Date(Date.UTC(o.y, o.m - 1, o.d - 1));
 	return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() };
 }
-function* eachDay(a, b) {
-	const c = new Date(Date.UTC(a.y, a.m - 1, a.d)),
-		stop = new Date(Date.UTC(b.y, b.m - 1, b.d));
-	let n = 0;
-	while (c <= stop && n < 370) {
-		yield { y: c.getUTCFullYear(), m: c.getUTCMonth() + 1, d: c.getUTCDate() };
-		c.setUTCDate(c.getUTCDate() + 1);
-		n++;
-	}
-}
+const DAY_MS = 86400000;
+/** The day number (days since 1970-01-01, UTC) of a date. @param {{ y: number, m: number, d: number }} o */
+const dayNumber = (o) => Date.UTC(o.y, o.m - 1, o.d) / DAY_MS;
+/** The most days one event is spread over (a year and a bit), so a wrong end date cannot make the answer huge. */
+const MAX_EVENT_DAYS = 370;
 
+// The properties parseICS reads. Every other line of an event (UID, DTSTAMP, CREATED, SEQUENCE, STATUS, ...) is skipped.
+const WANTED = new Set(['SUMMARY', 'DTSTART', 'DTEND', 'DURATION', 'LOCATION', 'URL']);
+
+// Reads one event at a time, line by line, without splitting the feed into arrays of lines: on a Worker every
+// millisecond of CPU counts (Cloudflare's Free plan allows 10 per request), and the real feed is ~300 KB, ~9,000
+// lines, of which only about a third are read. What comes out is exactly what the earlier split-everything version
+// produced (calendar.spec.js keeps that version and compares the two on generated feeds).
 function parseICS(ics) {
 	const out = [];
-	const blocks = unfold(ics).split('BEGIN:VEVENT').slice(1);
-	for (const blk of blocks) {
-		const body = blk.split('END:VEVENT')[0];
+	const text = unfold(ics);
+	const BEGIN = 'BEGIN:VEVENT';
+	let from = text.indexOf(BEGIN);
+	while (from !== -1) {
+		from += BEGIN.length;
+		const next = text.indexOf(BEGIN, from); // the next event starts here, so this one cannot reach past it
+		const limit = next === -1 ? text.length : next;
+		let stop = text.indexOf('END:VEVENT', from);
+		if (stop === -1 || stop > limit) stop = limit;
 		let summary = '',
 			start = null,
 			end = null,
@@ -218,28 +250,42 @@ function parseICS(ics) {
 			time = null,
 			loc = null,
 			url = null;
-		for (const line of body.split(/\r?\n/)) {
-			const i = line.indexOf(':');
-			if (i < 0) continue;
-			const rawKey = line.slice(0, i),
-				val = line.slice(i + 1),
-				k = rawKey.split(';')[0].toUpperCase();
-			if (k === 'SUMMARY') summary = unesc(val);
-			else if (k === 'DTSTART') {
-				start = ymd(val);
-				const t = val.match(/T(\d{2})(\d{2})/);
-				if (t) time = fmt12(t[1] + t[2]);
-			} else if (k === 'DTEND') {
-				end = ymd(val);
-				endDateOnly = /VALUE=DATE\b/i.test(rawKey) || /^\s*\d{8}\s*$/.test(val);
-			} else if (k === 'DURATION') {
-				const m = val.match(/P(?:(\d+)W)?(?:(\d+)D)?/);
-				if (m) durDays = +(m[1] || 0) * 7 + +(m[2] || 0);
-			} else if (k === 'LOCATION') {
-				const l = unesc(val);
-				if (l) loc = l;
-			} else if (k === 'URL') url = val.trim();
+		for (let pos = from; pos <= stop;) {
+			let nl = text.indexOf('\n', pos);
+			if (nl === -1 || nl > stop) nl = stop;
+			// a line is the text up to \n, without the \r of a \r\n
+			const lineEnd = nl > pos && text.charCodeAt(nl - 1) === 13 ? nl - 1 : nl;
+			const colon = text.indexOf(':', pos);
+			if (colon !== -1 && colon < lineEnd) {
+				let nameEnd = pos; // the name ends at the first ";" (parameters follow) or at the colon
+				while (nameEnd < colon && text.charCodeAt(nameEnd) !== 59) nameEnd++;
+				// Upper-casing can only make a name longer, so a name of more than 8 characters is never a wanted one
+				if (nameEnd - pos <= 8) {
+					const k = text.slice(pos, nameEnd).toUpperCase();
+					if (WANTED.has(k)) {
+						const val = text.slice(colon + 1, lineEnd);
+						if (k === 'SUMMARY') summary = unesc(val);
+						else if (k === 'DTSTART') {
+							start = ymd(val);
+							const t = timeOf(val);
+							if (t !== null) time = t;
+						} else if (k === 'DTEND') {
+							end = ymd(val);
+							endDateOnly =
+								/VALUE=DATE\b/i.test(text.slice(pos, colon)) || /^\s*\d{8}\s*$/.test(val);
+						} else if (k === 'DURATION') {
+							const m = val.match(/P(?:(\d+)W)?(?:(\d+)D)?/);
+							if (m) durDays = +(m[1] || 0) * 7 + +(m[2] || 0);
+						} else if (k === 'LOCATION') {
+							const l = unesc(val);
+							if (l) loc = l;
+						} else if (k === 'URL') url = val.trim();
+					}
+				}
+			}
+			pos = nl + 1;
 		}
+		from = next;
 		if (!summary || !start) continue;
 		// Inclusive last day. A pure-date DTEND is exclusive (RFC 5545) -> step back;
 		// a DTEND with a time (Edlio uses ...T235959) is inclusive -> keep as-is.
@@ -295,10 +341,6 @@ export async function syncFeed(requestedId) {
 		aiUsed = false,
 		aiResolved = 0,
 		aiProvider = null;
-	const add = (k, obj) => {
-		events[k] || (events[k] = []);
-		if (!events[k].some((e) => e.t === obj.t)) events[k].push(obj);
-	};
 	try {
 		const ics = await fetchFeed(FEED_BASE + id);
 		const parsed = parseICS(ics);
@@ -330,16 +372,35 @@ export async function syncFeed(requestedId) {
 			}
 		}
 
+		/** @type {Map<number, string>} the key of each day, made once: the same days come up for many events */
+		const keys = new Map();
+		/** @type {Map<string, string | null>} the same title comes up on many days: its note is read once */
+		const noteOf = new Map();
 		for (const ev of parsed) {
 			const type = decided[ev.summary] || null;
-			const note = extractNote(ev.summary);
-			for (const day of eachDay(ev.start, ev.last)) {
-				const k = key(day.y, day.m, day.d);
-				const obj = { t: ev.summary };
-				if (ev.time) obj.time = ev.time;
-				if (ev.loc) obj.loc = ev.loc;
-				if (ev.url) obj.url = ev.url;
-				add(k, obj);
+			let note = noteOf.get(ev.summary);
+			if (note === undefined) noteOf.set(ev.summary, (note = extractNote(ev.summary)));
+			const lastDay = dayNumber(ev.last);
+			for (
+				let n = dayNumber(ev.start), count = 0;
+				n <= lastDay && count < MAX_EVENT_DAYS;
+				n++, count++
+			) {
+				let k = keys.get(n);
+				if (k === undefined) {
+					const d = new Date(n * DAY_MS);
+					k = key(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+					keys.set(n, k);
+				}
+				// The same title is listed once a day, however many times the feed repeats it
+				const day = events[k] || (events[k] = []);
+				if (!day.some((e) => e.t === ev.summary)) {
+					const obj = { t: ev.summary };
+					if (ev.time) obj.time = ev.time;
+					if (ev.loc) obj.loc = ev.loc;
+					if (ev.url) obj.url = ev.url;
+					day.push(obj);
+				}
 				// "No school" always wins: it used to lose to whichever event came
 				// first, so a closure listed after an assembly was ignored (BUG-API-13).
 				if (type === 'NONE') overrides[k] = 'NONE';
@@ -354,7 +415,7 @@ export async function syncFeed(requestedId) {
 		status: error ? 502 : 200,
 		// Only a good response may be cached; a 502 used to be edge-cached for 30
 		// minutes, so one feed blip stuck around (BUG-API-06).
-		cacheControl: error ? 'no-store' : 'public, max-age=1800',
+		cacheControl: error ? 'no-store' : `public, max-age=${FRESH_SECONDS}`,
 		body: {
 			events,
 			overrides,

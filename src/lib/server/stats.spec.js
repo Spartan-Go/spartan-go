@@ -510,6 +510,77 @@ describe('the parts a day and the install total are kept in', () => {
 		expect(mergeDaily([])).toEqual(emptyDaily());
 	});
 
+	// The way a day was added up before: every part is copied into shape (coerceDaily), then the copies are summed.
+	// mergeDaily now reads each part straight into the total (the dashboard reads ~250 parts in one request), and
+	// has to give the same answer for any part, however damaged.
+	/** @param {unknown[]} parts */
+	function mergeDailyByCopying(parts) {
+		const out = emptyDaily();
+		for (const raw of parts) {
+			const d = coerceDaily(raw);
+			out.pings += d.pings;
+			out.installs += d.installs;
+			for (const f of Object.keys(out).filter((k) => !['pings', 'installs', 'asks'].includes(k)))
+				for (const [k, n] of Object.entries(d[f]))
+					out[f][k] = (Object.hasOwn(out[f], k) ? out[f][k] : 0) + n;
+			for (const k of ASK_KEYS) out.asks[k] += d.asks[k];
+		}
+		return out;
+	}
+	const ODD_PARTS = [
+		null,
+		undefined,
+		'garbage',
+		7,
+		[],
+		[{ pings: 3 }],
+		{},
+		{ pings: -5, installs: 2.5, band: { 912: 'x' } },
+		{ pings: '4', installs: Infinity, theme: [], accent: null, asks: [] },
+		{
+			pings: 2,
+			band: { 912: 1, 78: 0, '': 2, constructor: 3, toString: 1 },
+			asks: { ai: 2, nope: 9 }
+		},
+		JSON.parse('{"pings":2,"band":{"__proto__":5,"912":1},"v":{"__proto__":1,"2.2":2}}'),
+		Object.assign(Object.create(null), { pings: 4, nav: { top: 2 } }),
+		Object.assign(Object.create({ pings: 99 }), { installs: 1 }),
+		{
+			pings: 1,
+			v: { 2.2: 1 },
+			lunch: { auto: 1 },
+			p0: { false: 1 },
+			h24: { true: 1 },
+			wallpaper: { false: 1 }
+		},
+		{ pings: 3, asks: { instant: 1, ai: 1.5, device: -1, offline: '2', none: 4 } }
+	];
+
+	it('reading each part straight into the total gives what copying it into shape first gave', () => {
+		expect(mergeDaily(ODD_PARTS)).toEqual(mergeDailyByCopying(ODD_PARTS));
+		for (let i = 0; i < ODD_PARTS.length; i++)
+			expect(mergeDaily([ODD_PARTS[i]]), `part ${i}`).toEqual(mergeDailyByCopying([ODD_PARTS[i]]));
+		const real = Array.from({ length: 8 }, (_, i) =>
+			Array.from({ length: 40 + i }, (_, j) =>
+				ok({ ...good(), first: j % 9 === 0, band: j % 2 ? '78' : '912', asks: { ai: j % 3 } })
+			).reduce((d, p) => applyPing(d, p), /** @type {any} */ (null))
+		);
+		expect(mergeDaily(real)).toEqual(mergeDailyByCopying(real));
+	});
+
+	it('with totalsOnly it still counts pings, installs and Asks, and leaves versions and settings out', () => {
+		const a = applyPing(null, ok({ ...good(), asks: { ai: 2 } }));
+		const b = applyPing(a, ok({ ...good(), first: false, band: '78', v: '2.1' }));
+		const light = mergeDaily([b, { pings: 1, installs: 1 }], true);
+		const full = mergeDaily([b, { pings: 1, installs: 1 }]);
+		expect(light.pings).toBe(full.pings);
+		expect(light.installs).toBe(full.installs);
+		expect(light.asks).toEqual(full.asks);
+		for (const f of ['v', 'band', 'lunch', 'theme', 'accent'] /** @type {const} */)
+			expect(light[f], f).toEqual({});
+		expect(full.band).toEqual({ 912: 1, 78: 1 });
+	});
+
 	it('adds the install parts up and keeps the earliest day', () => {
 		expect(
 			mergeTotals([
@@ -646,6 +717,27 @@ describe('the summary', () => {
 		expect(s.teachers).toEqual({ k: K_THRESHOLD, shown: [], someHidden: false, full: false });
 		expect(s.generated).toBe('2026-11-14T20:00:00.000Z');
 		expect(s.minDayPings).toBe(MIN_DAY_PINGS);
+	});
+
+	it('reads each stored day once, however many of its numbers the summary uses', () => {
+		/** @type {Record<string, number>} */
+		const reads = {};
+		const stored = {
+			[YESTERDAY]: dayOf(many(6)),
+			[shiftDate(YESTERDAY, -3)]: dayOf(many(7)),
+			[shiftDate(YESTERDAY, -20)]: dayOf(many(8, { asks: { ai: 2 } }))
+		};
+		const days = new Proxy(stored, {
+			get(target, key, receiver) {
+				if (typeof key === 'string') reads[key] = (reads[key] ?? 0) + 1;
+				return Reflect.get(target, key, receiver);
+			}
+		});
+		const s = buildSummary({ today: TODAY, days, now: new Date('2026-11-14T20:00:00Z') });
+		expect(s.daily.at(-1)?.pings).toBe(6);
+		expect(s.asks.last30.ai).toBe(29); // 6 + 7 from the first two days, 8 pings x 2 from the third
+		expect(Object.keys(reads).length).toBeGreaterThan(0);
+		expect(Math.max(...Object.values(reads))).toBe(1);
 	});
 
 	it('shows the daily series, the 7-day spread of every field, version adoption and Ask totals (complete days only)', () => {

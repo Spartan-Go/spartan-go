@@ -52,6 +52,19 @@ export class StatsStoreUnavailable extends Error {
 	}
 }
 
+/**
+ * A counter could not be saved because other pings kept getting in first, every time it tried. This is contention on
+ * one key (many pings at the same moment), not an outage: the phone asks again later. It has a name of its own so the
+ * server log (which prints only the kind of an error) can tell the two apart.
+ */
+export class StatsStoreBusy extends Error {
+	/** @param {string} [message] */
+	constructor(message = 'stats store busy') {
+		super(message);
+		this.name = 'StatsStoreBusy';
+	}
+}
+
 /** Keys are short paths such as daily/2026-11-14/3. No dots, so nothing can climb out of a folder. @param {string} key */
 export function assertKey(key) {
 	if (
@@ -185,10 +198,11 @@ export function createD1Store(db, { tries = 8, pause = wait } = {}) {
 						).run();
 				if (res?.meta?.changes === 1) return next;
 				// Another ping wrote this key first. Full jitter: a random wait up to a ceiling that doubles, so
-				// pings that collided do not collide again.
-				await pause(5 + Math.floor(Math.random() * Math.min(600, 30 * 2 ** attempt)));
+				// pings that collided do not collide again. No wait after the last try: nothing follows it.
+				if (attempt < tries - 1)
+					await pause(5 + Math.floor(Math.random() * Math.min(600, 30 * 2 ** attempt)));
 			}
-			throw new Error('stats store busy');
+			throw new StatsStoreBusy();
 		}
 	};
 }

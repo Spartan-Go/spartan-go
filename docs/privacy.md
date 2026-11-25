@@ -234,7 +234,7 @@ Counting ships **OFF**. In Cloudflare, Workers & Pages → the project → Setti
 
 Then deploy again: Cloudflare Pages applies new variables and secrets to the next deployment, not to the one already live. To turn counting off, set `STATS_ENABLED` to anything
 other than `1` (or delete it) and deploy again. Phones then send nothing, and the Privacy card says "Not collecting
-right now." The counters already stored stay, and can still be read with the key. To delete them, delete the D1 database in the Cloudflare dashboard (and create it again, empty, before turning counting back on).
+right now." The counters already stored stay, and can still be read with the key. To delete them and keep counting possible, empty the table and leave the database as it is: `npx wrangler d1 execute STATS_DB --remote --command "DELETE FROM stats_kv"` (the database, its id and its table stay, so nothing else needs doing). If you delete the whole D1 database instead, counting stays broken until you create a new one with `npx wrangler d1 create spartan-go-stats`, paste the new id into `wrangler.jsonc`, run `npx wrangler d1 migrations apply spartan-go-stats --remote` and deploy again.
 If counting is on but the database is not connected to the project, the three stats addresses answer 503 and nothing is
 stored or counted anywhere else.
 
@@ -311,9 +311,14 @@ behind Ask, the daily briefing and the school calendar, and the usage counters a
 - **No analytics and no third-party script.** Cloudflare Web Analytics is a setting that, once switched on, makes
   Cloudflare add a small script to every page. It is **off** and the maker keeps it off. The app itself loads no analytics
   script, font, icon or other file from any third party. The README lists a check to run after every deploy: the pages
-  must contain no Cloudflare analytics script.
+  must contain no Cloudflare analytics script. On the `pages.dev` address that setting is opt-in and stays off. If the maker
+  later puts a custom domain on a Cloudflare zone, Cloudflare may switch it on by default for that domain, so the README
+  has the maker check the domain's Web Analytics setting and run the same page check on it; this sentence is true only
+  while that check passes.
 - **What is cached.** The school calendar the server reads from the school's public feed is kept in Cloudflare's cache for 30
-  minutes, so the feed is not read again for every phone. It is the school's public calendar and holds nothing about a student.
+  minutes, so the feed is not read again for every phone. A copy is kept for up to 3 days, only so that an old one can be
+  handed out at once while a fresh one is read; it is replaced as soon as the fresh one is made. It is the school's public
+  calendar and holds nothing about a student.
 - **What the counters are.** Exactly what section 1 describes, in one D1 table with nothing else in it. The counters have no
   connection to the requests that made them.
 

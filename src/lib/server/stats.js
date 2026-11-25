@@ -47,6 +47,8 @@ export const SERIES_DAYS = 30;
 export const WINDOW_DAYS = 7;
 /** Version adoption by day. */
 export const ADOPTION_DAYS = 14;
+/** The newest this many complete days are read in full (versions, settings, Ask counts); older ones only for how many pings and Asks. */
+export const DETAIL_DAYS = Math.max(WINDOW_DAYS, ADOPTION_DAYS);
 
 /** @param {unknown} x @returns {x is Record<string, unknown>} */
 const isPlain = (x) =>
@@ -195,17 +197,28 @@ function bump(map, key, by = 1) {
 }
 
 /**
- * One day's counters from the files it is kept in (see SHARDS): every part forced into shape, then added up.
+ * One day's counters from the files it is kept in (see SHARDS): every part forced into shape (as coerceDaily does,
+ * without trusting any key in it), then added up. Each part is read straight into the total, with no copy of it
+ * made first: the dashboard reads about 250 parts, and on Cloudflare's Free plan a request has 10 ms of CPU.
+ * With `totalsOnly` the settings and versions are left out (the pings, installs and Asks are still added): the
+ * dashboard only looks at those for its newest days (DETAIL_DAYS).
  * @param {unknown[]} parts
+ * @param {boolean} [totalsOnly]
  */
-export function mergeDaily(parts) {
+export function mergeDaily(parts, totalsOnly = false) {
 	const out = emptyDaily();
 	for (const raw of parts) {
-		const d = coerceDaily(raw);
-		out.pings += d.pings;
-		out.installs += d.installs;
-		for (const f of DISTRIBUTIONS) mergeCounts(out[f], d[f]);
-		for (const k of ASK_KEYS) out.asks[k] += d.asks[k];
+		if (!isPlain(raw)) continue;
+		out.pings += count(raw.pings);
+		out.installs += count(raw.installs);
+		if (!totalsOnly)
+			for (const f of DISTRIBUTIONS) {
+				const m = raw[f];
+				if (!isPlain(m)) continue;
+				const into = out[f];
+				for (const [k, n] of Object.entries(m)) if (count(n)) bump(into, k, count(n));
+			}
+		if (isPlain(raw.asks)) for (const k of ASK_KEYS) out.asks[k] += count(raw.asks[k]);
 	}
 	return out;
 }
@@ -377,8 +390,17 @@ export function topNames(map, k = K_THRESHOLD) {
 export function buildSummary({ today, days, totals, classes, teachers, enabled = false, now }) {
 	/** The last complete day. */
 	const through = shiftDate(today, -1);
+	/** @type {Map<string, ReturnType<typeof emptyDaily>>} each day is forced into shape once, however many times it is looked at */
+	const coerced = new Map();
 	/** @param {string} date */
-	const day = (date) => coerceDaily(Object.hasOwn(days, date) ? days[date] : null);
+	const day = (date) => {
+		let d = coerced.get(date);
+		if (d === undefined) {
+			d = coerceDaily(Object.hasOwn(days, date) ? days[date] : null);
+			coerced.set(date, d);
+		}
+		return d;
+	};
 	/** @param {number} n @returns {string[]} the last n complete days, oldest first */
 	const lastDates = (n) => Array.from({ length: n }, (_, i) => shiftDate(through, i - (n - 1)));
 	/** @param {{ pings: number }} d */

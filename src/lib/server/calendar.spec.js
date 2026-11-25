@@ -3,7 +3,14 @@
  * single-pass parser still reads feeds exactly as the earlier split-everything one did.
  */
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { parseICS, syncFeed as syncFeedTyped, calendarId } from './calendar.js';
+import {
+	parseICS,
+	syncFeed as syncFeedTyped,
+	calendarId,
+	ruleClassify,
+	extractNote,
+	SEED_CLASSIFICATIONS
+} from './calendar.js';
 
 /** The answer of syncFeed, as plain data a test can look into. @param {string} id @returns {Promise<any>} */
 const syncFeed = (id) => syncFeedTyped(id);
@@ -98,6 +105,270 @@ describe('parseICS', () => {
 		expect(parseICS('')).toEqual([]);
 		expect(parseICS('BEGIN:VCALENDAR\nEND:VCALENDAR')).toEqual([]);
 		expect(parseICS('BEGIN:VEVENT\nSUMMARY:A\nDTSTART:20261101')).toHaveLength(1);
+	});
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// The single-pass reader against the split-everything one it replaced
+// ---------------------------------------------------------------------------------------------------------------
+
+// The earlier parseICS, kept as it was: it splits the feed into events and every event into lines. The reader in
+// calendar.js looks at the same text one line at a time to spend less CPU (a Worker on the Free plan gets 10 ms a
+// request); these tests hold it to giving the same answer on feeds of every odd shape.
+/** @param {string} s */
+const refUnesc = (s) =>
+	s.replace(/\\n/gi, ' ').replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\\\/g, '\\').trim();
+/** @param {string} hhmm */
+const refFmt12 = (hhmm) => {
+	let h = +hhmm.slice(0, 2);
+	const m = hhmm.slice(2, 4);
+	const ap = h >= 12 ? 'PM' : 'AM';
+	h = h % 12 || 12;
+	return m === '00' ? `${h} ${ap}` : `${h}:${m} ${ap}`;
+};
+/** @param {string} v */
+const refYmd = (v) => {
+	const m = v.match(/(\d{4})(\d{2})(\d{2})/);
+	return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
+};
+/** @param {{ y: number, m: number, d: number }} o */
+const refParts = (o) => {
+	const d = new Date(Date.UTC(o.y, o.m - 1, o.d));
+	return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() };
+};
+/** @param {string} ics */
+function refParseICS(ics) {
+	/** @type {any[]} */
+	const out = [];
+	const unfolded = ics.replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '');
+	for (const blk of unfolded.split('BEGIN:VEVENT').slice(1)) {
+		const body = blk.split('END:VEVENT')[0];
+		let summary = '',
+			/** @type {any} */ start = null,
+			/** @type {any} */ end = null,
+			endDateOnly = false,
+			durDays = 0,
+			/** @type {string | null} */ time = null,
+			/** @type {string | null} */ loc = null,
+			/** @type {string | null} */ url = null;
+		for (const line of body.split(/\r?\n/)) {
+			const i = line.indexOf(':');
+			if (i < 0) continue;
+			const rawKey = line.slice(0, i),
+				val = line.slice(i + 1),
+				k = rawKey.split(';')[0].toUpperCase();
+			if (k === 'SUMMARY') summary = refUnesc(val);
+			else if (k === 'DTSTART') {
+				start = refYmd(val);
+				const t = val.match(/T(\d{2})(\d{2})/);
+				if (t) time = refFmt12(t[1] + t[2]);
+			} else if (k === 'DTEND') {
+				end = refYmd(val);
+				endDateOnly = /VALUE=DATE\b/i.test(rawKey) || /^\s*\d{8}\s*$/.test(val);
+			} else if (k === 'DURATION') {
+				const m = val.match(/P(?:(\d+)W)?(?:(\d+)D)?/);
+				if (m) durDays = +(m[1] || 0) * 7 + +(m[2] || 0);
+			} else if (k === 'LOCATION') {
+				const l = refUnesc(val);
+				if (l) loc = l;
+			} else if (k === 'URL') url = val.trim();
+		}
+		if (!summary || !start) continue;
+		let last = start;
+		if (end) last = endDateOnly ? refParts({ y: end.y, m: end.m, d: end.d - 1 }) : end;
+		else if (durDays > 1) last = refParts({ y: start.y, m: start.m, d: start.d + durDays - 1 });
+		if (Date.UTC(last.y, last.m - 1, last.d) < Date.UTC(start.y, start.m - 1, start.d))
+			last = start;
+		out.push({ summary, start, last, time, loc, url });
+	}
+	return out;
+}
+
+/**
+ * The earlier way of spreading events over days, one Date at a time. Takes the events a reader found and returns
+ * what syncFeed answers, with the rules alone deciding (no AI key in these tests).
+ * @param {any[]} events
+ */
+function refExpand(events) {
+	/** @type {Record<string, any[]>} */ const days = {};
+	/** @type {Record<string, string>} */ const overrides = {};
+	/** @type {Record<string, string>} */ const notes = {};
+	/** @type {Record<string, string | null>} */ const decided = {};
+	for (const t of new Set(events.map((e) => e.summary))) {
+		const r = ruleClassify(t);
+		if (r.confidence === 'high') decided[t] = r.type;
+		else if (/** @type {Record<string, string>} */ (SEED_CLASSIFICATIONS)[t])
+			decided[t] = /** @type {Record<string, string>} */ (SEED_CLASSIFICATIONS)[t];
+	}
+	const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
+	for (const ev of events) {
+		const type = decided[ev.summary] || null;
+		const note = extractNote(ev.summary);
+		const c = new Date(Date.UTC(ev.start.y, ev.start.m - 1, ev.start.d));
+		const stop = new Date(Date.UTC(ev.last.y, ev.last.m - 1, ev.last.d));
+		for (let n = 0; c <= stop && n < 370; n++, c.setUTCDate(c.getUTCDate() + 1)) {
+			const k = `${pad(c.getUTCMonth() + 1)}/${pad(c.getUTCDate())}/${c.getUTCFullYear()}`;
+			const obj = /** @type {Record<string, string>} */ ({ t: ev.summary });
+			if (ev.time) obj.time = ev.time;
+			if (ev.loc) obj.loc = ev.loc;
+			if (ev.url) obj.url = ev.url;
+			days[k] || (days[k] = []);
+			if (!days[k].some((e) => e.t === obj.t)) days[k].push(obj);
+			if (type === 'NONE') overrides[k] = 'NONE';
+			else if (type && type !== 'REGULAR' && !overrides[k]) overrides[k] = type;
+			if (note && !notes[k]) notes[k] = note;
+		}
+	}
+	return { events: days, overrides, notes };
+}
+
+/** A small repeatable random source, so a failure can be run again. @param {number} seed */
+function rng(seed) {
+	let a = seed >>> 0;
+	return () => {
+		a = (a + 0x6d2b79f5) >>> 0;
+		let t = a;
+		t = Math.imul(t ^ (t >>> 15), t | 1);
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+/**
+ * A feed made of events with every kind of oddity the reader has to agree with the old one about: line endings,
+ * folded lines, parameters, any case, repeats, missing and broken fields, text that looks like markup.
+ * @param {number} seed
+ */
+function oddFeed(seed) {
+	const rand = rng(seed);
+	/** @template T @param {T[]} xs @returns {T} */
+	const pick = (xs) => xs[Math.floor(rand() * xs.length)];
+	const nl = pick(['\r\n', '\n', '\r\n']);
+	const titles = [
+		'Winter Break - No School',
+		'7-12 Minimum Day (1:03pm)',
+		'Block Day 3,1,5',
+		'Block Day 2\\,4\\,6',
+		'Homecoming Assembly',
+		'Senior Finals',
+		'Early Release 1:05pm',
+		'Holiday Choral Concert',
+		'Choir\\; Winter \\\\ Concert\\nsecond line',
+		'Café – Très bien 🎉',
+		'Mystery Rally',
+		'  padded title  '
+	];
+	const date = () => {
+		const y = pick([2025, 2026, 2026, 2026, 2027, 2028, 1999, 2099]);
+		const m = pick([1, 2, 3, 6, 9, 11, 12, 12, 13]);
+		const d = pick([1, 2, 15, 28, 29, 30, 31, 31, 32]);
+		return `${String(y).padStart(4, '0')}${String(m).padStart(2, '0')}${String(d).padStart(2, '0')}`;
+	};
+	const clock = () => `T${pick(['00', '09', '12', '13', '23'])}${pick(['00', '05', '30', '59'])}00`;
+	/** @param {string} name */
+	const cased = (name) =>
+		pick([name, name, name, name.toLowerCase(), name[0] + name.slice(1).toLowerCase()]);
+	/** @type {string[]} */
+	const events = [];
+	const count = 1 + Math.floor(rand() * 14);
+	for (let i = 0; i < count; i++) {
+		/** @type {string[]} */
+		const lines = [];
+		const at = date();
+		const prop = (/** @type {string} */ name, /** @type {string} */ value) => {
+			const params = pick(['', '', '', ';VALUE=DATE', ';TZID=US/Pacific', ';LANGUAGE=en;X=1']);
+			lines.push(`${cased(name)}${params}:${value}`);
+		};
+		if (rand() < 0.5) lines.push(`UID:${i}@example`, 'DTSTAMP:20261101T000000Z', 'SEQUENCE:3');
+		if (rand() < 0.92) prop('SUMMARY', pick(titles));
+		if (rand() < 0.95) prop('DTSTART', rand() < 0.5 ? at : at + clock());
+		if (rand() < 0.5) prop('DTEND', rand() < 0.5 ? date() : date() + clock());
+		if (rand() < 0.25)
+			prop('DURATION', pick(['P1D', 'P2D', 'P3D', 'P1W', 'P1W2D', 'PT1H', 'P400D']));
+		if (rand() < 0.3) prop('LOCATION', pick(['Gym', 'Room\\, 12', '', '  ', 'Café']));
+		if (rand() < 0.3)
+			prop('URL', pick(['https://example.org/e/1/', ' https://example.org/e/2 ', '']));
+		if (rand() < 0.2) prop('SUMMARY', pick(titles)); // a repeat: the last one wins
+		if (rand() < 0.2)
+			lines.push('X-SUMMARY:nope', 'SUMMARYX:nope', 'DESCRIPTION:a: b; c\\, d', 'CATEGORIES:x');
+		if (rand() < 0.1) lines.push('no colon on this line', '');
+		if (rand() < 0.1) lines.push('DESCRIPTION:text END:VEVENT SUMMARY:hidden');
+		// a long value folded over lines, as the school's feed does
+		if (rand() < 0.3) {
+			const j = lines.findIndex((l) => /^summary/i.test(l));
+			if (j >= 0 && lines[j].length > 14) {
+				const cut = 10 + Math.floor(rand() * (lines[j].length - 12));
+				lines[j] = lines[j].slice(0, cut) + nl + pick([' ', '\t']) + lines[j].slice(cut);
+			}
+		}
+		if (rand() < 0.15) lines.reverse();
+		const closed = rand() < 0.9;
+		events.push(['BEGIN:VEVENT', ...lines, ...(closed ? ['END:VEVENT'] : [])].join(nl));
+	}
+	return [
+		rand() < 0.5 ? 'BEGIN:VCALENDAR' + nl + 'VERSION:2.0' + nl : '',
+		events.join(nl),
+		rand() < 0.5 ? nl + 'END:VCALENDAR' + nl : ''
+	].join('');
+}
+
+describe('the single-pass reader gives what the split-everything one gave', () => {
+	it('on 400 odd feeds', () => {
+		for (let seed = 1; seed <= 400; seed++) {
+			const feed = oddFeed(seed);
+			expect(parseICS(feed), `feed ${seed}`).toEqual(refParseICS(feed));
+		}
+	});
+
+	it('on the odd corners, one by one', () => {
+		const corners = [
+			'',
+			'BEGIN:VEVENT',
+			'BEGIN:VEVENT\r\nSUMMARY:A\r\nDTSTART:20261101\r\nEND:VEVENT',
+			'BEGIN:VEVENT\nSUMMARY:A\nDTSTART:20261101\nBEGIN:VEVENT\nSUMMARY:B\nDTSTART:20261102\nEND:VEVENT', // never closed, then another
+			'BEGIN:VEVENT\nSUMMARY:A\nDTSTART:20261101\nEND:VEVENT\nSUMMARY:outside\nBEGIN:VEVENT\nSUMMARY:B\nDTSTART:20261102', // text between events
+			'BEGIN:VEVENT\nSUMMARY:A END:VEVENT B\nDTSTART:20261101\nEND:VEVENT', // closing text inside a line
+			'BEGINBEGIN:VEVENT\nSUMMARY:A\nDTSTART:20261101\nEND:VEVENT',
+			'BEGIN:VEVENT\r\r\nSUMMARY:A\r\r\nDTSTART:20261101\r\nEND:VEVENT', // a stray carriage return
+			'BEGIN:VEVENT\nSUMMARY:A\nDTSTART:2026-11-01\nEND:VEVENT', // no 8 digits in a row
+			'BEGIN:VEVENT\nSUMMARY:A\nDTSTART:x20261101T1330\nEND:VEVENT', // digits that do not start the value
+			'BEGIN:VEVENT\nSUMMARY:A\nDTSTART:20261101 T1330\nDTSTART:20261102T0905\nEND:VEVENT', // a time, then a date with none
+			'BEGIN:VEVENT\nSUMMARY:A\nDTSTART:20261101T1330\nDTSTART:20261102\nEND:VEVENT', // the time stays, as before
+			'BEGIN:VEVENT\nSUMMARY:A\nDTSTART:20261101\nDTEND:  20261103  \nEND:VEVENT',
+			'BEGIN:VEVENT\nSUMMARY:A\nDTSTART:20261101\nDTEND;VALUE=DATE:20261103\nDTEND:20261104T000000\nEND:VEVENT',
+			'BEGIN:VEVENT\nSUMMARY:A\nDTSTART:20261101\nDURATION:P0D\nDURATION:PT5M\nEND:VEVENT',
+			'BEGIN:VEVENT\nsummary:lower\ndtstart;value=date:20261101\nEND:VEVENT',
+			'BEGIN:VEVENT\nSUMMARY:\nDTSTART:20261101\nEND:VEVENT', // empty title
+			'BEGIN:VEVENT\n:SUMMARY\nSUMMARY:A\nDTSTART:20261101\nEND:VEVENT', // a line that starts with the colon
+			'BEGIN:VEVENT\nSUMMARY;X=a:b:c\nDTSTART:20261101\nEND:VEVENT', // colons in the value
+			'BEGIN:VEVENT\nSẞUMMARY:A\nDTSTART:20261101\nEND:VEVENT', // a name whose capitals are longer than it
+			'BEGIN:VEVENT\nDTﬆART:20261101\nSUMMARY:A\nEND:VEVENT' // a ligature that upper-cases to ST
+		];
+		for (const feed of corners)
+			expect(parseICS(feed), JSON.stringify(feed)).toEqual(refParseICS(feed));
+	});
+
+	it('spreads events over days as the one-Date-at-a-time way did (month ends, leap days, years, the 370-day cap)', async () => {
+		for (let seed = 1; seed <= 150; seed++) {
+			const feed = oddFeed(1000 + seed);
+			stubFeed(feed);
+			const got = await syncFeed('3');
+			const want = refExpand(refParseICS(feed));
+			expect(got.body.events, `events of feed ${seed}`).toEqual(want.events);
+			expect(got.body.overrides, `overrides of feed ${seed}`).toEqual(want.overrides);
+			expect(got.body.notes, `notes of feed ${seed}`).toEqual(want.notes);
+		}
+		const long = feedOf(
+			vevent('Whole Year', 'DTSTART;VALUE=DATE:20280101', ['DTEND;VALUE=DATE:20300101']), // cut off at 370 days
+			vevent('Leap', 'DTSTART;VALUE=DATE:20280228', ['DTEND:20280302T235959']),
+			vevent('New Year', 'DTSTART;VALUE=DATE:20261230', ['DURATION:P4D'])
+		);
+		stubFeed(long);
+		const got = await syncFeed('3');
+		expect(got.body.events).toEqual(refExpand(refParseICS(long)).events);
+		expect(Object.keys(got.body.events)).toContain('02/29/2028');
+		expect(Object.keys(got.body.events)).toContain('01/02/2027');
+		expect(Object.keys(got.body.events)).toHaveLength(370 + 4); // the year's 370 days, and 4 of the New Year event in 2027
 	});
 });
 
