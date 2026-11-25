@@ -2,7 +2,7 @@ import { MAX_BODY_BYTES } from '#lib/stats-shared.js';
 import { validatePing } from '#lib/server/stats.js';
 import { isEnabled, recordPing } from '#lib/server/statsService.js';
 import { getStatsStore, StatsStoreUnavailable } from '#lib/server/statsStore.js';
-import { STATS_HEADERS, NO_DATABASE_LINE, errorKind } from '#lib/server/statsHttp.js';
+import { STATS_HEADERS, NO_DATABASE_LINE, errorKind, errorHint } from '#lib/server/statsHttp.js';
 
 export const prerender = false;
 
@@ -47,7 +47,7 @@ export async function POST({ request }) {
 			return reply(503);
 		}
 		// Only the kind of error is logged. Never the ping, and never anything from the request.
-		console.error('stats: could not save a count (' + errorKind(e) + ')');
+		console.error('stats: could not save a count (' + errorKind(e) + ')' + errorHint(e));
 		return reply(500);
 	}
 	return reply(204);

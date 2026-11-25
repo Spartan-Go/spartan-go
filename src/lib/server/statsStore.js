@@ -65,6 +65,35 @@ export class StatsStoreBusy extends Error {
 	}
 }
 
+/**
+ * The database is bound but the counters table is not in it: the migration (migrations/0001_stats.sql) was never applied
+ * to it, which is easy to forget on the first deploy. Without a name of its own this logs like any D1 error ("Error"),
+ * and nothing says what to do. The log line adds the hint (statsHttp.js, errorHint).
+ */
+export class StatsStoreNotMigrated extends Error {
+	/** @param {string} [message] */
+	constructor(message = 'the counters table is missing from the database') {
+		super(message);
+		this.name = 'StatsStoreNotMigrated';
+	}
+}
+
+/** Whether D1 said that our table does not exist ("D1_ERROR: no such table: stats_kv: SQLITE_ERROR"). @param {unknown} e */
+const isMissingTable = (e) =>
+	e instanceof Error && /no such table/i.test(e.message) && e.message.includes(TABLE);
+
+/**
+ * One call to D1. A missing counters table becomes StatsStoreNotMigrated; every other failure passes through as it is.
+ * @template T @param {() => T | Promise<T>} op @returns {Promise<T>}
+ */
+async function d1call(op) {
+	try {
+		return await op();
+	} catch (e) {
+		throw isMissingTable(e) ? new StatsStoreNotMigrated() : e;
+	}
+}
+
 /** Keys are short paths such as daily/2026-11-14/3. No dots, so nothing can climb out of a folder. @param {string} key */
 export function assertKey(key) {
 	if (
@@ -125,7 +154,7 @@ export function createD1Store(db, { tries = 8, pause = wait } = {}) {
 	return {
 		get: async (key) => {
 			assertKey(key);
-			const row = await q(`SELECT value FROM ${TABLE} WHERE key = ?1`, key).first();
+			const row = await d1call(() => q(`SELECT value FROM ${TABLE} WHERE key = ?1`, key).first());
 			return row ? parse(row.value) : null;
 		},
 		async getMany(keys) {
@@ -135,13 +164,14 @@ export function createD1Store(db, { tries = 8, pause = wait } = {}) {
 			const unique = [...new Set(keys)];
 			if (!unique.length) return got;
 			// One batch, however many keys: a batch is a single query as far as the Free plan's 50 is concerned.
+			/** @type {any[]} */
 			const statements = [];
 			for (let i = 0; i < unique.length; i += MAX_PARAMS) {
 				const part = unique.slice(i, i + MAX_PARAMS);
 				const marks = part.map((_, n) => `?${n + 1}`).join(', ');
 				statements.push(q(`SELECT key, value FROM ${TABLE} WHERE key IN (${marks})`, ...part));
 			}
-			for (const result of await db.batch(statements))
+			for (const result of await d1call(() => db.batch(statements)))
 				for (const row of result.results ?? []) {
 					const v = parse(row.value);
 					if (v != null) got.set(row.key, v);
@@ -151,51 +181,58 @@ export function createD1Store(db, { tries = 8, pause = wait } = {}) {
 		set: async (key, value) => {
 			assertKey(key);
 			// An upsert that also moves the version on, so an update that read the old value cannot write over this.
-			await q(
-				`INSERT INTO ${TABLE} (key, value) VALUES (?1, ?2)
+			await d1call(() =>
+				q(
+					`INSERT INTO ${TABLE} (key, value) VALUES (?1, ?2)
 				 ON CONFLICT (key) DO UPDATE SET value = excluded.value, version = version + 1`,
-				key,
-				JSON.stringify(value)
-			).run();
+					key,
+					JSON.stringify(value)
+				).run()
+			);
 		},
 		list: async (prefix) => {
 			// Every stored key passes assertKey, so a prefix outside its alphabet matches nothing.
 			if (typeof prefix !== 'string' || !/^[a-z0-9_/-]*$/.test(prefix)) return [];
 			const end = prefix ? prefixEnd(prefix) : null;
-			const { results } =
+			const { results } = await d1call(() =>
 				prefix === ''
-					? await q(`SELECT key FROM ${TABLE} ORDER BY key`).all()
+					? q(`SELECT key FROM ${TABLE} ORDER BY key`).all()
 					: end === null
-						? await q(`SELECT key FROM ${TABLE} WHERE key >= ?1 ORDER BY key`, prefix).all()
-						: await q(
+						? q(`SELECT key FROM ${TABLE} WHERE key >= ?1 ORDER BY key`, prefix).all()
+						: q(
 								`SELECT key FROM ${TABLE} WHERE key >= ?1 AND key < ?2 ORDER BY key`,
 								prefix,
 								end
-							).all();
+							).all()
+			);
 			return /** @type {{ key: string }[]} */ (results ?? []).map((r) => r.key);
 		},
 		delete: async (key) => {
 			assertKey(key);
-			await q(`DELETE FROM ${TABLE} WHERE key = ?1`, key).run();
+			await d1call(() => q(`DELETE FROM ${TABLE} WHERE key = ?1`, key).run());
 		},
 		async update(key, change) {
 			assertKey(key);
 			for (let attempt = 0; attempt < tries; attempt++) {
-				const row = await q(`SELECT value, version FROM ${TABLE} WHERE key = ?1`, key).first();
+				const row = await d1call(() =>
+					q(`SELECT value, version FROM ${TABLE} WHERE key = ?1`, key).first()
+				);
 				const next = change(row ? parse(row.value) : null);
 				const json = JSON.stringify(next);
-				const res = row
-					? await q(
-							`UPDATE ${TABLE} SET value = ?2, version = version + 1 WHERE key = ?1 AND version = ?3`,
-							key,
-							json,
-							row.version
-						).run()
-					: await q(
-							`INSERT INTO ${TABLE} (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO NOTHING`,
-							key,
-							json
-						).run();
+				const res = await d1call(() =>
+					row
+						? q(
+								`UPDATE ${TABLE} SET value = ?2, version = version + 1 WHERE key = ?1 AND version = ?3`,
+								key,
+								json,
+								row.version
+							).run()
+						: q(
+								`INSERT INTO ${TABLE} (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO NOTHING`,
+								key,
+								json
+							).run()
+				);
 				if (res?.meta?.changes === 1) return next;
 				// Another ping wrote this key first. Full jitter: a random wait up to a ceiling that doubles, so
 				// pings that collided do not collide again. No wait after the last try: nothing follows it.

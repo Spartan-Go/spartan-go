@@ -16,6 +16,16 @@ export const STATS_HEADERS = Object.freeze({
 export const errorKind = (e) => (e instanceof Error ? e.name : 'Error');
 
 /**
+ * What to do about an error, when the kind alone does not say it: a fixed sentence (never part of the error's own
+ * message, which could quote a value), added after the kind in the log line. Empty for every other error.
+ * @param {unknown} e
+ */
+export const errorHint = (e) =>
+	e instanceof Error && e.name === 'StatsStoreNotMigrated'
+		? ': the counters table is missing, run the d1 migrations (npx wrangler d1 migrations apply spartan-go-stats --remote)'
+		: '';
+
+/**
  * The one line the server log gets when the counters are needed but the project has no database to keep them in.
  * It names the binding to fix, and nothing from any request.
  */

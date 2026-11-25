@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 import { keyMatches, keyIsUsable, MIN_KEY_CHARS } from '#lib/server/stats.js';
 import { isEnabled, loadSummary } from '#lib/server/statsService.js';
 import { getStatsStore, StatsStoreUnavailable } from '#lib/server/statsStore.js';
-import { STATS_HEADERS, NO_DATABASE_LINE, errorKind } from '#lib/server/statsHttp.js';
+import { STATS_HEADERS, NO_DATABASE_LINE, errorKind, errorHint } from '#lib/server/statsHttp.js';
 
 export const prerender = false;
 
@@ -39,7 +39,7 @@ export async function GET({ request }) {
 			console.error(NO_DATABASE_LINE);
 			return json({ error: 'unavailable' }, { status: 503, headers: STATS_HEADERS });
 		}
-		console.error('stats: could not read the counts (' + errorKind(e) + ')');
+		console.error('stats: could not read the counts (' + errorKind(e) + ')' + errorHint(e));
 		return json({ error: 'unavailable' }, { status: 500, headers: STATS_HEADERS });
 	}
 }

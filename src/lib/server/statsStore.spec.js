@@ -15,12 +15,13 @@ import {
 	assertKey,
 	StatsStoreUnavailable,
 	StatsStoreBusy,
+	StatsStoreNotMigrated,
 	TABLE,
 	BINDING
 } from './statsStore.js';
 import { createFileStore } from './statsFileStore.js';
 import { inWorkerd } from './runtime.js';
-import { errorKind } from './statsHttp.js';
+import { errorKind, errorHint } from './statsHttp.js';
 import { createD1Fake, D1_MAX_PARAMS } from './d1Fake.js';
 import {
 	recordPing,
@@ -997,5 +998,89 @@ describe('both stores, one scenario', () => {
 		]);
 		expect(results[1]).toEqual(results[0]);
 		expect(results[0].classes).toEqual({ 'algebra 1': 2 });
+	});
+});
+
+describe('the D1 store when the migration was never applied', () => {
+	/** A database that is bound but empty: the table is not in it. */
+	function unmigrated() {
+		const fake = createD1Fake();
+		fake.raw('DROP TABLE stats_kv');
+		return { fake, store: createD1Store(fake.db, { tries: 2, pause: async () => {} }) };
+	}
+
+	it.each([
+		['get', (/** @type {any} */ s) => s.get('totals')],
+		['getMany', (/** @type {any} */ s) => s.getMany(['totals', 'classes'])],
+		['set', (/** @type {any} */ s) => s.set('totals', { n: 1 })],
+		['list', (/** @type {any} */ s) => s.list('daily/')],
+		['list (all)', (/** @type {any} */ s) => s.list('')],
+		['delete', (/** @type {any} */ s) => s.delete('totals')],
+		['update', (/** @type {any} */ s) => s.update('totals', () => ({ n: 1 }))]
+	])('%s fails with StatsStoreNotMigrated, which the log names', async (_name, call) => {
+		const { store } = unmigrated();
+		/** @type {unknown} */ let failure;
+		try {
+			await call(store);
+		} catch (e) {
+			failure = e;
+		}
+		expect(failure).toBeInstanceOf(StatsStoreNotMigrated);
+		expect(errorKind(failure)).toBe('StatsStoreNotMigrated');
+		expect(errorKind(failure)).not.toBe('Error');
+	});
+
+	it('the hint says to run the d1 migrations, is fixed text, and exists for this error only', () => {
+		const hint = errorHint(new StatsStoreNotMigrated());
+		expect(hint).toMatch(/run the d1 migrations/);
+		expect(hint).toContain('wrangler d1 migrations apply spartan-go-stats --remote');
+		expect(errorHint(new StatsStoreNotMigrated('with a message that quotes 203.0.113.9'))).toBe(
+			hint
+		);
+		for (const other of [
+			new Error('x'),
+			new StatsStoreBusy(),
+			new StatsStoreUnavailable(),
+			'no such table: stats_kv',
+			null
+		])
+			expect(errorHint(other)).toBe('');
+	});
+
+	it('only OUR table counts: another missing table, or any other D1 failure, stays what it was', async () => {
+		const other = createD1Store({
+			prepare: () => ({
+				bind: () => ({
+					first: async () => {
+						throw new Error('D1_ERROR: no such table: something_else: SQLITE_ERROR');
+					}
+				})
+			}),
+			batch: async () => {
+				throw new Error('D1_ERROR: too many SQL variables');
+			}
+		});
+		await expect(other.get('totals')).rejects.not.toBeInstanceOf(StatsStoreNotMigrated);
+		await expect(other.getMany(['totals'])).rejects.toThrow('too many SQL variables');
+		const plain = createD1Store({
+			prepare: () => ({
+				bind: () => ({
+					first: async () => {
+						throw new Error('D1_ERROR: no such table: stats_kv: SQLITE_ERROR');
+					}
+				})
+			}),
+			batch: async () => []
+		});
+		// the real message D1 gives for a missing table is the one that is recognised
+		await expect(plain.get('totals')).rejects.toBeInstanceOf(StatsStoreNotMigrated);
+	});
+
+	it('a migrated database is unaffected', async () => {
+		const fake = createD1Fake();
+		const store = createD1Store(fake.db);
+		await store.set('totals', { n: 1 });
+		expect(await store.get('totals')).toEqual({ n: 1 });
+		expect(await store.update('totals', (c) => ({ n: c.n + 1 }))).toEqual({ n: 2 });
 	});
 });

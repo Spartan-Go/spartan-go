@@ -492,6 +492,25 @@ describe('in the Worker (Cloudflare), with and without the database', () => {
 		expect(String(err.mock.calls[0][0])).toBe('stats: could not save a count (StatsStoreBusy)');
 	});
 
+	it('a database that was never migrated answers 500, and the log names it and says to run the d1 migrations', async () => {
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const fake = createD1Fake();
+		fake.raw('DROP TABLE stats_kv'); // the database exists and is bound; the migration was forgotten
+		const { ping, summary } = await inWorker({ STATS_DB: fake.db });
+		expect((await ping.POST(/** @type {any} */ ({ request: post(good()) }))).status).toBe(500);
+		expect((await summary.GET(/** @type {any} */ ({ request: get(KEY) }))).status).toBe(500);
+		const lines = err.mock.calls.map((c) => String(c[0]));
+		expect(lines).toHaveLength(2);
+		expect(lines[0]).toMatch(
+			/^stats: could not save a count \(StatsStoreNotMigrated\): .*run the d1 migrations/
+		);
+		expect(lines[1]).toMatch(
+			/^stats: could not read the counts \(StatsStoreNotMigrated\): .*run the d1 migrations/
+		);
+		expect(lines.join('\n')).toContain('wrangler d1 migrations apply spartan-go-stats --remote');
+		expect(lines.join('\n')).not.toMatch(/SQLITE|stats_kv|203\.0\.113/); // the database's own words stay out
+	});
+
 	it('a database that fails answers 500 for a ping and the dashboard, naming only the kind of error', async () => {
 		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
 		const broken = {
