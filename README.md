@@ -4,8 +4,10 @@ A bell-schedule app for La Cañada High School, inspired by LCHS Go. It syncs
 the school's live calendar so minimum days, assemblies and days off update
 themselves, and it has a daily AI briefing and an Ask box.
 
-Live: `https://<project-name>.pages.dev`, where the project name is `name` in `wrangler.jsonc`. It goes live with
-the first deploy below; until then the app is still served from its old host (see the last section of this file).
+Live: `https://<project-name>.pages.dev`, where the project name is `name` in `wrangler.jsonc` (it is `spartan-go`; the move
+guide, `docs/moving-hosts.md`, has the full address). It goes live with the first deploy below. Until move day the app is
+still served from its old address on Netlify, and then that address becomes a signpost to the new one (see "Moving to a new
+address (the bridge)").
 
 ## Stack
 
@@ -25,15 +27,19 @@ node dev-with-keys.js      # http://localhost:4180, with AI keys loaded
 npm run dev                # http://localhost:5173, without AI (local answers only)
 ```
 
-| Script                | What it does                                                                                                                              |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run check`       | Type-checks every `.js` and `.svelte` file                                                                                                |
-| `npm test`            | Runs the engine tests                                                                                                                     |
-| `npm run lint`        | Prettier + ESLint                                                                                                                         |
-| `npm run build`       | Production build into `.svelte-kit/cloudflare/` (the folder that is uploaded)                                                             |
-| `npm run cf:db:local` | Makes the usage-counter table in the **local** D1 database (`.wrangler/state`, git-ignored). Never talks to Cloudflare                    |
-| `npm run cf:dev`      | Builds, then serves the build in `workerd`, Cloudflare's own runtime, at http://localhost:8788, with a local D1 and your `.dev.vars`      |
-| `npm run cf:deploy`   | Checks `wrangler.jsonc`, builds, and uploads to Cloudflare Pages as the live (production) version. **You run this**, after "First deploy" |
+| Script                     | What it does                                                                                                                              |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check`            | Type-checks every `.js` and `.svelte` file                                                                                                |
+| `npm test`                 | Runs the engine tests                                                                                                                     |
+| `npm run lint`             | Prettier + ESLint                                                                                                                         |
+| `npm run build`            | Production build into `.svelte-kit/cloudflare/` (the folder that is uploaded)                                                             |
+| `npm run cf:db:local`      | Makes the usage-counter table in the **local** D1 database (`.wrangler/state`, git-ignored). Never talks to Cloudflare                    |
+| `npm run cf:dev`           | Builds, then serves the build in `workerd`, Cloudflare's own runtime, at http://localhost:8788, with a local D1 and your `.dev.vars`      |
+| `npm run cf:check`         | Stops with a plain sentence if `wrangler.jsonc` is not ready to deploy (the database id is still the placeholder). Reads only             |
+| `npm run cf:deploy`        | Checks `wrangler.jsonc`, builds, and uploads to Cloudflare Pages as the live (production) version. **You run this**, after "First deploy" |
+| `npm run bridge:build`     | Builds the signpost site for the OLD address into `bridge-dist/` (not in git). Deploys nothing (see "Moving to a new address")            |
+| `npm run bridge:e2e`       | Tests the move in a real Chrome: the old address (the signpost) and the new one (`vite preview`). Run `npm run build` first               |
+| `npm run bridge:e2e:pages` | The same test with the new address on the Pages runtime itself (`wrangler pages dev`, local D1). No Cloudflare account is used            |
 
 **Settings on this computer.** Copy `.dev.vars.example` to `.dev.vars` (git-ignored) and put made-up or your own values in it:
 `npm run cf:dev` and `npm run dev` both read it (the Cloudflare adapter copies it into the server's environment; a variable
@@ -444,15 +450,6 @@ Ask tries three things in order:
 The school calendar is saved in `localStorage` under `spartan.live` after every
 good sync and restored on load, so day types and events work with no signal.
 
-## Moving to a new address (the bridge)
-
-A browser ties a student's saved settings to one web address, so a new address starts empty. When the app moves, `bridge/`
-is a tiny static site for the OLD address: it sends students to the new one and carries their settings along, after a `#`
-(which a browser never sends to any website). `npm run bridge:build` makes it (`bridge-dist/`, not in git; the new
-address is the one line in `bridge/config.json`), `takeMoved` in `src/lib/state/settings.svelte.js` receives it before
-the first render, and `scripts/bridge-e2e.mjs` tests the whole move in a real Chrome. What students see, what comes
-along and what does not, the deploy steps in order and how to undo it: `docs/moving-hosts.md`.
-
 ## Deploy on Cloudflare Pages
 
 The app is a **Cloudflare Pages Direct Upload** project: you build on your computer and upload the build with `wrangler`
@@ -462,7 +459,7 @@ are for you to run, in your own terminal.
 Things to know first:
 
 - **The project name is the web address and cannot be renamed.** The project is `https://<name>.pages.dev`. The name is set
-  in one place, `name` in `wrangler.jsonc` (it says `spartan-go` until the owner picks the final one). If the name is taken,
+  in one place, `name` in `wrangler.jsonc` (it says `spartan-go`, the name the owner chose). If the name is taken,
   Cloudflare adds random letters. To change a name later you delete the project and create a new one (and a deleted name
   may stay unavailable for a while). Decide the name **before** step 2, or use a custom domain (below).
 - **Direct Upload and Git integration are a permanent choice.** A Direct Upload project can never be switched to "build from
@@ -478,7 +475,7 @@ Things to know first:
   `npm run lint`, `npm test` and `npm run build`), 9.x is not. `npm ls wrangler` shows two copies (this project's, and one
   inside the adapter's Vite plugin, which pins its own); that is expected and harmless.
 - **A new web address is a new site to a phone.** `localStorage`, the installed app and the service worker belong to the old
-  address, so nothing carries over by itself. See the last section of this file before switching students over.
+  address, so nothing carries over by itself. See "Moving to a new address (the bridge)" before switching students over.
 
 ### First deploy on Cloudflare Pages
 
@@ -540,7 +537,9 @@ Do these once, in order. You need a free Cloudflare account and a terminal in th
 
 8. **Do not click anything that says Web Analytics.** In the project, Metrics → Web Analytics → "Enable" would make
    Cloudflare put a script in every page on the next deploy. It is off by default, and `docs/privacy.md` says it stays off.
-9. **Check it** (below). Keep the old site up until the checks pass.
+9. **Check it** (below). Keep the old site up, exactly as it is, until the checks pass.
+10. **Move the students over.** When the new site is live and the checks pass, the move-day checklist in `docs/moving-hosts.md`
+    continues from here: it replaces the old Netlify site with the signpost (the bridge) and checks that.
 
 ### After every deploy: the checklist
 
@@ -553,6 +552,7 @@ curl -s -o /dev/null -w "/nope %{http_code}\n" -A spartan-check $S/nope         
 curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -A spartan-check $S/calendar.html                      # 308 to .../calendar (an old file-style address)
 curl -sI -A spartan-check $S/serviceWorker.js | grep -i cache-control                                            # no-cache
 curl -sI -A spartan-check $S/admin | grep -i -E "cache-control|x-robots-tag"                                     # no-store, noindex, nofollow
+curl -sI -A spartan-check $S/ | grep -i -E "access-control-allow-origin|x-content-type-options|referrer-policy"   # what Pages adds to static files: seen so far only in the local emulator, so write down what you see
 curl -s -A spartan-check $S/ | grep -c -i -E "cloudflareinsights|data-cf-beacon"                                 # 0: no analytics script (run it again on a custom domain, below)
 curl -s -A spartan-check $S/api/stats/config                                                                     # {"enabled":false} until you turn counting on
 curl -s -D- -o /dev/null -A spartan-check "$S/api/calendar?id=3" | grep -i -E "^HTTP|cache-control|x-calendar"    # 200, x-calendar-cache: miss
@@ -565,28 +565,38 @@ Also check, by hand:
 - **The calendar returns real events** from the Cloudflare side (open `$S/api/calendar?id=3` and look for `events`). The school's
   website sits behind Cloudflare too, and in principle could turn away another Cloudflare Worker. If it does, the answer is a
   502 and the app keeps showing its saved copy; keep the old site live until this works.
-- **No CPU errors, checked for a day before you tell students.** The Free plan gives a Worker about 10 ms of CPU a request, and
-  a request that runs out is stopped and shows nothing (error 1102, "Worker exceeded resource limits"). `/api/calendar` is the
-  heaviest route: turning the school's 300 KB feed into days took about 2 to 5 ms of CPU once warm on a quiet computer and up
-  to 7 or 10 on a busy one, measured in `workerd`, which does not enforce the limit, and a Worker that has just started (after
-  a deploy or a quiet spell, "cold") needs two to three times that on its first requests. **None of this is proven on
-  Cloudflare itself**, so the route is built to keep the read away from students: the answer is kept in the data centre's
-  cache for 30 minutes; after that it is still handed out at once (`x-calendar-cache: stale`) while a fresh one is read
-  after the response is sent; and only a data centre that holds no answer at all (its first request, or none for 3 days)
-  reads the feed while a student waits, in which case a failure leaves the app showing its saved copy. To see it for real,
-  leave `npx wrangler pages deployment tail --project-name <name> --status error` running in a terminal while you and a few
-  friends use the app for a day (and look at the project's metrics in the dashboard): any 1102 on `/api/calendar` or `/admin`
-  is the sign. A single error right after a deploy is not. If it keeps happening, the fixes are Workers Paid ($5 a month, 30
-  seconds of CPU a request), or a scheduled job that reads the feed and publishes the calendar as a file.
+- **CPU errors are the one risk that is not solved, so watch for them for a day before you tell students.** The Free plan gives
+  a Worker about 10 ms of CPU a request, and a request that runs out is stopped and shows nothing (error 1102, "Worker exceeded
+  resource limits"). `/api/calendar` is the heaviest route. Turning the school's 300 KB feed into days took about 2 to 5 ms of
+  CPU once warm, and **about 5 to 11 ms on a cold or renewing read** (a Worker that has just started, or an old answer being
+  renewed), measured in `workerd` on a quiet computer. `workerd` does not enforce the limit, so that is only a measurement,
+  and it sits right at the 10 ms line. Cloudflare's documents also do not say whether work done after the response
+  (`waitUntil`, which is how an old answer is renewed) counts against the same request's CPU. **None of this is proven on
+  Cloudflare itself, and nothing in this repo can prove it.** What the code does about it: the answer is kept in the data
+  centre's cache for 30 minutes; after that it is still handed out at once (`x-calendar-cache: stale`) while a fresh one is
+  read after the response is sent; and only a data centre that holds no answer at all (its first request, or none for 3 days)
+  reads the feed while a student waits, in which case a failure leaves the app showing its saved copy. The feed also gets only
+  8 seconds to answer: Cloudflare puts no time limit of its own on that request, so a feed that never answers is treated as
+  down (a 502, and the next request tries again).
+
+  **What to watch after the first deploy:** leave `npx wrangler pages deployment tail --project-name <name> --status error`
+  running in a terminal while you and a few friends use the app for a day, and look at the project's metrics in the dashboard.
+  An error 1102 on `/api/calendar` or `/admin` is the sign. A single error right after a deploy is not. **If it keeps
+  happening, the escalation is, in this order:** Workers Paid ($5 a month for the account, 30 seconds of CPU a request), or a
+  scheduled job that reads the feed and publishes the calendar as a plain file, so no Worker runs for a student at all (not
+  built yet).
+
 - **Web Analytics stays off.** In the dashboard, open Web Analytics: no site for this project is listed.
 - **Counting (only if you turned it on):** `/api/stats/config` says `{"enabled":true}`, and after an hour of use `/admin` with
   your `STATS_KEY` shows days (it shows finished days only, so today appears tomorrow).
 
 ### What Cloudflare adds to responses
 
-- **Static files** (the pages, scripts, fonts, `/serviceWorker.js`, and the `/admin` page itself) get `Access-Control-Allow-Origin: *`,
-  `X-Content-Type-Options: nosniff` and a referrer policy from Pages, on top of `_headers`. They are public files, so
-  that is harmless. The "no CORS headers" promise (here and in `docs/privacy.md`) is about the `/api/stats` answers, which the
+- **Static files** (the pages, scripts, fonts, `/serviceWorker.js`, and the `/admin` page itself) **probably** get
+  `Access-Control-Allow-Origin: *`, `X-Content-Type-Options: nosniff` and a referrer policy from Pages, on top of `_headers`.
+  That is what the local emulator (`wrangler pages dev`) showed; it has not been seen on the live site yet, which is why the
+  checklist above has a `curl -sI` line for it: if it prints something else, trust the live site. They are public files, so
+  either way it is harmless. The "no CORS headers" promise (here and in `docs/privacy.md`) is about the `/api/stats` answers, which the
   Worker makes and sets its own headers on.
 - **`_headers` reaches static files only.** A 404 the Worker makes (for example `/admin/x`) has no `no-store` or `noindex`; it
   carries no page and no data, so that costs nothing. Every `/api` answer sets its own `Cache-Control` in code.
@@ -600,16 +610,16 @@ roll back to an earlier one. Changing a secret or the config needs a new deploy 
 
 Checked against Cloudflare's documentation on 2026-11-24; limits change, so look again before relying on one.
 
-| Limit (Free plan)             | Value                                  | This app                                                                                                                                                                                                                                |
-| ----------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Static files (pages, JS, CSS) | Free and unlimited                     | Every page and file, as `_routes.json` keeps them out of the Worker                                                                                                                                                                     |
-| Worker requests (`/api/*`)    | 100,000 a day, shared with the account | Ask, briefing, calendar and counters. Roughly 1,500 students use a few a day each                                                                                                                                                       |
-| CPU time per request          | 10 ms                                  | calendar a read 2 to 5 ms warm (more cold; see above), done after the response when an old answer exists, a cache hit about 1 ms or less; dashboard 2 to 4 ms (more on a busy machine); a ping, Ask and the briefing about 1 ms or less |
-| Subrequests per request       | 50                                     | Ask and briefing at most 9 (the AI), calendar at most 12 with the cache calls                                                                                                                                                           |
-| D1 queries per request        | 50 (a `batch` counts as one)           | a ping 2 to 8 (25 on the rare day-start clean-up), the dashboard 1                                                                                                                                                                      |
-| D1 rows written / read a day  | 100,000 / 5,000,000                    | a ping writes 1 to 4 rows                                                                                                                                                                                                               |
-| Worker size                   | 64 MiB uncompressed                    | about 0.3 MB (82 KB gzipped)                                                                                                                                                                                                            |
-| Files in an upload            | 20,000, each 25 MiB at most            | 48 files                                                                                                                                                                                                                                |
+| Limit (Free plan)             | Value                                  | This app                                                                                                                                                                                                                                                                                                    |
+| ----------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Static files (pages, JS, CSS) | Free and unlimited                     | Every page and file, as `_routes.json` keeps them out of the Worker                                                                                                                                                                                                                                         |
+| Worker requests (`/api/*`)    | 100,000 a day, shared with the account | Ask, briefing, calendar and counters. Roughly 1,500 students use a few a day each                                                                                                                                                                                                                           |
+| CPU time per request          | 10 ms                                  | calendar a read 2 to 5 ms warm and 5 to 11 ms cold or renewing, measured in `workerd` only (the one open risk: see above), done after the response when an old answer exists, a cache hit about 1 ms or less; dashboard 2 to 4 ms (more on a busy machine); a ping, Ask and the briefing about 1 ms or less |
+| Subrequests per request       | 50                                     | Ask and briefing at most 9 (the AI), calendar at most 12 with the cache calls                                                                                                                                                                                                                               |
+| D1 queries per request        | 50 (a `batch` counts as one)           | a ping 2 to 8 (25 on the rare day-start clean-up), the dashboard 1                                                                                                                                                                                                                                          |
+| D1 rows written / read a day  | 100,000 / 5,000,000                    | a ping writes 1 to 4 rows                                                                                                                                                                                                                                                                                   |
+| Worker size                   | 64 MiB uncompressed                    | about 0.3 MB (82 KB gzipped)                                                                                                                                                                                                                                                                                |
+| Files in an upload            | 20,000, each 25 MiB at most            | 48 files                                                                                                                                                                                                                                                                                                    |
 
 If you ever outgrow these: Workers Paid is $5 a month for the account, and raises the CPU limit to 30 seconds a request.
 
@@ -627,25 +637,45 @@ exception that matters for privacy:
   and make sure it is off for the hostname. Repeat after any change to the zone. `docs/privacy.md` says "no analytics", and
   that is only true while those checks pass.
 
-## Moving from Netlify
+## Moving to a new address (the bridge)
 
-The app used to be served by Netlify (`spartan-go.netlify.app`, with `@sveltejs/adapter-netlify`, usage counters in Netlify
-Blobs and a `netlify.toml`). All three are gone from this repo; the history still has them (`git log` before the move).
-What moving means for students and for you:
+The app used to be served by Netlify (the **old address**, `spartan-go.netlify.app`, with `@sveltejs/adapter-netlify`, usage
+counters in Netlify Blobs and a `netlify.toml`). All three are gone from this repo; the history still has them (`git log`
+before the move). The app now lives on Cloudflare Pages (the **new address**: "Deploy on Cloudflare Pages", above).
+
+A browser ties a student's saved settings to one web address, so a new address starts empty, even on the same phone.
+`bridge/` is the answer: a tiny static site that **replaces the app on the old Netlify address** on move day. It sends students
+to the new one and carries their settings along, after a `#` (which a browser never sends to any website, so no server ever
+sees it).
+
+- `npm run bridge:build` makes it (`bridge-dist/`, not in git; the new address is the one line in `bridge/config.json`).
+  It deploys nothing: you do that yourself, to the old Netlify site.
+- `takeMoved` in `src/lib/state/settings.svelte.js` receives the code before the first render.
+- An old address that was one of the app's pages (`/`, `/calendar`, `/settings`, `/admin`) goes to the same page; every other
+  one goes to `/`; the query always goes along. That rule comes from measuring what the Pages runtime does with each path
+  (the table is in `docs/moving-hosts.md`).
+- `npm run bridge:e2e` tests the whole move in a real Chrome, and `npm run bridge:e2e:pages` does it with the new address on
+  the Pages runtime itself (`wrangler pages dev` with a local database and made-up settings; no Cloudflare account is used).
+
+What students see, what comes along and what does not, **the one move-day checklist** (it starts at "First deploy on Cloudflare
+Pages", above) and how to undo it: `docs/moving-hosts.md`.
+
+### What the move changes
 
 - **A phone treats the new address as a different site.** Settings, class names, the wallpaper, the installed app and its
-  offline copy all live under the old address and are not carried over. Students open the new address once, add it to their
-  home screen again, and set things up again (or use the Share card's link on the old site and open it on the new one: it
-  carries the settings and class names after a `#`).
-- **Keep the old site up for a while** (do not delete it), with a short "we moved" note, until students have switched. Nothing in
-  this repo changes the old site; that is done in Netlify, by you.
+  offline copy all live under the old address. The bridge brings the settings, class names, rooms and teachers over, once, when
+  a student opens the old address while the bridge is up. The wallpaper does not come (a web address cannot hold a photo), and
+  neither does the installed app: a student adds the new address to the home screen again. A student who never opens the old
+  address again sets things up again (or uses the Share card's link, which carries the same things after a `#`).
+- **Keep the old site exactly as it is until the new one is live and checked.** Nothing in this repo changes the old site;
+  that is done in Netlify, by you. After that the signpost is the "we moved" note, and it stays up as long as you can keep it.
 - **The usage counters start from zero.** The old totals stay in the old site's Netlify Blobs store, are not copied, and every
   phone counts as new on the new address (so "first-time installs" counts everyone again). That is the main reason to switch
   everyone at once, and to choose the final name and a custom domain first.
-- **File-style addresses.** `/index.html`, `/calendar.html`, `/settings.html` and `/admin.html` opened the page on Netlify. On
+- **File-style addresses.** `/index.html`, `/calendar.html`, `/settings.html` and `/admin.html` opened the page on the old Netlify site. On
   Cloudflare they answer a 308 redirect to `/`, `/calendar`, `/settings` and `/admin` (Pages does that for any page file that
   does not run through the Worker; `vite.config.js` lists them, and a test checks the list has every page). Nothing in the app
-  or the install manifest uses them.
+  or the install manifest uses them. Through the bridge they go to `/`, like any address that is not one of the four pages.
 - **The old site's secrets are not copied.** You set the AI key (and the two counting settings, if you use them) again in
   Cloudflare (step 6). The old ones can be deleted from Netlify once you are happy.
 

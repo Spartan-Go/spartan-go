@@ -178,3 +178,120 @@ describe('npm run cf:check', () => {
 		expect(check('{ "d1_databases": [] }').status).toBe(1);
 	});
 });
+
+describe('the move: the config, the bridge and every doc agree', () => {
+	const cfg = jsonc(read('wrangler.jsonc'));
+	const bridge = JSON.parse(read('bridge/config.json'));
+	const guide = read('docs/moving-hosts.md');
+	const readme = read('README.md');
+	const address = `https://${cfg.name}.pages.dev`;
+
+	it('the Pages project is spartan-go, and the bridge sends students to exactly its address', () => {
+		expect(cfg.name).toBe('spartan-go');
+		expect(bridge.newOrigin).toBe(address);
+		expect(bridge.newOrigin).toBe('https://spartan-go.pages.dev');
+	});
+
+	it('every full pages.dev address in the move guide is that one (a wildcard such as *.pages.dev is not an address)', () => {
+		const named = [...guide.matchAll(/https?:\/\/[a-z0-9.-]+\.pages\.dev/gi)].map((m) => m[0]);
+		expect(named.length).toBeGreaterThan(3);
+		expect(new Set(named)).toEqual(new Set([address]));
+	});
+
+	it('the database id in wrangler.jsonc is plainly a placeholder until the owner fills it in, and says how', () => {
+		const text = read('wrangler.jsonc');
+		const id = cfg.d1_databases[0].database_id;
+		// either still the placeholder (and then `npm run cf:deploy` refuses, tested below), or a real id the owner pasted
+		expect(id === 'REPLACE-WITH-THE-ID-FROM-D1-CREATE' || /^[0-9a-f-]{36}$/.test(id)).toBe(true);
+		expect(text).toMatch(
+			/Replace with the id that `npx wrangler d1 create spartan-go-stats` prints/
+		);
+		expect(text).toMatch(/`npm run cf:deploy` stops and says so/);
+		// the guide tells the owner the same thing
+		expect(guide).toContain('REPLACE-WITH-THE-ID-FROM-D1-CREATE');
+		expect(guide).toMatch(/`npm run cf:deploy` refuses to run/);
+	});
+
+	it('the guide has ONE ordered checklist, steps 1 to 8, and its detail uses the same numbers', () => {
+		const top = guide.slice(
+			guide.indexOf('## Move day: the one checklist'),
+			guide.indexOf('## The problem')
+		);
+		expect([...top.matchAll(/^(\d+)\. \*\*/gm)].map((m) => Number(m[1]))).toEqual([
+			1, 2, 3, 4, 5, 6, 7, 8
+		]);
+		// the order the owner asked for
+		const order = [
+			'First deploy',
+			'Check the new site',
+			'Keep the old Netlify site',
+			'Build the bridge',
+			'Draft deploy',
+			'Publish',
+			'Check the real old address',
+			'undo'
+		];
+		let at = -1;
+		for (const word of order) {
+			const next = top.indexOf(word);
+			expect(next, word).toBeGreaterThan(at);
+			at = next;
+		}
+		const detail = guide.slice(
+			guide.indexOf('## The steps, in detail'),
+			guide.indexOf('## Undoing it')
+		);
+		expect([...detail.matchAll(/^\*\*(\d+)\. /gm)].map((m) => Number(m[1]))).toEqual([
+			2, 3, 4, 5, 6, 7
+		]);
+		expect(guide).toContain('## Undoing it (step 8)');
+		// only one list of steps: no second "The steps, in order"
+		expect(guide).not.toContain('## The steps, in order');
+	});
+
+	it('every link from the guide to the README points at a heading that exists', () => {
+		/** How GitHub makes an anchor from a heading. @param {string} h */
+		const slug = (h) =>
+			h
+				.toLowerCase()
+				.replace(/[^a-z0-9 _-]/g, '')
+				.replace(/ /g, '-');
+		const anchors = new Set([...readme.matchAll(/^#{1,6} (.+)$/gm)].map((m) => slug(m[1])));
+		const links = [...guide.matchAll(/\(\.\.\/README\.md#([a-z0-9-]+)\)/g)].map((m) => m[1]);
+		expect(links).toEqual(['first-deploy-on-cloudflare-pages', 'after-every-deploy-the-checklist']);
+		for (const l of links) expect(anchors.has(l), l).toBe(true);
+	});
+
+	it('the README mentions Netlify only as the OLD address, and has the bridge section after the deploy it depends on', () => {
+		const blocks = readme.split(/\n\s*\n|\n(?=- )/).filter((b) => /netlify/i.test(b));
+		expect(blocks.length).toBeGreaterThan(0);
+		for (const b of blocks) expect(b, b.slice(0, 80)).toMatch(/\bold\b|used to be/i);
+		const at = (/** @type {string} */ h) => readme.indexOf('\n## ' + h);
+		expect(at('Deploy on Cloudflare Pages')).toBeGreaterThan(0);
+		expect(at('Moving to a new address (the bridge)')).toBeGreaterThan(
+			at('Deploy on Cloudflare Pages')
+		);
+		expect(readme).not.toContain('## Moving from Netlify');
+		expect(readme).not.toMatch(/see the last section of this file/i);
+	});
+
+	it('the README says plainly that the CPU limit is not solved, what to watch and what comes next', () => {
+		const flat = readme.replace(/\s+/g, ' ');
+		expect(flat).toContain('the one risk that is not solved');
+		expect(flat).toContain('error 1102');
+		expect(flat).toContain('deployment tail');
+		expect(flat).toMatch(/do(es)? not say whether work done after the response/i);
+		expect(flat).toMatch(/Workers Paid .{0,80} or a scheduled job/);
+		expect(flat).toContain('None of this is proven on Cloudflare itself');
+	});
+
+	it('the README says the headers Pages adds were seen only in the local emulator, and has a curl -sI line for them', () => {
+		const flat = readme.replace(/\s+/g, ' ');
+		expect(flat).toMatch(/\*\*probably\*\* get/);
+		expect(flat).toMatch(/local emulator[^.]*showed/i);
+		expect(flat).toMatch(/not been seen on the live site/i);
+		expect(readme).toMatch(
+			/curl -sI -A spartan-check \$S\/ \| grep -i -E "access-control-allow-origin\|x-content-type-options\|referrer-policy"/
+		);
+	});
+});

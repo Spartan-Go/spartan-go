@@ -2,13 +2,20 @@
 /**
  * End-to-end test of the bridge in a real browser (headless Chrome over the DevTools protocol; Node 24, no packages).
  *
- *   npm run build            # once: the production build of this checkout (the "new address" is `vite preview` of it)
- *   node scripts/bridge-e2e.mjs
+ *   npm run build            # once: the production build of this checkout
+ *   node scripts/bridge-e2e.mjs                 # the quick run: the "new address" is `vite preview` of that build
+ *   node scripts/bridge-e2e.mjs --new=pages     # the real thing: the "new address" is the build in `wrangler pages dev`
  *
  * It starts and stops everything it needs, and exits 1 when any check fails:
  *   - the bridge, built with `--allow-localhost` into a scratch folder and served by a tiny static server that does what
  *     Netlify does with _redirects and _headers, and logs every request it gets (this is the "old address");
- *   - this checkout's production build under `vite preview`, behind a logging proxy (the "new address");
+ *   - this checkout's production build, behind a logging proxy (the "new address"), either under `vite preview`
+ *     (default) or under `wrangler pages dev` (`--new=pages`): the Pages runtime itself (workerd), with the repo's own
+ *     wrangler.jsonc, the page files, _headers and _routes.json of the build, a fake .dev.vars and the local D1 with
+ *     migrations/0001_stats.sql applied. Pages answers an unknown path differently from `vite preview` (a "not found"
+ *     status with the app's shell, a 308 for /index.html and a trailing slash, JSON for /api), and that is the point.
+ *     Nothing in this mode talks to a Cloudflare account: wrangler runs from a scratch copy of the build, with no
+ *     login, no token and a scratch config folder, and only `pages dev` and `d1 migrations apply --local` are ever run;
  *   - Chrome, with a fresh browser context (its own storage) for each scenario.
  * A localhost server on one port and another on a different port are different origins, which is all "old address and
  * new address" means to a browser's storage.
@@ -16,24 +23,30 @@
  * Scenarios: 1 a full old profile moves; 2 a share link is forwarded unchanged; 3 the installed-app screen (320 and 390
  * wide, light and dark, screenshots); 4 empty storage and storage that throws; 5 the new address already has data;
  * 6 a forged code; 7 a garbage code; 8 the old app is replaced by the bridge on the same port; 9 JavaScript off;
- * 10 an address that is not one of the app's pages still gets its code cleaned; 11 class reminders come over honest.
+ * 10 an address that is not one of the app's pages still gets its code cleaned; 11 class reminders come over honest;
+ * 12 every shape of old bookmark (the four pages, file names, a trailing slash, made-up paths, /api, double slashes, with
+ * and without a query, a moved code and a share link) ends on a booted app with the code applied and a clean address bar
+ * and history.
  *
  * Environment (all optional):
- *   BRIDGE_E2E_PORT   first of six ports (default 4531: the new address, its preview, the old address, the old app,
- *                     and two for a tab that cannot leave)
+ *   BRIDGE_E2E_PORT   first of seven ports (default 4531: the new address, its preview or Pages runtime, the old address,
+ *                     the old app, two for a tab that cannot leave, and wrangler's inspector with --new=pages)
  *   CDP_PORT          Chrome's DevTools port (default 9931)
  *   CHROME            path to Chrome
  *   SHOTS_DIR         where the screenshots go (default: a temp folder, printed at the end)
  *   OLD_APP_DIR       a project folder holding a BUILT copy of the previous release (main), for scenario 8. Without
  *                     it, scenario 8 uses this checkout's own build as the "old app": the same service worker file.
- * Flags: --build (run the production build first), --only 1,3 (some scenarios), --keep-shots.
+ * Flags: --new=pages (see above), --build (run the production build first), --only 1,3 (some scenarios), --keep-shots.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';
 import {
+	cpSync,
+	copyFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	openSync,
 	readFileSync,
 	rmSync,
 	statSync,
@@ -53,6 +66,7 @@ const OLD_PORT = P + 2;
 const APP_PORT = P + 3;
 const HOLD_NEW_PORT = P + 4; // the "new address" of a bridge whose page is held in place (nothing listens there)
 const HOLD_OLD_PORT = P + 5; // a bridge that points at it
+const INSPECTOR_PORT = P + 6; // wrangler's inspector, with --new=pages only
 const CDP = Number(process.env.CDP_PORT || 9931);
 const NEW = `http://localhost:${NEW_PORT}`;
 const OLD = `http://localhost:${OLD_PORT}`;
@@ -72,6 +86,14 @@ const onlyArg =
 	args.find((a) => a.startsWith('--only=')) ??
 	(args.includes('--only') ? '--only=' + args[args.indexOf('--only') + 1] : '');
 const wanted = onlyArg ? new Set(onlyArg.slice(7).split(',')) : null;
+/** What the "new address" runs on: `vite preview` (the quick default) or the Pages runtime (`wrangler pages dev`). */
+const newArg =
+	args.find((a) => a.startsWith('--new=')) ??
+	(args.includes('--new') ? '--new=' + args[args.indexOf('--new') + 1] : '--new=preview');
+const NEW_MODE = newArg.slice(6);
+if (NEW_MODE !== 'preview' && NEW_MODE !== 'pages')
+	throw new Error(`--new must be "preview" or "pages", not ${JSON.stringify(NEW_MODE)}`);
+const PAGES = NEW_MODE === 'pages';
 /** Whether scenario `n` (or one lettered part of it, such as 3c) was asked for. @param {string} n */
 const want_ = (n) =>
 	!wanted ||
@@ -85,6 +107,15 @@ const SHOTS = process.env.SHOTS_DIR || mkdtempSync(path.join(tmpdir(), 'bridge-s
 mkdirSync(SHOTS, { recursive: true });
 
 const sleep = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
+/** Wait until a condition of this script (not of a page) holds, at most `ms`; says whether it did. @param {() => boolean} fn @param {number} [ms] */
+async function until(fn, ms = 10000) {
+	const end = Date.now() + ms;
+	while (Date.now() < end) {
+		if (fn()) return true;
+		await sleep(100);
+	}
+	return fn();
+}
 let passed = 0;
 let failed = 0;
 /** @param {string} name @param {boolean} pass @param {string} [detail] */
@@ -215,8 +246,13 @@ function startBridgeServer(dist, port, label, transform = (/** @type {string} */
 	return listen(server, port);
 }
 
-/** The "new address": vite preview of this build, behind a proxy that logs every request. */
-function startProxy(upstream, port, label) {
+/**
+ * The "new address": the server of this build (vite preview, or wrangler pages dev), behind a proxy that logs every
+ * request. `keepHost` passes the browser's own Host header on (Pages builds the address of a redirect from it, so the
+ * redirect must name the proxy's port, not the server behind it).
+ * @param {number} upstream @param {number} port @param {string} label @param {boolean} [keepHost]
+ */
+function startProxy(upstream, port, label, keepHost = false) {
 	const server = http.createServer((req, res) => {
 		requestLog.push({
 			server: label,
@@ -232,7 +268,7 @@ function startProxy(upstream, port, label) {
 				port: upstream,
 				path: req.url,
 				method: req.method,
-				headers: { ...req.headers, host: `127.0.0.1:${upstream}` }
+				headers: keepHost ? { ...req.headers } : { ...req.headers, host: `127.0.0.1:${upstream}` }
 			},
 			(r) => {
 				res.writeHead(r.statusCode ?? 502, r.headers);
@@ -318,6 +354,138 @@ async function waitForHttp(port) {
 		await sleep(500);
 	}
 	throw new Error('preview on port ' + port + ' never answered');
+}
+
+// ---- The Pages runtime (--new=pages)
+/** @type {import('node:child_process').ChildProcess | null} */
+let pagesProc = null;
+/** @type {string} */ let pagesLog = '';
+
+/**
+ * What wrangler may see: no Cloudflare account, token or login, and a scratch config folder, so nothing here can reach
+ * (or read) the owner's account. Only the local emulator is ever used.
+ * @param {string} dir the scratch folder
+ */
+function wranglerEnv(dir) {
+	const env = { ...process.env };
+	for (const k of Object.keys(env))
+		if (/^(CLOUDFLARE_|CF_API|CF_ACCOUNT|WRANGLER_API)/i.test(k)) delete env[k];
+	return {
+		...env,
+		XDG_CONFIG_HOME: path.join(dir, 'xdg'),
+		WRANGLER_LOG_PATH: path.join(dir, 'wrangler-logs'),
+		WRANGLER_SEND_METRICS: 'false',
+		CI: '1'
+	};
+}
+
+/**
+ * A scratch project that is what `npm run cf:dev` serves: the repo's own wrangler.jsonc and migrations/, and the build
+ * (`.svelte-kit/cloudflare`: the page files, _headers, _routes.json and the Worker entry, which imports
+ * `.svelte-kit/cloudflare-tmp/server.js` and the server code in `.svelte-kit/output/server`). A copy, so the repo's own
+ * folder never gets a .dev.vars or a .wrangler, and an owner's real .dev.vars is never read.
+ * @param {string} dir
+ */
+function makePagesProject(dir) {
+	const built = ['cloudflare', 'cloudflare-tmp', 'output/server'].map((r) =>
+		path.join(ROOT, '.svelte-kit', r)
+	);
+	for (const b of built)
+		if (!existsSync(b))
+			throw new Error(`${b} is missing: run npm run build first (or pass --build)`);
+	mkdirSync(path.join(dir, '.svelte-kit/output'), { recursive: true });
+	copyFileSync(path.join(ROOT, 'wrangler.jsonc'), path.join(dir, 'wrangler.jsonc'));
+	cpSync(path.join(ROOT, 'migrations'), path.join(dir, 'migrations'), { recursive: true });
+	for (const b of built) cpSync(b, path.join(dir, path.relative(ROOT, b)), { recursive: true });
+	// Made-up values. STATS_ENABLED is absent, so counting stays off, as it is in a fresh deploy.
+	writeFileSync(path.join(dir, '.dev.vars'), 'STATS_KEY=fake-e2e-dashboard-key-0123456789\n');
+}
+
+/** Make the local D1 table, as `npm run cf:db:local` does, and start `wrangler pages dev` on `port`. @param {string} dir @param {number} port */
+async function startPages(dir, port) {
+	const wrangler = path.join(ROOT, 'node_modules/wrangler/bin/wrangler.js');
+	if (!existsSync(wrangler)) throw new Error('wrangler is not installed: run npm ci');
+	makePagesProject(dir);
+	const env = wranglerEnv(dir);
+	const state = path.join(dir, 'state');
+	const migrate = spawnSync(
+		process.execPath,
+		[wrangler, 'd1', 'migrations', 'apply', 'STATS_DB', '--local', '--persist-to', state],
+		{ cwd: dir, env, encoding: 'utf8' }
+	);
+	if (migrate.status !== 0)
+		throw new Error(
+			'the local D1 migration failed:\n' + (migrate.stdout + migrate.stderr).slice(-1500)
+		);
+	pagesLog = path.join(dir, 'pages-dev.log');
+	const log = openSync(pagesLog, 'w');
+	// Its own process group, so the whole tree (wrangler and workerd) can be stopped together.
+	pagesProc = spawn(
+		process.execPath,
+		[
+			wrangler,
+			'pages',
+			'dev',
+			'--port',
+			String(port),
+			'--inspector-port',
+			String(INSPECTOR_PORT),
+			'--persist-to',
+			state
+		],
+		{ cwd: dir, env, stdio: ['ignore', log, log], detached: true }
+	);
+	for (let i = 0; i < 240; i++) {
+		if (pagesProc.exitCode !== null)
+			throw new Error(
+				'wrangler pages dev stopped early:\n' + readFileSync(pagesLog, 'utf8').slice(-1500)
+			);
+		try {
+			const r = await fetch(`http://127.0.0.1:${port}/robots.txt`);
+			if (r.status < 500) return;
+		} catch {
+			/* not up yet */
+		}
+		await sleep(500);
+	}
+	throw new Error('wrangler pages dev never answered on port ' + port);
+}
+
+/** Stop wrangler and workerd (the whole group), and wait for the port to be free. */
+async function stopPages() {
+	const proc = pagesProc;
+	pagesProc = null;
+	if (!proc || proc.pid === undefined) return;
+	for (const signal of /** @type {const} */ (['SIGTERM', 'SIGKILL'])) {
+		try {
+			process.kill(-proc.pid, signal);
+		} catch {
+			return; // the group is already gone
+		}
+		for (let i = 0; i < 10; i++) {
+			await sleep(300);
+			try {
+				process.kill(-proc.pid, 0);
+			} catch {
+				return;
+			}
+		}
+	}
+}
+// A script that is stopped from outside (Ctrl-C, a kill) must not leave wrangler, workerd, Chrome or a preview server behind.
+for (const sig of /** @type {const} */ (['SIGINT', 'SIGTERM'])) {
+	process.on(sig, () => {
+		if (pagesProc?.pid !== undefined) {
+			try {
+				process.kill(-pagesProc.pid, 'SIGKILL');
+			} catch {
+				/* gone */
+			}
+		}
+		chrome?.kill('SIGKILL');
+		for (const c of children) c.kill('SIGKILL');
+		process.exit(130);
+	});
 }
 
 // ---- Chrome and the protocol (the same plumbing as scripts/layout-smoke.mjs)
@@ -810,6 +978,17 @@ async function scenario2() {
 	// A link made before 2.2 keeps the raw code after a "?" (the "+" arrives as a space in the oldest ones).
 	await run('?import=', `/?import=${code}`, `/?import=${code}`);
 	await run('#import= on /settings', `/settings#import=${code}`, '/settings');
+	// Only the app's own pages keep their path (one trailing slash is tolerated); everything else is sent to "/", with the
+	// query. The new address is never asked for the old path (it may answer "not found", or send the browser elsewhere).
+	await run('#import= on /calendar/', `/calendar/#import=${code}`, '/calendar');
+	await run('#import= on /index.html', `/index.html#import=${code}`, '/');
+	await run('?import= on a path that is not a page', `/a/b?import=${code}`, `/?import=${code}`);
+	await run('#import= on a double-slash path', `//evil.example#import=${code}`, '/');
+	await run(
+		'#import= on an /api path, with its query',
+		`/api/calendar?x=1#import=${code}`,
+		'/?x=1'
+	);
 }
 
 /** The contrast of the screen's text, measured in the browser. */
@@ -1486,10 +1665,15 @@ async function scenario7() {
 		const ctx = await newContext();
 		const page = await ctx.page();
 		await page.goto(`${NEW}/calendar#other=%E0%A4%A`);
-		await sleep(1500);
+		// No fixed sleep: wait for the app, then for the exception, each for at most 10 seconds.
+		await page.waitFor(`!!document.querySelector('.site-header')`, 10000);
+		const raised = await until(
+			() => pageErrors.some((e) => /URIError: URI malformed/.test(e)),
+			10000
+		);
 		check(
 			'7 control: a broken percent escape in any other fragment raises the same router exception (not ours)',
-			pageErrors.some((e) => /URIError: URI malformed/.test(e)),
+			raised,
 			pageErrors.join(' | ')
 		);
 		pageErrors = [];
@@ -1747,6 +1931,11 @@ async function scenario10() {
 			await appReady(page),
 			await page.url()
 		);
+		check(
+			`10 the old address ${p}: on the home page (a file name is not one of the app's pages)`,
+			new URL(await page.url()).pathname === '/',
+			await page.url()
+		);
 		const now = await dump(page);
 		check(
 			`10 the old address ${p}: and the student's names came over`,
@@ -1813,6 +2002,104 @@ async function scenario11() {
 	}
 }
 
+/**
+ * Every shape of old bookmark, through the bridge, to the real new address. The rule (bridge/carry.js, targetPath): the
+ * app's own pages go to the same page (one trailing slash tolerated), everything else to "/", the query always kept. What
+ * the new address does with the other paths was measured on the Pages runtime (docs/moving-hosts.md): a "not found"
+ * status, JSON for /api (the app never starts), and, for a path of two slashes, a code left in the address bar. None of
+ * those may happen to a student who comes through the bridge.
+ */
+async function scenario12() {
+	console.log(
+		'\n12. Every shape of old bookmark ends on a booted app, with the code applied and a clean address bar and history'
+	);
+	const shareCode = codeOf({
+		s: { accent: 'rose', nav: 'top' },
+		n: { PERIOD_1: 'Shared Class' },
+		m: {}
+	});
+	/** [the path as it was bookmarked, the page it must end on] */
+	const shapes = /** @type {[string, string][]} */ ([
+		['/', '/'],
+		['/calendar', '/calendar'],
+		['/settings', '/settings'],
+		['/admin', '/admin'],
+		['/calendar/', '/calendar'],
+		['/settings/', '/settings'],
+		['/admin/', '/admin'],
+		['/index.html', '/'],
+		['/calendar.html', '/'],
+		['/settings.html', '/'],
+		['/a/b', '/'],
+		['/x%20y/', '/'],
+		['/%E2%9C%93', '/'],
+		['/nope', '/'],
+		['/api/calendar', '/'],
+		['//evil.example', '/'],
+		['/\\evil.example', '/']
+	]);
+	const booted = `location.origin === ${JSON.stringify(NEW)} && (!!document.querySelector('.site-header') || /Owner dashboard/.test(document.body.innerText)) && location.hash === ''`;
+	for (const [bookmark, lands] of shapes) {
+		for (const [kind, query] of /** @type {[string, string][]} */ ([
+			['moved', ''],
+			['moved', '?x=1'],
+			['share', '']
+		])) {
+			const label = `12 ${bookmark}${query} (${kind})`;
+			const ctx = await newContext();
+			const page = await ctx.page();
+			await seed(page, OLD, FULL_OLD);
+			requestLog.length = 0;
+			await page.goto(OLD + bookmark + query + (kind === 'share' ? '#import=' + shareCode : ''));
+			const ok = await page.waitFor(booted, 30000);
+			const now = await dump(page);
+			const settings = parseJson(now['spartan.settings']);
+			const names = parseJson(now['spartan.names']);
+			const finalUrl = new URL(await page.url());
+			check(
+				`${label}: the app is running on the new address, on ${lands}, with the address bar clean`,
+				ok && finalUrl.pathname === lands && finalUrl.hash === '',
+				finalUrl.href
+			);
+			check(
+				`${label}: the code was applied`,
+				kind === 'moved'
+					? names?.PERIOD_1 === NAMES.PERIOD_1 && settings?.accent === 'teal'
+					: names?.PERIOD_1 === 'Shared Class' &&
+							settings?.accent === 'rose' &&
+							Object.keys(names ?? {}).length === 1,
+				JSON.stringify({ settings, names }).slice(0, 200)
+			);
+			const hist = await page.history();
+			check(
+				`${label}: no history entry holds a code, and none is the old address`,
+				hist.every((u) => !/moved=|import=/.test(u)) &&
+					!hist.some((u) => u.startsWith(OLD) && !u.endsWith('/robots.txt')),
+				JSON.stringify(hist).slice(0, 300)
+			);
+			const asked = requestLog.filter((r) => r.server === 'new').map((r) => r.url);
+			// The first thing the new address is asked for is the visit itself (the app's own /api calls come after it).
+			check(
+				`${label}: the new address was first asked for ${lands}${query}`,
+				asked[0] === lands + query,
+				JSON.stringify(asked.slice(0, 5))
+			);
+			const sent = bookmark.replace('\\', '/');
+			if (sent !== lands) {
+				check(
+					`${label}: and never for the old path ${sent} (the app's own /api calls are not the visit)`,
+					!asked.filter((u) => !u.startsWith('/api/')).some((u) => u.split('?')[0] === sent),
+					JSON.stringify(asked.slice(0, 5))
+				);
+			}
+			check(`${label}: nothing private in any request`, leaks().length === 0, leaks().join(' | '));
+			check(`${label}: no page errors`, pageErrors.length === 0, pageErrors.join(' | '));
+			pageErrors = [];
+			await ctx.close();
+		}
+	}
+}
+
 // ---- Main
 async function run() {
 	scratch = mkdtempSync(path.join(tmpdir(), 'bridge-e2e-site-'));
@@ -1824,14 +2111,26 @@ async function run() {
 		`bridge built (${(built.total / 1024).toFixed(1)} KB) for ${built.origin}; screenshots in ${SHOTS}`
 	);
 
-	if (args.includes('--build') || !existsSync(path.join(ROOT, '.svelte-kit/output/client'))) {
+	if (
+		args.includes('--build') ||
+		!existsSync(path.join(ROOT, '.svelte-kit/output/client')) ||
+		(PAGES && !existsSync(path.join(ROOT, '.svelte-kit/cloudflare')))
+	) {
 		console.log('building the app (npm run build)...');
 		const b = spawnSync('npm', ['run', 'build'], { cwd: ROOT, stdio: 'ignore', shell: false });
 		if (b.status !== 0) throw new Error('npm run build failed');
 	}
-	startPreview(ROOT, PREVIEW_PORT);
-	await waitForHttp(PREVIEW_PORT);
-	newServer = await startProxy(PREVIEW_PORT, NEW_PORT, 'new');
+	if (PAGES) {
+		console.log(
+			'the new address runs on the Pages runtime (wrangler pages dev, workerd, local D1)...'
+		);
+		await startPages(path.join(scratch, 'pages'), PREVIEW_PORT);
+	} else {
+		console.log('the new address runs on vite preview (use --new=pages for the Pages runtime)');
+		startPreview(ROOT, PREVIEW_PORT);
+		await waitForHttp(PREVIEW_PORT);
+	}
+	newServer = await startProxy(PREVIEW_PORT, NEW_PORT, 'new', PAGES);
 	oldServer = await startBridgeServer(distDir, OLD_PORT, 'old');
 	// A bridge whose new address never answers (for the screens a tab shows while it waits).
 	const holdConfig = path.join(scratch, 'config-hold.json');
@@ -1859,7 +2158,8 @@ async function run() {
 		[8, async () => (await scenario8('update'), await scenario8('reload'))],
 		[9, scenario9],
 		[10, scenario10],
-		[11, scenario11]
+		[11, scenario11],
+		[12, scenario12]
 	];
 	for (const [n, fn] of list) {
 		if (!want_(String(n))) continue;
@@ -1897,6 +2197,12 @@ try {
 	await stop(oldServer);
 	await stop(newServer);
 	await stop(holdOld);
+	if (PAGES && failed && pagesLog && existsSync(pagesLog))
+		console.log(
+			'\n--- the end of the wrangler log ---\n' +
+				readFileSync(pagesLog, 'utf8').split('\n').slice(-40).join('\n')
+		);
+	await stopPages();
 	await sleep(500);
 	for (const dir of [profile, scratch]) {
 		try {
@@ -1913,7 +2219,8 @@ try {
 		}
 	}
 	console.log(
-		failed ? `\n${failed} check(s) FAILED, ${passed} passed` : `\nAll ${passed} checks passed`
+		(failed ? `\n${failed} check(s) FAILED, ${passed} passed` : `\nAll ${passed} checks passed`) +
+			` (new address: ${PAGES ? 'Pages runtime' : 'vite preview'})`
 	);
 	process.exit(failed ? 1 : 0);
 }

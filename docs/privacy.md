@@ -2,7 +2,7 @@
 
 For the school's IT team, parents and students. Written in plain English, and checked against the code:
 the sentences marked as "what the app shows" are the same ones the Settings screen shows, and a test fails if
-this page and the screen stop matching. Last updated 24 November 2026 (the app moved to Cloudflare hosting), app version 2.3.
+this page and the screen stop matching. Last updated 25 November 2026 (the app moved to Cloudflare hosting, and the old address got a signpost page), app version 2.3.
 
 Spartan Go is a student-made bell-schedule app for La Cañada High School. It is **not an official school app**.
 It has no accounts and no sign-in. It does not use student records, and nothing in it comes from the school's
@@ -297,12 +297,14 @@ A browser keeps saved data apart for each web address, so a new address starts e
 shows a small signpost page (the "bridge", described in `docs/moving-hosts.md`) that sends the student to the new address and
 brings their settings, class names, rooms and teachers with them, so they do not have to type them again. It works like a
 share link that the student makes for their own phone: the contents are kept after a `#` in the address, and a browser never
-sends that part to a website. The new address removes the long code from the address bar and from the page's own Back and
-Forward entry as soon as it has been read. Like any link a student opens, the browser's own history list may still keep the
+sends that part to a website, so neither the old host nor Cloudflare is ever sent it. The new address removes the long code from
+the address bar and from the page's own Back and Forward entry as soon as it has been read. Like any link a student opens, the browser's own history list may still keep the
 long link (and the account's synced history, if the student has sync on), so a student should treat it as they would a share
 link. The signpost page writes nothing to the old address's saved data, sets no cookie, and asks only for its own files (the
-page, its icon and its manifest). It reads only the three saved items above that hold the settings, the class names, and the
-rooms and teachers. It never reads or sends the wallpaper, the saved calendar, the usage record or anything else. The two
+page, its icon, its manifest and its small worker file). It reads only the three saved items above that hold the settings, the
+class names, and the rooms and teachers. It never reads or sends the wallpaper, the saved calendar, the usage record or anything
+else, and it sends nothing anywhere: what it reads goes only into the address of the new site, after the `#`. It also never
+copies anything from the old host's counters or logs. The two
 privacy switches come along only when they are **off**: a student who turned counting or class-name sharing off stays off, and
 nothing in a moved or shared link can turn either on. The Class reminders switch comes over off, because a browser's
 permission to send reminders belongs to one address. Like any page, opening the old address tells the old website host which
@@ -337,7 +339,14 @@ behind Ask, the daily briefing and the school calendar, and the usage counters a
   handed out at once while a fresh one is read; it is replaced as soon as the fresh one is made. It is the school's public
   calendar and holds nothing about a student.
 - **What the counters are.** Exactly what section 1 describes, in one D1 table with nothing else in it. The counters have no
-  connection to the requests that made them.
+  connection to the requests that made them. They ship off: nothing is counted until the maker sets the two settings in section 1
+  and deploys, and if counting is on but the database is missing or has no table, nothing is stored anywhere else (the server
+  says so in its own log).
+- **The old address.** Until move day the old address (`spartan-go.netlify.app`) is the previous host, Netlify, still serving the
+  app with its own counters kept in Netlify. On move day it is replaced by the signpost page in section 3 and nothing writes
+  to those counters any more. They are not copied to Cloudflare, and stay in Netlify until the maker deletes them. Netlify, like
+  Cloudflare, sees the address a device asks for and the device's IP address under its own policy. It is never sent what is after
+  the `#`.
 
 ## 5. Honest limits
 
@@ -358,6 +367,10 @@ behind Ask, the daily briefing and the school calendar, and the usage counters a
 - **Cloudflare keeps its own records.** The website host, Cloudflare, processes every request to the app and keeps its own
   operating records under its own policy (these can include IP addresses and browser details). The app does not read or
   store them, and this page cannot speak for them. The AI providers in section 2 are the same.
+- **The old host keeps its own records too.** While the old address answers (before and after move day), its host, Netlify, sees
+  each visit to it like any web host does, and this page cannot speak for its records. What it never sees is the code after the
+  `#`. An address that is long because of that code can still stay in a browser's own history list and in an account's synced
+  history (section 3).
 - **Low-count names are stored.** The 5-student rule limits what the dashboard shows. The stored counters, visible to whoever
   administers the Cloudflare project, include names that fewer than 5 students shared.
 - **Old share links reach the website host.** A share link made before version 2.2 holds the class names, rooms and teachers after

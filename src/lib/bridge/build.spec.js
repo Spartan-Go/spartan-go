@@ -427,3 +427,113 @@ describe("the owner's guide is true about the page", () => {
 		expect(privacy).toContain("browser's own history list may still keep");
 	});
 });
+
+describe('protections that used to be unpinned', () => {
+	const html = text(good.out, 'index.html');
+
+	it('the status line is a polite live region: a screen reader hears what the Copy button did', () => {
+		const tag = html.match(/<p\b[^>]*\bid="status"[^>]*>/)?.[0] ?? '';
+		expect(tag).toContain('role="status"');
+		expect(tag).toContain('aria-live="polite"');
+	});
+
+	it('every answer carries a no-referrer policy and nosniff (the /* block of _headers), in the source and the build', () => {
+		for (const headers of [
+			readFileSync(path.join(ROOT, 'bridge/_headers'), 'utf8'),
+			text(good.out, '_headers')
+		]) {
+			const block = headers.split(/\n(?=\S)/).find((b) => b.startsWith('/*\n')) ?? '';
+			expect(block).toMatch(/^\s+referrer-policy: no-referrer$/m);
+			expect(block).toMatch(/^\s+x-content-type-options: nosniff$/m);
+		}
+	});
+
+	it('the worker never reaches windows it did not already control (no includeUncontrolled), in the source and the build', () => {
+		for (const sw of [
+			readFileSync(path.join(ROOT, 'bridge/serviceWorker.js'), 'utf8'),
+			text(good.out, 'serviceWorker.js')
+		]) {
+			expect(sw).not.toContain('includeUncontrolled');
+			expect(sw).toContain("matchAll({ type: 'window' })");
+		}
+	});
+
+	it('the built folder is git-ignored and `npm run bridge:build` is wired to the script', () => {
+		const ignored = readFileSync(path.join(ROOT, '.gitignore'), 'utf8')
+			.split('\n')
+			.map((l) => l.trim());
+		expect(ignored).toContain('/bridge-dist');
+		const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+		expect(pkg.scripts['bridge:build']).toBe('node scripts/build-bridge.mjs');
+		expect(existsSync(path.join(ROOT, 'scripts/build-bridge.mjs'))).toBe(true);
+	});
+});
+
+describe('the guide is honest about the limits (BR-N5) and about the paths (BR-N1)', () => {
+	const doc = readFileSync(path.join(ROOT, 'docs/moving-hosts.md'), 'utf8');
+	const flat = doc.replace(/\s+/g, ' ');
+
+	it('does not say the settings always go: if they alone are over the cap, nothing is carried', () => {
+		expect(flat).not.toMatch(/The settings always go/i);
+		expect(flat).toMatch(/unless they alone are over the cap: then nothing is carried at all/);
+	});
+
+	it("names the host's own error page next to the browser's, in rule 4 and in the limits", () => {
+		const hits =
+			flat.match(/browser's (?:own )?error page \(or the host's own error page\)/g) ?? [];
+		expect(hits.length).toBeGreaterThanOrEqual(2);
+	});
+
+	it('says the JavaScript-off refresh lands on the new address home page, with the path lost', () => {
+		expect(flat).toMatch(
+			/refresh lands on the new address's home page: the path the student came to is lost/
+		);
+	});
+
+	it('shows what the Pages runtime answers for each path, says it was measured, and states the rule', () => {
+		expect(flat).toContain('What the new address does with each path');
+		expect(flat).toMatch(/was \*\*measured\*\*/);
+		for (const row of [
+			'`/api/calendar`',
+			'`//evil.example`',
+			'`/a/b`',
+			'`/index.html`',
+			'`/calendar/`'
+		])
+			expect(doc, row).toContain(row);
+		expect(flat).toContain('everything else goes to `/`');
+		expect(flat).toContain('`targetPath`');
+		// the old claim, that the path is always kept, is gone
+		expect(flat).not.toMatch(/sent to the same path on the new address\./);
+	});
+});
+
+describe('the end-to-end script (BR-N2)', () => {
+	const script = readFileSync(path.join(ROOT, 'scripts/bridge-e2e.mjs'), 'utf8');
+
+	it("scenario 7's control waits for the page and for the exception with a 10 second timeout, not a fixed sleep", () => {
+		const start = script.indexOf('// The control: the same broken escape');
+		const end = script.indexOf('await ctx.close();', start);
+		const control = script.slice(start, end);
+		expect(start).toBeGreaterThan(0);
+		expect(control).not.toMatch(/sleep\(/);
+		expect(control).toMatch(/waitFor\([\s\S]*?10000\)/);
+		expect(control).toMatch(/until\([\s\S]*?10000\s*\)/);
+	});
+
+	it('can run the new address on the Pages runtime, and defaults to the quick vite preview', () => {
+		expect(script).toContain("'--new=preview'");
+		expect(script).toMatch(/NEW_MODE !== 'preview' && NEW_MODE !== 'pages'/);
+		expect(script).toMatch(/'pages',\s*'dev'/);
+		expect(script).toContain("'--local'"); // the local database only
+		// the code, not its comments (which say what it never does)
+		const code = script.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+		expect(code).not.toMatch(
+			/--remote(?!-debugging)|'(login|logout|whoami|deploy|secret|tail|publish)'/
+		);
+		expect(code).toMatch(/'d1',\s*'migrations',\s*'apply'/);
+		const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+		expect(pkg.scripts['bridge:e2e']).toBe('node scripts/bridge-e2e.mjs');
+		expect(pkg.scripts['bridge:e2e:pages']).toBe('node scripts/bridge-e2e.mjs --new=pages');
+	});
+});

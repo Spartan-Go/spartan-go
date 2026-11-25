@@ -3,6 +3,28 @@
 For the owner. Written in plain English. It explains what the bridge is, what students see, what comes along and what
 does not, why that is private, the exact steps to switch it on (in order), and how to undo it.
 
+## Move day: the one checklist
+
+Do these in this order. The old Netlify site is not touched until step 5. You type every command yourself: nothing here
+runs by itself, and the repo never deploys anything.
+
+1. **Put the app on the new address.** The README's [First deploy on Cloudflare Pages](../README.md#first-deploy-on-cloudflare-pages),
+   steps 1 to 9. The project name is `spartan-go`, so the address is `https://spartan-go.pages.dev`. That name is already in
+   `wrangler.jsonc` and the address is already in `bridge/config.json`. One thing is left for you to fill in: the D1 database id
+   in `wrangler.jsonc` is the placeholder `REPLACE-WITH-THE-ID-FROM-D1-CREATE` until you run `wrangler d1 create`, and
+   `npm run cf:deploy` refuses to run while it is still there.
+2. **Check the new site.** The README's [After every deploy: the checklist](../README.md#after-every-deploy-the-checklist),
+   then the school-network check in step 2 below. Do not go on until all of it is right.
+3. **Keep the old Netlify site exactly as it is, for a while.** Students keep using it, and nothing is deployed to it. Give the new
+   site a day of real use first (the README says what to watch: error 1102 in the deployment tail).
+4. **Build the bridge.** `npm run bridge:build`.
+5. **Draft deploy from a clean folder** to the old Netlify site, and check the draft. Nothing changes for students yet.
+6. **Publish** the same folder to the old Netlify site (`--prod`). This replaces the old app there with the bridge.
+7. **Check the real old address**: the `curl` lines, then a phone that has used the app.
+8. **If anything is wrong, undo it** ("Undoing it" below puts the old app back).
+
+Steps 2 to 7 are written out in full in "The steps, in detail" below, with the same numbers.
+
 ## The problem
 
 A student's saved settings (their class names, rooms, teachers, theme, accent and so on) live in the browser, and a
@@ -21,12 +43,15 @@ spartan-go.netlify.app   --  the bridge reads  -->  spartan-go.pages.dev/calenda
                               3 saved items          the app applies them before it draws anything
 ```
 
-- It answers for **every** path, so old bookmarks (`/calendar`, `/settings`, `/admin`) and old share links all land on it
-  and are sent to the same path on the new address.
+- It answers for **every** path on the old address, so any old bookmark or share link reaches it. It sends the student to the
+  same page on the new address when the old path was one of the app's own pages (`/`, `/calendar`, `/settings`, `/admin`,
+  with or without one slash at the end), and to the home page (`/`) for anything else: a file name such as `/index.html`,
+  a path that was never a page, or the old site's `/api/...`. The query (the part after `?`) always goes along. Why: see
+  "What the new address does with each path".
 - It reads exactly three saved items from the browser: the settings, the class names, and the rooms and teachers. It
   puts them in the new address after a `#`, in the same format a share link uses.
 - It writes nothing to the old address's saved data, deletes none of it and sets no cookie. It asks only for its own
-  files (the page, its icon and its manifest). The one thing it clears is the old app's offline copy (the worker described
+  files (the page, its icon, its manifest and its small worker file). The one thing it clears is the old app's offline copy (the worker described
   below), never what a student saved. If anything goes wrong, the student's data is still where it was.
 - The new address is written in **one** place, `bridge/config.json`. It must be an `https` address.
 
@@ -36,7 +61,8 @@ spartan-go.netlify.app   --  the bridge reads  -->  spartan-go.pages.dev/calenda
 one, on the same page, with their settings and a short message: "Your settings came over from the old address." The
 old page leaves no entry in their Back history. If a tab is still on the old page after a moment (a very slow
 connection), a button appears: "Open the new Spartan Go". With JavaScript turned off, the same button is there and the
-browser is also sent on by a plain refresh, but nothing can be carried.
+browser is also sent on by a plain refresh, but nothing can be carried, and that refresh lands on the new address's home
+page: the path the student came to is lost, because nothing can read it without JavaScript.
 
 **On an installed icon** (the Home Screen or desktop app). An installed app has no address bar, so it does not jump
 away. It shows one calm screen instead:
@@ -69,8 +95,9 @@ The bridge uses an explicit list of three names. Anything not on the list is nev
 the app in future cannot be carried by accident.
 
 A very long class list is shortened so the address stays short: if the finished code is over about 6,000 characters,
-the rooms and teachers are dropped first, then the class names. The settings always go. (A normal class list is a few
-hundred characters.)
+the rooms and teachers are dropped first, then the class names. The settings go next, unless they alone are over the cap:
+then nothing is carried at all, and the student is still sent on, to a new address that starts with its defaults. (A normal
+class list is a few hundred characters, and a full set of settings is a few hundred more, so this does not happen in normal use.)
 
 ### The two privacy choices
 
@@ -97,10 +124,34 @@ When the app opens with `#moved=...`:
    every path the app answers for (including old ones such as `/index.html`), so the class names do not stay on screen. The
    browser's own history list (the one in its menu, and the account's synced history if sync is on) may still keep the long
    link, like any link you open: treat it as you would a share link. And if the new address cannot be reached, the browser's
-   error page shows the long address too.
+   error page (or the host's own error page) shows the long address too.
 5. Only when it was applied does the student see "Your settings came over from the old address."
 6. The Class reminders switch comes over **off** unless the new address already has the browser's permission to send
    reminders. A permission belongs to one address, so a switch that came over "on" would look on and never fire.
+
+## What the new address does with each path
+
+Cloudflare Pages does not behave like the old host for an address that is not one of the app's pages, and that is why the bridge
+sends only the app's own pages to the same page. This was **measured** on 25 November 2026 with `wrangler pages dev`, which runs
+this build in `workerd`, the same runtime Cloudflare runs (it is not the live address, so the README's checklist repeats the
+most important lines against the real one). Each address was opened in Chrome with a `#moved=` code on the end:
+
+| Old path                                   | What Pages answers                                      | The app starts? | The code is applied? | Address bar and history clean? |
+| ------------------------------------------ | ------------------------------------------------------- | --------------- | -------------------- | ------------------------------ |
+| `/`, `/calendar`, `/settings`, `/admin`    | 200, the page                                           | yes             | yes                  | yes                            |
+| `/calendar/`, `/settings/` (a slash)       | 308 to `/calendar`, `/settings` (the `#` code survives) | yes             | yes                  | yes                            |
+| `/index.html`, `/calendar.html`            | 308 to `/` and `/calendar`                              | yes             | yes                  | yes                            |
+| `/a/b`, `/x%20y/`, `/%E2%9C%93`            | **404**, but the app's own shell is sent with it        | yes             | yes                  | yes                            |
+| `/api/calendar` (any `/api/...`)           | 200, the server's JSON, not a page                      | **no**          | **no**               | **no**: `#moved=` stays        |
+| `//evil.example`, `/\evil.example`         | 404 with the app's shell                                | yes             | yes                  | **no**: `#moved=` stays        |
+
+So a student who followed an old `/api/...` bookmark would land on raw JSON and never get their settings, and a path that
+starts with two slashes would leave the long code in the address bar and in the history entry (the app cannot tidy an
+address like that). Both would be real failures, so the bridge does not forward the old path blindly. The rule, in
+`bridge/carry.js` (`targetPath`), is: one of the app's four pages goes to the same page (one trailing slash is fine);
+**everything else goes to `/`**; the query always goes along. The two shapes that failed (`/api/...` and two slashes) can no
+longer be reached through the bridge, and every other shape ends on a running app with the code applied and a clean address
+bar and history. `npm run bridge:e2e:pages` checks all of this against the Pages runtime, shape by shape (scenario 12).
 
 ## Why this is private
 
@@ -108,7 +159,8 @@ When the app opens with `#moved=...`:
   Netlify nor Cloudflare ever sees it, and it is not in either host's logs. (Only the path and the query, such as
   `/calendar`, are sent, as they are for any page.)
 - The bridge keeps nothing: no cookie, nothing written to the old address's saved data, no analytics, no font or script from
-  anywhere else. Its only requests are for its own files on the old address (the page, its icon and its manifest). A strict
+  anywhere else. Its only requests are for its own files on the old address (the page, its icon, its manifest and its small
+  worker file). It sends nothing anywhere: what it reads goes only into the address of the new site, after the `#`. A strict
   content-security rule on the page blocks any other request it could make.
 - The page sends no referrer, and the new address is the only place the student is sent.
 - The code is read by the app only from after the `#`, never from the query string (a query string is sent to the website).
@@ -116,26 +168,32 @@ When the app opens with `#moved=...`:
   own history list may keep it (rule 4 above). It is the student's own data going to their own browser. Anyone who is given
   the finished link could read it, so a student should not post the "Copy link" link in public, the same as a share link.
 
-## The steps, in order
+## The steps, in detail
 
-**1. The new site is live and checked.** Open `https://spartan-go.pages.dev` on a phone and a computer. Check Home,
-Calendar, Settings and `/admin`; make a share link in Settings and open it in a private tab. Do not go on until this is
-right: after step 3 the old site no longer has the app on it.
+The numbers are the checklist's. Step 1 is the README's, so it is not repeated here.
+
+**2. Check the new site.** Open `https://spartan-go.pages.dev` on a phone and a computer. Check Home, Calendar, Settings and
+`/admin`; make a share link in Settings and open it in a private tab. Then run the README's "After every deploy: the checklist".
+Do not go on until this is right: after step 6 the old site no longer has the app on it.
 
 - **Open it from the school's own network on a student device too** (the school Wi-Fi, a student's phone or a school
   Chromebook), not only from your own connection. A school web filter may block `*.pages.dev`, which is a free-hosting
-  domain. If it does, students would land on their browser's error page after step 3 and the old app would already be gone
+  domain. If it does, students would land on their browser's error page after step 6 and the old app would already be gone
   (see "Limits"). If it is blocked, do not go on: ask the school to allow it, or move to a custom domain (change the one line
-  in `bridge/config.json`, then start again at step 2). If something does go wrong later, "Undoing it" below is the way back.
-- **On the phone you will use for step 4, only look.** Opening Home, Calendar and Settings at the new address is fine (the
+  in `bridge/config.json`, then do step 4 again). If something does go wrong later, "Undoing it" below is the way back.
+- **On the phone you will use for step 7, only look.** Opening Home, Calendar and Settings at the new address is fine (the
   app only saves its own calendar copy). But if you change a setting or a class name there, or open a share link in a normal
-  tab, the new address has your own data, and step 4 is right to leave it alone. If that already happened, clear the site
-  data for `spartan-go.pages.dev` in that browser's settings first, or check step 4 on another phone that has used the old app.
+  tab, the new address has your own data, and step 7 is right to leave it alone. If that already happened, clear the site
+  data for `spartan-go.pages.dev` in that browser's settings first, or check step 7 on another phone that has used the old app.
 
 If the new address is not `https://spartan-go.pages.dev` (a custom domain later), change the one line in
 `bridge/config.json` first.
 
-**2. Build the bridge.** From the repo folder:
+**3. Keep the old site exactly as it is.** Do not deploy to it and do not change it. Students keep using it, and the new site gets
+a real day of use (the README's note on CPU errors says what to watch). The bridge is the "we moved" note, so there is no
+other note to write.
+
+**4. Build the bridge.** From the repo folder:
 
 ```bash
 npm run bridge:build
@@ -144,7 +202,7 @@ npm run bridge:build
 It prints where it will send students, the size of each file, and says that nothing was deployed. It refuses an address that
 is not `https`. The result is in `bridge-dist/` (not saved in git; it is rebuilt every time).
 
-**3. Put it on the old Netlify site, from a clean folder.** Do **not** deploy from the repo folder. The repo folder holds the
+**5. Draft deploy to the old Netlify site, from a clean folder.** Do **not** deploy from the repo folder. The repo folder holds the
 old app's build output (a `.netlify` folder with the app's server function, which is set up to answer every path), and the
 Netlify tool may pick it up when it is run from there. If it were uploaded next to the bridge, the old app could keep
 answering paths such as `/calendar` and `/api/calendar`, and the bridge would never be shown for them. A copy of
@@ -158,8 +216,9 @@ npx --yes netlify-cli deploy --dir . --site <the old site's id>
 
 The site id is on Netlify under Site configuration, then Site details ("Site ID"). It is also in `.netlify/state.json` in
 the repo folder (`siteId`). Without `--prod` this makes a **draft**: a private test copy at its own address, which the tool
-prints. It changes nothing for students. Run the checks in step 4 against that draft address first, then publish the same
-folder:
+prints. It changes nothing for students. Run the `curl` checks of step 7 against that draft address first.
+
+**6. Publish the same folder:**
 
 ```bash
 npx --yes netlify-cli deploy --prod --dir . --site <the old site's id>
@@ -183,7 +242,7 @@ build is not allowed to deploy), so the draft step and the checks below are ther
 nothing (a static page). A student only keeps their settings if they open the old address while the bridge is up. Students who
 come back after it is taken down start empty at the new address.
 
-**4. Check it.** First the checks that need no phone, on the draft address from step 3 and again on
+**7. Check it.** First the checks that need no phone, on the draft address from step 5 and again on
 `https://spartan-go.netlify.app` after publishing. Every line must print `1`; a `0` means the old app (or an error) answered
 instead of the bridge:
 
@@ -196,16 +255,18 @@ curl -sI "$SITE/api/calendar" | grep -i '^content-type'      # must say text/htm
 ```
 
 Then from a phone. Open the old address, `https://spartan-go.netlify.app`, in a phone browser that has used the app before
-(see the note about looking only, in step 1):
+(see the note about looking only, in step 2):
 
 - it should land on `https://spartan-go.pages.dev` with the student's theme, class names and a message that says the
   settings came over;
-- `https://spartan-go.netlify.app/calendar` should land on the new `/calendar`;
+- `https://spartan-go.netlify.app/calendar` should land on the new `/calendar`, and an old file-style or made-up address
+  such as `https://spartan-go.netlify.app/index.html` or `/anything/else` should land on the new home page `/`
+  (the rule in "What the new address does with each path");
 - an old share link (one that has `#import=` or `?import=`) should still apply as a share;
 - if the app is installed on that phone, opening the icon should show "Spartan Go has a new home". Tap **Open the new Spartan
   Go**, and then add the new address to the Home Screen again.
 
-## Undoing it
+## Undoing it (step 8)
 
 Put the old app back on the old Netlify site with the safe command from the README ("Deploy"), from the repo folder on the
 branch you want to restore:
@@ -224,10 +285,10 @@ bridge never wrote or deleted any of it. Students who were already moved keep th
   browser, but how each phone's Home Screen app opens the "Open the new Spartan Go" link is up to the phone. On some phones it
   opens inside the app's own small browser. That browser may keep its saved data apart from the phone's main browser, so
   the screen says to tap **Copy link** and paste it into the browser instead.
-- **If the new address is down or blocked, a student sees their browser's own error page.** The bridge leaves the old address
+- **If the new address is down or blocked, a student sees their browser's own error page (or the host's own error page).** The bridge leaves the old address
   by replacing itself, so there is no card and no link on that error page, and the old app is no longer on the old address.
   Reloading tries again and works as soon as the new address does. A school web filter that blocks `*.pages.dev` would do
-  this to every student on the school network, which is why step 1 asks you to try the new address from the school's own
+  this to every student on the school network, which is why step 2 asks you to try the new address from the school's own
   network before you publish, and why "Undoing it" is written down. (The error page shows the long address, class
   names included, like the history list: see rule 4.)
 - **Only what the student's browser still has can be carried.** If a phone's browser already cleared the old address's saved
@@ -235,9 +296,12 @@ bridge never wrote or deleted any of it. Students who were already moved keep th
   its own after a long time without a visit: Safari's published rule is about seven days of not opening the site. This is
   from Apple's policy, not something measured here. A student who opens the old address only after weeks may find nothing to
   carry, and starts empty at the new address.
-- **A query string is tidied away by the app.** The bridge keeps the path and the query (`/calendar?x=1`), as the request to the
-  new address shows. The app has always removed a query from the address bar after it loads (it does it for every address),
-  so the student ends on `/calendar`.
+- **A query string is tidied away by the app.** The bridge keeps the query (`/calendar?x=1`), as the request to the new address
+  shows, and the path when it is one of the app's pages. The app has always removed a query from the address bar after it
+  loads (it does it for every address), so the student ends on `/calendar`.
+- **The path of a bookmark that was not one of the app's pages is lost.** `/index.html` and `/calendar.html` go to the home
+  page `/`, not to `/calendar` (the new address would send `/calendar.html` to `/calendar` by itself, but the bridge does not
+  depend on that). This costs the student one tap.
 - **Reminders** (class notifications): the switch comes over **off**, because a browser's permission to send notifications
   belongs to one address and the new address has none yet. A student who used reminders turns the switch on once in Settings
   (that asks the browser again). Nothing says so on the way: the "settings came over" message does not mention it. A share
@@ -250,12 +314,12 @@ bridge never wrote or deleted any of it. Students who were already moved keep th
 | File                                    | What it is                                                                                                             |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `bridge/config.json`                    | The new address. The only place it is written.                                                                         |
-| `bridge/carry.js`                       | The pure rules: the three-key list, what to skip, the size cap, the share-code passthrough and the address it builds. |
+| `bridge/carry.js`                       | The pure rules: the three-key list, what to skip, the size cap, the share-code passthrough, `targetPath` (which page a visit goes to) and the address it builds. |
 | `bridge/page.js`, `bridge/index.html`   | The page: a tab leaves at once; an installed app gets the screen.                                                      |
 | `bridge/serviceWorker.js`               | The kill switch at `/serviceWorker.js` (the path the old app registered its worker at).                                |
 | `bridge/manifest.json`, `_headers`, `_redirects`, `robots.txt` | The installed icon keeps its name and icons; the page is served for every path.                          |
 | `scripts/build-bridge.mjs`              | Builds `bridge-dist/`. `npm run bridge:build`. It deploys nothing.                                                      |
-| `scripts/bridge-e2e.mjs`                | Real-browser test: `npm run build`, then `node scripts/bridge-e2e.mjs` (it starts and stops its own servers and Chrome). |
+| `scripts/bridge-e2e.mjs`                | Real-browser test: `npm run build`, then `npm run bridge:e2e` (the new address is `vite preview`, quick) or `npm run bridge:e2e:pages` (the new address is the build in `wrangler pages dev`, the Pages runtime; local D1, fake settings, no Cloudflare account). It starts and stops its own servers and Chrome. |
 | `src/lib/state/settings.svelte.js`, `storage.js` | The receiver: `movedCodeFromUrl`, `importMoved`, `takeMoved`, `hasCodeInUrl`, and `OWN_DATA_KEYS` (what stops a move). Used by `src/routes/+layout.svelte` before the first render. |
 | `src/lib/bridge/*.spec.js`, `src/lib/state/settingsMoved.spec.js` | The tests.                                                                                          |
 
