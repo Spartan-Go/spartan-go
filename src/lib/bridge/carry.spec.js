@@ -8,7 +8,8 @@
  *  - a missing, blank or corrupt part is skipped, and storage that throws means nothing is carried;
  *  - a too-long code loses its rooms and teachers first, then its class names, never the move;
  *  - a normal share link is forwarded untouched, and carries nothing else;
- *  - the path and the query survive, nothing is added after "#" when nothing is saved;
+ *  - the app's own pages keep their path, everything else goes to "/", the query always survives, and nothing is added
+ *    after "#" when nothing is saved;
  *  - the code is built exactly like the app's buildShareLink builds it, so the two can never drift apart.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
@@ -20,7 +21,9 @@ import {
 	readPayload,
 	encodeCode,
 	movedHash,
-	destination
+	destination,
+	targetPath,
+	APP_PAGES
 } from '../../../bridge/carry.js';
 
 const NEW = 'https://new.example';
@@ -257,6 +260,36 @@ describe('the size cap', () => {
 		);
 	});
 
+	it('a code of EXACTLY MAX_CODE_CHARS is carried whole, and the next size up is not', () => {
+		// The URL-encoded code is always an even number of characters (base64 is a multiple of four, and each escape
+		// adds two), so there is no code of MAX_CODE_CHARS + 1: the smallest one over the cap is MAX_CODE_CHARS + 2.
+		/** @param {number} want @returns {{ s: { pad: string } }} */
+		const payloadOfLength = (want) => {
+			for (let k = 1; k < 20000; k++) {
+				const payload = { s: { pad: 'a'.repeat(k) } };
+				if (codeLength(payload) === want) return payload;
+			}
+			throw new Error('no payload of length ' + want);
+		};
+		const exact = payloadOfLength(MAX_CODE_CHARS);
+		expect(codeLength(exact)).toBe(MAX_CODE_CHARS);
+		const kept = movedHash(exact);
+		expect(kept.length).toBe('#moved='.length + MAX_CODE_CHARS);
+		expect(decode(kept).s.pad).toBe(exact.s.pad);
+		expect(
+			destination(NEW, at('/'), plainStorage({ 'spartan.settings': JSON.stringify(exact.s) }))
+		).toBe(NEW + '/' + kept);
+
+		const over = payloadOfLength(MAX_CODE_CHARS + 2);
+		expect(codeLength(over)).toBe(MAX_CODE_CHARS + 2);
+		expect(movedHash(over)).toBe(''); // settings alone, one step over: nothing is carried
+		// and with the other parts, only the over-long one goes (rooms first)
+		const withNames = { s: { a: 1 }, n: NAMES, m: bigMeta(6000) };
+		expect(Object.keys(decode(movedHash(withNames))).sort()).toEqual(['n', 's']);
+		for (const length of [MAX_CODE_CHARS - 2, MAX_CODE_CHARS + 4])
+			expect(codeLength(payloadOfLength(length))).toBe(length);
+	});
+
 	it('an empty payload has no hash', () => {
 		expect(movedHash({})).toBe('');
 	});
@@ -322,23 +355,92 @@ describe('a share link is forwarded untouched', () => {
 describe('the address it builds', () => {
 	const stored = plainStorage(FULL);
 
-	it('keeps the path and the query', () => {
-		for (const [path, search] of [
-			['/', ''],
-			['/calendar', ''],
-			['/calendar', '?x=1'],
-			['/settings', '?a=1&b=two%20words'],
-			['/admin', ''],
-			['/admin/', '?k=1'],
-			['/a/b/c.html', '?q=%E2%9C%93'],
-			['/caf%C3%A9', '']
+	it("keeps the app's own pages (and one trailing slash is tolerated), and the query", () => {
+		for (const [path, search, goes] of [
+			['/', '', '/'],
+			['/calendar', '', '/calendar'],
+			['/calendar', '?x=1', '/calendar'],
+			['/settings', '?a=1&b=two%20words', '/settings'],
+			['/admin', '', '/admin'],
+			['/admin/', '?k=1', '/admin'],
+			['/calendar/', '?x=1', '/calendar'],
+			['/settings/', '', '/settings']
 		]) {
 			const url = new URL(destination(NEW, at(path, search), stored));
 			expect(url.origin).toBe(NEW);
-			expect(url.pathname).toBe(path);
+			expect(url.pathname, path).toBe(goes);
 			expect(url.search).toBe(search);
 			expect(url.hash.startsWith('#moved=')).toBe(true);
 		}
+	});
+
+	it('is exactly four pages: the home page, the calendar, the settings and the owner dashboard', () => {
+		expect([...APP_PAGES]).toEqual(['/', '/calendar', '/settings', '/admin']);
+		expect(Object.isFrozen(APP_PAGES)).toBe(true);
+	});
+
+	it('EVERYTHING else goes to the home page, with the query kept: file names, made-up paths, the old site API, double slashes', () => {
+		// (measured on the real Pages runtime: such a path answers "not found", /api/* never starts the app, and a path that
+		// starts with two slashes leaves the "#moved=" code in the address bar and history)
+		for (const [path, search] of [
+			['/index.html', ''],
+			['/calendar.html', '?x=1'],
+			['/settings.html', ''],
+			['/admin.html', ''],
+			['/a/b', '?x=1'],
+			['/a/b/c.html', '?q=%E2%9C%93'],
+			['/caf%C3%A9', ''],
+			['/%E2%9C%93', ''],
+			['/x%20y/', ''],
+			['/api/calendar', '?id=3'],
+			['/api/stats/ping', ''],
+			['//evil.example', ''],
+			['//evil.example', '?x=1'],
+			['/calendar//', ''],
+			['/calendar/x', ''],
+			['/Calendar', ''],
+			['/CALENDAR/', ''],
+			['/calendar.', ''],
+			['/calendar%2F', ''],
+			['/serviceWorker.js', ''],
+			['/_app/version.json', ''],
+			['/nope', '?a=1&b=2'],
+			['', '']
+		]) {
+			const url = destination(NEW, at(path, search), stored);
+			expect(
+				url.startsWith(NEW + '/' + search + '#moved='),
+				`${path}${search} -> ${url.slice(0, 60)}`
+			).toBe(true);
+			expect(new URL(url).pathname).toBe('/');
+		}
+	});
+
+	it('targetPath on its own: a page maps to itself, a trailing slash is tolerated once, anything else is "/"', () => {
+		expect(targetPath('/')).toBe('/');
+		expect(targetPath('//')).toBe('/');
+		expect(targetPath('/calendar')).toBe('/calendar');
+		expect(targetPath('/calendar/')).toBe('/calendar');
+		expect(targetPath('/calendar//')).toBe('/');
+		expect(targetPath('/calendar.html')).toBe('/');
+		expect(targetPath('/admin/')).toBe('/admin');
+		expect(targetPath('/administrator')).toBe('/');
+		expect(targetPath('//evil.example')).toBe('/');
+		expect(targetPath('')).toBe('/');
+	});
+
+	it('a share link on any path also goes to the page it names, or to "/", with its code untouched', () => {
+		const hash = '#import=eyJzIjp7fX0%3D';
+		expect(destination(NEW, at('/settings', '', hash), stored)).toBe(NEW + '/settings' + hash);
+		expect(destination(NEW, at('/settings/', '', hash), stored)).toBe(NEW + '/settings' + hash);
+		expect(destination(NEW, at('/a/b', '', hash), stored)).toBe(NEW + '/' + hash);
+		expect(destination(NEW, at('/index.html', '', hash), stored)).toBe(NEW + '/' + hash);
+		expect(destination(NEW, at('//evil.example', '?import=abc', ''), stored)).toBe(
+			NEW + '/?import=abc'
+		);
+		expect(destination(NEW, at('/api/calendar', '?x=1&import=abc', ''), stored)).toBe(
+			NEW + '/?x=1&import=abc'
+		);
 	});
 
 	it('the data is only ever after the "#": the path and query are what the old address was asked for', () => {

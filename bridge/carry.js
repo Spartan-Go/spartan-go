@@ -118,16 +118,39 @@ export function movedHash(payload) {
 }
 
 /**
- * Where to send this visit: the new address with the same path and query, and either the share code left exactly as it
- * came, or the student's own data after a "#moved=". Never the incoming hash otherwise: a "#moved=" that arrives at the
- * old address is not forwarded, only what this browser really has saved.
+ * The app's own pages, the only addresses on the new site that answer with the app and then apply a code
+ * (src/routes: the home page, the calendar, the settings, the owner's dashboard).
+ */
+export const APP_PAGES = Object.freeze(['/', '/calendar', '/settings', '/admin']);
+
+/**
+ * The path a visit is sent to on the new address. One of the app's own pages goes to that same page (one trailing slash
+ * is tolerated: "/calendar/" is "/calendar"). EVERYTHING else goes to "/": an old bookmark of a file name
+ * ("/index.html", "/calendar.html"), a path that was never a page, an address of the old site's API, or an odd
+ * double-slash path. Measured on the real Cloudflare Pages runtime (docs/moving-hosts.md, "What the new address does
+ * with each path"): such a path is answered with a "not found" status, an address under /api never starts the app at all
+ * (so the code would never be applied), and a path that starts with two slashes leaves the "#moved=" code in the
+ * address bar and the history. Sending them to "/" costs nothing: the student lands on the home page with their settings.
+ * @param {string} pathname location.pathname
+ * @returns {string}
+ */
+export function targetPath(pathname) {
+	const bare = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+	return APP_PAGES.includes(bare) ? bare : '/';
+}
+
+/**
+ * Where to send this visit: the new address, on the same page if it is one of the app's own (see targetPath), with the
+ * same query, and either the share code left exactly as it came, or the student's own data after a "#moved=". Never the
+ * incoming hash otherwise: a "#moved=" that arrives at the old address is not forwarded, only what this browser really
+ * has saved.
  * @param {string} newOrigin e.g. https://spartan-go.pages.dev, no trailing slash
  * @param {{ pathname: string, search: string, hash: string }} loc location
  * @param {{ getItem(key: string): string | null } | null | undefined} storage
  * @returns {string}
  */
 export function destination(newOrigin, loc, storage) {
-	const base = newOrigin + loc.pathname + loc.search;
+	const base = newOrigin + targetPath(loc.pathname) + loc.search;
 	if (hasShareCode(loc.search, loc.hash)) return base + loc.hash;
 	return base + movedHash(readPayload(storage));
 }

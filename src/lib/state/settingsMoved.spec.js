@@ -319,6 +319,11 @@ describe('when the code is not applied', () => {
 			btoa('{}'), // an object, but none of the three parts
 			btoa('{"x":1}'),
 			btoa('{"s":null,"n":"text","m":[]}'),
+			// all three parts, and all three empty: the bridge never sends this (it leaves an empty part out), and applying it
+			// would only reset the settings to their defaults and say they came over
+			btoa('{"s":{},"n":{},"m":{}}'),
+			btoa('{"s":{}}'),
+			btoa('{"n":{},"m":{}}'),
 			'%E0%A4%A', // a broken percent escape
 			'a'.repeat(50)
 		];
@@ -336,6 +341,18 @@ describe('when the code is not applied', () => {
 		const b = await boot();
 		expect(() => b.importMoved('not a code')).toThrow();
 		expect(b.store.keys()).toEqual([]);
+	});
+
+	it('a code with ONE part that holds something still applies, whatever the other parts are', async () => {
+		for (const code of [
+			{ s: {}, n: { PERIOD_1: 'Only A Name' }, m: {} },
+			{ s: { accent: 'teal' }, n: {}, m: {} },
+			{ s: {}, n: {}, m: { PERIOD_1: { room: 'Q42' } } }
+		]) {
+			const b = await boot();
+			expect(b.takeMoved('#moved=' + codeOf(code), null)).toEqual({ present: true, applied: true });
+			expect(b.store.keys().length).toBeGreaterThan(0);
+		}
 	});
 
 	it('an address without a moved code does nothing at all', async () => {

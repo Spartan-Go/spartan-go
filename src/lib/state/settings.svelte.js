@@ -177,10 +177,16 @@ export const MAX_MOVED_CODE_CHARS = 6000;
 export function importMoved(code) {
 	if (code.length > MAX_MOVED_CODE_CHARS) throw new Error('not a moved code: too long');
 	const data = decodeCode(code);
-	// What the bridge sends is an object with at least one of its three parts. Anything else is not from it (a number, a
-	// list, `null`, `{}`), so it is malformed: nothing is touched and the student is not told their settings came over.
+	// What the bridge sends is an object with at least one part that holds something (it leaves out a part that is empty).
+	// Anything else is not from it (a number, a list, `null`, `{}`, or `{"s":{},"n":{},"m":{}}`, which would only reset the
+	// settings to their defaults), so it is malformed: nothing is touched and the student is not told their settings came
+	// over.
 	const isObject = (/** @type {unknown} */ v) => !!v && typeof v === 'object' && !Array.isArray(v);
-	if (!isObject(data) || !(isObject(data.s) || isObject(data.n) || isObject(data.m)))
+	const holdsSomething = (/** @type {any} */ v) => isObject(v) && Object.keys(v).length > 0;
+	if (
+		!isObject(data) ||
+		!(holdsSomething(data.s) || holdsSomething(data.n) || holdsSomething(data.m))
+	)
 		throw new Error('not a moved code');
 	const mine = isObject(data.s) ? data.s : {};
 	// Only the settings this app has: a key it does not know is never written into the saved settings.
