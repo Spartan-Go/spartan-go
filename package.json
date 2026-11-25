@@ -14,7 +14,8 @@
 		"test": "npm run test:unit -- --run",
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
-		"stats:seed": "node scripts/seed-stats.mjs"
+		"stats:seed": "node scripts/seed-stats.mjs",
+		"bridge:build": "node scripts/build-bridge.mjs"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

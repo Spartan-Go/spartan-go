@@ -7,6 +7,8 @@ node_modules
 .wrangler
 /.svelte-kit
 /build
+# The signpost for the old address, built by `npm run bridge:build` (docs/moving-hosts.md)
+/bridge-dist
 *.zip
 
 # OS

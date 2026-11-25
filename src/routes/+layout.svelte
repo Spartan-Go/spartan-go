@@ -16,9 +16,14 @@
 	import WhatsNew from '#lib/components/WhatsNew.svelte';
 	import Toast from '#lib/components/Toast.svelte';
 	import Wallpaper from '#lib/components/Wallpaper.svelte';
-	import { toast, dismissToast } from '#lib/toast.svelte.js';
+	import { toast, dismissToast, showToast } from '#lib/toast.svelte.js';
 	import { ACCENTS, ACCENTS_DARK } from '#lib/schedule/data.js';
-	import { settings, importShared, shareCodeFromUrl } from '#lib/state/settings.svelte.js';
+	import {
+		settings,
+		importShared,
+		shareCodeFromUrl,
+		takeMoved
+	} from '#lib/state/settings.svelte.js';
 	import { startClock, nowParts, todayKey, ymdFromKey } from '#lib/state/clock.svelte.js';
 	import { syncCalendar } from '#lib/state/live.svelte.js';
 	import { loadBrief } from '#lib/state/brief.svelte.js';
@@ -60,10 +65,16 @@
 			/* malformed link: keep the student's existing data (PLAT-17) */
 		}
 	}
+	// A student arriving from the old address (docs/moving-hosts.md) brings their own settings, names and rooms after a
+	// "#moved=", which is never sent to the website either. A share code above wins, a phone that already has saved data
+	// here is never overwritten, and a bad code changes nothing: takeMoved decides, and never throws.
+	const moved = takeMoved(location.hash, shareCode);
 	// Separate from the import, so a bad import can't cancel the deep link (BUG-SET-02).
 	if (params.has('calendar')) deepLink = '/calendar';
 	else if (params.has('settings')) deepLink = '/settings';
-	const hadQuery = location.search !== '' || shareCode !== null;
+	// A moved code in the address is cleaned out the same way, applied or not: the class names inside it must not stay
+	// in the address bar or in the history entry.
+	const hadQuery = location.search !== '' || shareCode !== null || moved.present;
 
 	// ---- theme: follows the system unless the student picked one.
 	let systemDark = $state(matchMedia('(prefers-color-scheme: dark)').matches);
@@ -175,6 +186,9 @@
 		if (deepLink)
 			goto(resolve(/** @type {'/calendar'|'/settings'} */ (deepLink)), { replace: true });
 		else if (hadQuery) goto(resolve(/** @type {'/'} */ (page.url.pathname)), { replace: true });
+		// After the first paint, so the message's own timer starts when the student can see it.
+		if (moved.applied)
+			showToast('Your settings came over from the old address.', { icon: 'check' });
 		// Same URL as before the port: installed copies already have a worker
 		// registered here, and a different path would leave the old one in charge.
 		// The app boots from async modules, so `load` has usually fired by now

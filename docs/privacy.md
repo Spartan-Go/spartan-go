@@ -2,7 +2,7 @@
 
 For the school's IT team, parents and students. Written in plain English, and checked against the code:
 the sentences marked as "what the app shows" are the same ones the Settings screen shows, and a test fails if
-this page and the screen stop matching. Last updated 16 November 2026, app version 2.3.
+this page and the screen stop matching. Last updated 24 November 2026, app version 2.3.
 
 Spartan Go is a student-made bell-schedule app for La Cañada High School. It is **not an official school app**.
 It has no accounts and no sign-in. It does not use student records, and nothing in it comes from the school's
@@ -286,6 +286,20 @@ is made and kept on the phone. Everything in it is kept after a `#` in the addre
 class names, rooms and teachers inside it, is sent to the website host like any web address, and Netlify's request logs can
 keep it. The app still opens those older links. If the student sends a link to a friend, that is the student's own choice, and
 anyone who has the link can read what is in it.
+
+### When the app moves to a new web address
+
+A browser keeps saved data apart for each web address, so a new address starts empty. When the app moves, the old address
+shows a small signpost page (the "bridge", described in `docs/moving-hosts.md`) that sends the student to the new address and
+brings their settings, class names, rooms and teachers with them, so they do not have to type them again. It works like a
+share link that the student makes for their own phone: the contents are kept after a `#` in the address, a browser never
+sends that part to a website, and the new address removes it from the address bar and the browser's history as soon as it
+has been read. The signpost page keeps nothing, sets no cookie and makes no request of its own, and it reads only the three
+saved items above that hold the settings, the class names, and the rooms and teachers. It never reads or sends the wallpaper,
+the saved calendar, the usage record or anything else. The two privacy switches come along only when they are **off**: a
+student who turned counting or class-name sharing off stays off, and nothing in a moved or shared link can turn either on.
+Like any page, opening the old address tells the old website host which page was asked for (see "Honest limits"), never what
+is after the `#`.
 
 ### The app's own files: fonts
 

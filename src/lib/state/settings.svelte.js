@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS } from '#lib/schedule/data.js';
-import { KEYS, loadJSON, saveJSON } from './storage.js';
+import { KEYS, DATA_KEYS, loadJSON, saveJSON, hasAnyStored } from './storage.js';
 
 /**
  * @typedef {{grade:'highSchool'|'middleSchool', showP0:boolean, h24:boolean,
@@ -87,12 +87,21 @@ export function shareCodeFromUrl(search, hash) {
 }
 
 /**
- * Apply a share link's code (see shareCodeFromUrl). Same format as before the port, so links that
- * students already sent each other keep working.
+ * The share code's text, back into the payload it holds. Throws on anything that is not one (not base64, not JSON).
  * @param {string} code
+ * @returns {any}
  */
-export function importShared(code) {
-	const data = JSON.parse(decodeURIComponent(escape(atob(code))));
+function decodeCode(code) {
+	return JSON.parse(decodeURIComponent(escape(atob(code))));
+}
+
+/**
+ * Put a decoded payload into the app (the caller saves it). The settings start again from the defaults plus the payload's
+ * (never its two privacy choices), the class names and the rooms are replaced, and a part that is missing or is not an
+ * object leaves what is there alone.
+ * @param {any} data
+ */
+function applyPayload(data) {
 	if (data.s && typeof data.s === 'object') {
 		// What a phone shares is its owner's choice: a link can carry everything else, never that.
 		const theirs = { ...data.s };
@@ -107,9 +116,88 @@ export function importShared(code) {
 		for (const k of Object.keys(customMeta)) delete customMeta[k];
 		Object.assign(customMeta, data.m);
 	}
+}
+
+/**
+ * Apply a share link's code (see shareCodeFromUrl). Same format as before the port, so links that
+ * students already sent each other keep working.
+ * @param {string} code
+ */
+export function importShared(code) {
+	applyPayload(decodeCode(code));
 	saveSettings();
 	saveNames();
 	saveMeta();
+}
+
+/**
+ * The code of a student arriving from the old address, or null. The old address (see docs/moving-hosts.md and
+ * bridge/) sends its students here with the same code a share link has, but under its own name: `#moved=`. It is read
+ * from the part after the "#" ONLY. A "?moved=" is a query string, which a browser sends to the website, and what is
+ * carried (class names, rooms, teachers) must never travel there, so it is not even looked at. A "+" that arrived as a
+ * space is put back, as shareCodeFromUrl does.
+ * @param {string} hash location.hash
+ * @returns {string | null}
+ */
+export function movedCodeFromUrl(hash) {
+	// location.hash is '' or starts with "#". URLSearchParams would also drop a leading "?", so a query string handed in
+	// by mistake would be read: refuse anything that is not a hash.
+	if (!hash.startsWith('#')) return null;
+	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- read once, never mutated
+	const p = new URLSearchParams(hash.slice(1));
+	return p.has('moved') ? String(p.get('moved')).replace(/ /g, '+') : null;
+}
+
+/**
+ * Apply the code of a student moving their OWN data here: exactly importShared, plus the two privacy choices, in one
+ * direction only. A student who switched sharing OFF must stay off here, instead of silently going back to the default
+ * (on). So a `false` is honoured; a `true`, or anything that is not exactly the boolean `false`, is ignored, which means
+ * a forged link can never turn sharing on. Class sharing also stays off when counting is off, as it does when the app
+ * starts. A malformed code throws before anything is touched.
+ * @param {string} code
+ */
+export function importMoved(code) {
+	const data = decodeCode(code);
+	// What the bridge sends is an object with at least one of its three parts. Anything else is not from it (a number, a
+	// list, `null`, `{}`), so it is malformed: nothing is touched and the student is not told their settings came over.
+	const isObject = (/** @type {unknown} */ v) => !!v && typeof v === 'object' && !Array.isArray(v);
+	if (!isObject(data) || !(isObject(data.s) || isObject(data.n) || isObject(data.m)))
+		throw new Error('not a moved code');
+	const mine = isObject(data.s) ? data.s : {};
+	applyPayload(data);
+	for (const k of PRIVATE_KEYS) {
+		if (mine[k] === false) /** @type {Record<string, unknown>} */ (settings)[k] = false;
+	}
+	if (settings.shareStats !== true) settings.shareClasses = false;
+	saveSettings();
+	saveNames();
+	saveMeta();
+}
+
+/**
+ * The student arrives from the old address: apply what they brought, if it should be applied. Runs once, before the
+ * first render, after a share link's import.
+ *  - A normal share code (#import= or ?import=) in the same address wins: `shareCode` is not null and this does nothing.
+ *  - A browser that already has saved data here is left alone, whatever the address says: a student who has started
+ *    using this address is never overwritten (DATA_KEYS, the same test the "What's new" card uses).
+ *  - A malformed code keeps whatever is saved and throws nothing into the page.
+ * `present` is whether the address carried a moved code at all, so the caller can clean it out of the address bar and
+ * the history entry even when it was not applied.
+ * @param {string} hash location.hash
+ * @param {string | null} shareCode what shareCodeFromUrl found
+ * @returns {{ present: boolean, applied: boolean }}
+ */
+export function takeMoved(hash, shareCode) {
+	const code = movedCodeFromUrl(hash);
+	if (code === null) return { present: false, applied: false };
+	if (shareCode !== null || hasAnyStored(DATA_KEYS)) return { present: true, applied: false };
+	try {
+		importMoved(code);
+		return { present: true, applied: true };
+	} catch {
+		// A malformed code: keep the student's data and say nothing, as a bad share link does.
+		return { present: true, applied: false };
+	}
 }
 
 /** @param {string} origin @param {string} pathname */
