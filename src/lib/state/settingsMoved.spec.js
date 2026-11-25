@@ -4,15 +4,16 @@
  * with it; each one is a promise made to a student or to the owner:
  *  - the code is read from the part after the "#" ONLY (a query string is sent to the website; the class names never may be);
  *  - a normal share link in the same address wins;
- *  - a browser that already has saved data here is never overwritten;
+ *  - a browser where the student already has their OWN settings, class names or rooms here is never overwritten (a calendar
+ *    copy, a seen record, a briefing or a wallpaper is not their own: a plain visit writes them);
  *  - a bad code changes nothing and throws nothing into the page;
  *  - the two privacy choices come along ONLY as a `false` (a student who turned sharing off stays off), never as a `true`;
  *  - nothing goes over the network.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { DATA_KEYS } from './storage.js';
-import { destination, encodeCode, CARRY_KEYS } from '../../../bridge/carry.js';
+import { DATA_KEYS, OWN_DATA_KEYS } from './storage.js';
+import { destination, encodeCode, CARRY_KEYS, MAX_CODE_CHARS } from '../../../bridge/carry.js';
 
 /** In-memory localStorage. @param {Record<string, string>} [seed] */
 function memoryStorage(seed = {}) {
@@ -55,6 +56,7 @@ describe('reading the address', () => {
 		expect(movedCodeFromUrl('#moved=')).toBe('');
 		expect(movedCodeFromUrl('')).toBeNull();
 		expect(movedCodeFromUrl('#privacy')).toBeNull();
+		expect(movedCodeFromUrl('#x=1')).toBeNull(); // another name in the hash is not a moved code
 		expect(movedCodeFromUrl('#import=abc')).toBeNull(); // a share code is not a moved code
 		// A query string is not a "#": handed one by mistake, it finds nothing (the function takes location.hash only).
 		expect(movedCodeFromUrl('?moved=abc')).toBeNull();
@@ -77,6 +79,9 @@ describe('reading the address', () => {
 		for (const line of reads) expect(line).not.toMatch(/location\.search|params\./);
 		// The address bar is cleaned whether or not the code was applied, and the student is told only when it was.
 		expect(layout).toContain('moved.present');
+		// And when the router leaves the address alone (a path that is not one of the app's pages), it is cleaned by hand.
+		expect(layout).toContain('hasCodeInUrl(location.search, location.hash)');
+		expect(layout).toContain("history.replaceState(history.state, '', location.pathname)");
 		expect(layout).toContain('if (moved.applied)');
 		expect(layout).toContain("'Your settings came over from the old address.'");
 	});
@@ -234,7 +239,16 @@ describe('when the code is not applied', () => {
 		expect(b.store.keys()).toEqual([]); // nothing was written
 	});
 
-	for (const key of DATA_KEYS) {
+	it("the saved data that stops a move is exactly the student's own three keys", () => {
+		expect([...OWN_DATA_KEYS].sort()).toEqual(
+			['spartan.meta', 'spartan.names', 'spartan.settings'].sort()
+		);
+		// The "What's new" card still counts the calendar copy and the wallpaper (DATA_KEYS is unchanged).
+		expect(DATA_KEYS).toContain('spartan.live');
+		expect(DATA_KEYS).toContain('spartan.wallpaper');
+	});
+
+	for (const key of OWN_DATA_KEYS) {
 		it(`a browser that already has ${key} is never overwritten`, async () => {
 			const own = JSON.stringify(
 				key === 'spartan.settings' ? { accent: 'rose' } : { PERIOD_1: 'Mine' }
@@ -250,10 +264,41 @@ describe('when the code is not applied', () => {
 		});
 	}
 
-	it('the keys the app writes by itself on a first visit do not count as saved data', async () => {
-		// planWhatsNew writes spartan.seen before this runs, and the briefing cache is written on the first visit.
-		const b = await boot({ 'spartan.seen': '2.3', 'spartan.brief.2026-11-24': '{"text":"x"}' });
-		expect(b.takeMoved(movedHash(bring), null)).toEqual({ present: true, applied: true });
+	// What a plain visit leaves behind is not the student's own data. A student who only opened this address first (the
+	// announcement link, then the old bookmark) must still be moved.
+	const appsOwn = /** @type {[string, Record<string, string>][]} */ ([
+		[
+			'a calendar copy (the app downloads it itself, seconds after any visit)',
+			{ 'spartan.live': '{"events":{}}' }
+		],
+		[
+			'a wallpaper (never moved, never counted)',
+			{ 'spartan.wallpaper': 'data:image/jpeg;base64,/9j/X' }
+		],
+		[
+			'both, with a seen record and a briefing',
+			{
+				'spartan.live': '{"events":{}}',
+				'spartan.wallpaper': 'data:image/jpeg;base64,/9j/X',
+				'spartan.seen': '2.3',
+				'spartan.brief.2026-11-24': '{"text":"x"}'
+			}
+		]
+	]);
+	for (const [label, seed] of appsOwn) {
+		it(`${label} does not stop the move, and is left exactly as it was`, async () => {
+			const b = await boot(seed);
+			expect(b.takeMoved(movedHash(bring), null)).toEqual({ present: true, applied: true });
+			expect(b.settings.accent).toBe('teal');
+			expect(b.store.peek('spartan.names')).toEqual(NAMES);
+			expect(b.store.peek('spartan.meta')).toEqual(META);
+			for (const [k, v] of Object.entries(seed)) expect(b.store.getItem(k), k).toBe(v);
+		});
+	}
+
+	it('an empty share code (`#import=` and nothing after it) is not a share: the moved code still applies', async () => {
+		const b = await boot();
+		expect(b.takeMoved(movedHash(bring), '')).toEqual({ present: true, applied: true });
 		expect(b.settings.accent).toBe('teal');
 	});
 
@@ -307,6 +352,153 @@ describe('when the code is not applied', () => {
 		expect(b.takeMoved(url.hash, null)).toEqual({ present: false, applied: false });
 		expect(b.customNames).toEqual({});
 		expect(b.store.keys()).toEqual([]);
+	});
+});
+
+describe('class reminders come over honest', () => {
+	// A browser's permission to send notifications belongs to one address. The new address has none unless it says so, so a
+	// switch that arrived "on" would show on and never fire (notify.js returns early without the permission).
+	const on = { s: { accent: 'teal', notify: true, notifyMin: '10' }, n: NAMES };
+
+	/** @param {unknown} permission @param {boolean} [stub] */
+	async function arriveWith(permission, stub = true) {
+		if (stub) vi.stubGlobal('Notification', { permission });
+		const b = await boot();
+		expect(b.takeMoved(movedHash(on), null)).toEqual({ present: true, applied: true });
+		return b;
+	}
+
+	for (const permission of ['default', 'denied']) {
+		it(`with the permission "${permission}" the switch comes over off, saved off, and the rest comes over`, async () => {
+			const b = await arriveWith(permission);
+			expect(b.settings.notify).toBe(false);
+			expect(b.store.peek('spartan.settings').notify).toBe(false);
+			expect(b.settings.notifyMin).toBe('10'); // the lead time is still the student's
+			expect(b.settings.accent).toBe('teal');
+			expect(b.customNames.PERIOD_1).toBe('Spanish 3');
+		});
+	}
+
+	it('in a browser with no notifications at all it comes over off', async () => {
+		vi.stubGlobal('Notification', undefined);
+		const b = await arriveWith(undefined, false);
+		expect(b.settings.notify).toBe(false);
+		expect(b.store.peek('spartan.settings').notify).toBe(false);
+	});
+
+	it('with the permission already granted at this address it stays on', async () => {
+		const b = await arriveWith('granted');
+		expect(b.settings.notify).toBe(true);
+		expect(b.store.peek('spartan.settings').notify).toBe(true);
+	});
+
+	it('a student who had it off still has it off', async () => {
+		vi.stubGlobal('Notification', { permission: 'granted' });
+		const b = await boot();
+		b.takeMoved(movedHash({ s: { notify: false, accent: 'teal' } }), null);
+		expect(b.settings.notify).toBe(false);
+	});
+
+	it('a code with no settings in it leaves the reminder switch alone', async () => {
+		vi.stubGlobal('Notification', { permission: 'default' });
+		const b = await boot({ 'spartan.live': '{"events":{}}' });
+		b.settings.notify = true; // as if the browser had it on already (importMoved called directly)
+		b.importMoved(encodeCode({ n: NAMES }));
+		expect(b.settings.notify).toBe(true);
+	});
+
+	it('a share link is unchanged: it still brings the switch as it came', async () => {
+		vi.stubGlobal('Notification', { permission: 'default' });
+		const b = await boot();
+		b.importShared(encodeCode(on));
+		expect(b.settings.notify).toBe(true);
+	});
+});
+
+describe('a code that did not come from the bridge is not trusted further than a share link is', () => {
+	it('only the settings the app has are kept: any other name is dropped, and nothing else is written', async () => {
+		const b = await boot();
+		const r = b.takeMoved(
+			movedHash({
+				s: {
+					accent: 'teal',
+					evil: '<img src=x onerror=alert(1)>',
+					adminKey: 'fake-owner-key-0000',
+					__proto__: { polluted: true },
+					constructor: { prototype: { polluted: true } }
+				},
+				n: NAMES
+			}),
+			null
+		);
+		expect(r.applied).toBe(true);
+		const saved = b.store.peek('spartan.settings');
+		expect(saved.accent).toBe('teal');
+		expect(Object.keys(saved).sort()).toEqual(
+			[
+				'accent',
+				'appearance',
+				'grade',
+				'h24',
+				'lunchSlot',
+				'nav',
+				'notify',
+				'notifyMin',
+				'shareClasses',
+				'shareStats',
+				'showP0'
+			].sort()
+		);
+		expect(JSON.stringify(b.store.keys())).not.toContain('adminKey');
+		expect(/** @type {any} */ ({}).polluted).toBeUndefined();
+	});
+
+	it('a code longer than the bridge ever makes is not applied, and changes nothing', async () => {
+		const many = Object.fromEntries(
+			Array.from({ length: 4000 }, (_, i) => ['K' + i, 'Class ' + i])
+		);
+		const big = movedHash({ s: { accent: 'teal' }, n: many });
+		expect(big.length).toBeGreaterThan(20000);
+		const b = await boot();
+		expect(b.takeMoved(big, null)).toEqual({ present: true, applied: false });
+		expect(b.store.keys()).toEqual([]);
+		expect(b.settings.accent).toBe('blue');
+		expect(b.customNames).toEqual({});
+	});
+
+	it('the receiver accepts exactly what the bridge makes: the same cap, to the character', async () => {
+		const { MAX_MOVED_CODE_CHARS } = await boot();
+		expect(MAX_MOVED_CODE_CHARS).toBe(MAX_CODE_CHARS);
+		// A code of exactly the cap is applied, one character more is not.
+		const b = await boot();
+		const make = (/** @type {number} */ n) => {
+			const text = 'A'.repeat(n);
+			return encodeCode({ n: { PERIOD_1: text } });
+		};
+		let n = 1;
+		while (make(n).length < MAX_MOVED_CODE_CHARS - 3) n += 1000;
+		while (make(n).length < MAX_MOVED_CODE_CHARS) n++;
+		let exact = make(n);
+		while (exact.length > MAX_MOVED_CODE_CHARS) exact = make(--n);
+		expect(exact.length).toBe(MAX_MOVED_CODE_CHARS);
+		expect(() => b.importMoved(exact)).not.toThrow();
+		const b2 = await boot();
+		expect(() => b2.importMoved(make(n + 3))).toThrow();
+		expect(b2.store.keys()).toEqual([]);
+	});
+});
+
+describe('an address that still holds a code', () => {
+	it('is recognised in every place the app reads a code from, and only there', async () => {
+		const { hasCodeInUrl } = await boot();
+		expect(hasCodeInUrl('', '#moved=abc')).toBe(true);
+		expect(hasCodeInUrl('', '#import=abc')).toBe(true);
+		expect(hasCodeInUrl('?import=abc', '')).toBe(true);
+		expect(hasCodeInUrl('?settings&import=abc', '')).toBe(true);
+		expect(hasCodeInUrl('', '#import=')).toBe(true); // an empty code is still in the address
+		expect(hasCodeInUrl('', '')).toBe(false);
+		expect(hasCodeInUrl('?calendar', '#privacy')).toBe(false);
+		expect(hasCodeInUrl('?moved=abc', '')).toBe(false); // read nowhere, so nothing to clean (the router drops the query)
 	});
 });
 

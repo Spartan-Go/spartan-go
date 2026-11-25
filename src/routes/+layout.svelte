@@ -22,7 +22,8 @@
 		settings,
 		importShared,
 		shareCodeFromUrl,
-		takeMoved
+		takeMoved,
+		hasCodeInUrl
 	} from '#lib/state/settings.svelte.js';
 	import { startClock, nowParts, todayKey, ymdFromKey } from '#lib/state/clock.svelte.js';
 	import { syncCalendar } from '#lib/state/live.svelte.js';
@@ -183,9 +184,26 @@
 		const detachGlass = attach();
 		// Drop the query so a reload doesn't import again. Through the router,
 		// not history.replaceState, which SvelteKit's history would overwrite.
-		if (deepLink)
-			goto(resolve(/** @type {'/calendar'|'/settings'} */ (deepLink)), { replace: true });
-		else if (hadQuery) goto(resolve(/** @type {'/'} */ (page.url.pathname)), { replace: true });
+		const leaving = deepLink
+			? goto(resolve(/** @type {'/calendar'|'/settings'} */ (deepLink)), { replace: true })
+			: hadQuery
+				? goto(resolve(/** @type {'/'} */ (page.url.pathname)), { replace: true })
+				: null;
+		// The router only cleans an address that is one of the app's pages. An old /index.html or /calendar.html, or any
+		// other path the server hands the app, would keep the code (the class names inside it) in the address bar and in
+		// the history entry. So once the router is done, if a code is still there, take it out by hand. The state of the
+		// entry is kept as it is, so the router's Back and Forward still work.
+		if (hadQuery)
+			Promise.resolve(leaving)
+				.catch(() => {})
+				.then(() => {
+					try {
+						if (hasCodeInUrl(location.search, location.hash))
+							history.replaceState(history.state, '', location.pathname);
+					} catch {
+						/* an address that cannot be rewritten stays as it is */
+					}
+				});
 		// After the first paint, so the message's own timer starts when the student can see it.
 		if (moved.applied)
 			showToast('Your settings came over from the old address.', { icon: 'check' });

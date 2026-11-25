@@ -15,7 +15,8 @@
  *
  * Scenarios: 1 a full old profile moves; 2 a share link is forwarded unchanged; 3 the installed-app screen (320 and 390
  * wide, light and dark, screenshots); 4 empty storage and storage that throws; 5 the new address already has data;
- * 6 a forged code; 7 a garbage code; 8 the old app is replaced by the bridge on the same port; 9 JavaScript off.
+ * 6 a forged code; 7 a garbage code; 8 the old app is replaced by the bridge on the same port; 9 JavaScript off;
+ * 10 an address that is not one of the app's pages still gets its code cleaned; 11 class reminders come over honest.
  *
  * Environment (all optional):
  *   BRIDGE_E2E_PORT   first of six ports (default 4531: the new address, its preview, the old address, the old app,
@@ -72,7 +73,14 @@ const onlyArg =
 	(args.includes('--only') ? '--only=' + args[args.indexOf('--only') + 1] : '');
 const wanted = onlyArg ? new Set(onlyArg.slice(7).split(',')) : null;
 /** Whether scenario `n` (or one lettered part of it, such as 3c) was asked for. @param {string} n */
-const want_ = (n) => !wanted || [...wanted].some((w) => w.startsWith(n) || n.startsWith(w));
+const want_ = (n) =>
+	!wanted ||
+	[...wanted].some(
+		(w) =>
+			w === n ||
+			(w.startsWith(n) && /^[a-z]/.test(w.slice(n.length))) ||
+			(n.startsWith(w) && /^[a-z]/.test(n.slice(w.length)))
+	);
 const SHOTS = process.env.SHOTS_DIR || mkdtempSync(path.join(tmpdir(), 'bridge-shots-'));
 mkdirSync(SHOTS, { recursive: true });
 
@@ -967,6 +975,19 @@ async function scenario3() {
 				const status = await page.eval(`document.querySelector('#status').textContent`);
 				check('3: and says so (a polite status, no toast)', /copied/i.test(status), status);
 				await page.shot(path.join(SHOTS, 'installed-390-light-copied.png'));
+				// Pressing it again: the text is the same, so it is cleared and set again, which is what makes a screen
+				// reader say it a second time.
+				await page.eval(
+					`(() => { window.__seen = []; new MutationObserver(() => window.__seen.push(document.querySelector('#status').textContent)).observe(document.querySelector('#status'), { childList: true, characterData: true, subtree: true }); return true; })()`
+				);
+				await page.click('#copy');
+				await sleep(400);
+				const seen = await page.eval('window.__seen');
+				check(
+					'3: pressing Copy link a second time clears the status and sets it again (so it is announced again)',
+					seen.includes('') && /copied/i.test(seen[seen.length - 1] ?? ''),
+					JSON.stringify(seen)
+				);
 			}
 			check(
 				`3 ${tag}: no page errors, no policy violations`,
@@ -1061,6 +1082,34 @@ async function scenario3() {
 				r.shown && r.opacity === '1' && r.href === holdWant,
 				JSON.stringify(r)
 			);
+			// The link is hidden from the keyboard and from screen readers until it appears, not only invisible: the animation
+			// is stepped by hand, so this does not depend on how fast the machine is.
+			const reveal = await page.eval(`(() => {
+				const el = document.querySelector('.fallback');
+				const go = document.querySelector('#go');
+				const a = el.getAnimations()[0];
+				a.pause();
+				const at = (t) => {
+					a.currentTime = t;
+					go.blur();
+					go.focus();
+					const cs = getComputedStyle(el);
+					return { visibility: cs.visibility, opacity: cs.opacity, focusable: document.activeElement === go };
+				};
+				return { early: at(0), waiting: at(1000), shown: at(2000) };
+			})()`);
+			check(
+				`3 going-${scheme}: before it appears the link is hidden (not focusable, not read), and then it is shown`,
+				reveal.early.visibility === 'hidden' &&
+					reveal.early.opacity === '0' &&
+					reveal.early.focusable === false &&
+					reveal.waiting.visibility === 'hidden' &&
+					reveal.waiting.focusable === false &&
+					reveal.shown.visibility === 'visible' &&
+					reveal.shown.opacity === '1' &&
+					reveal.shown.focusable === true,
+				JSON.stringify(reveal)
+			);
 			const file = await page.shot(path.join(SHOTS, `going-390-${scheme}.png`));
 			console.log(`      screenshot: ${file}`);
 			pageErrors = [];
@@ -1133,8 +1182,12 @@ async function scenario4() {
 }
 
 async function scenario5() {
-	console.log('\n5. The new address already has saved data');
-	for (const [label, own] of /** @type {[string, Record<string, string>][]} */ ([
+	console.log(
+		'\n5. The new address already has saved data (and what does not count as "saved data")'
+	);
+	// What the student wrote with their own hands counts: their settings, their class names, their rooms and teachers.
+	// Any ONE of them stops the move from overwriting it.
+	const ownData = /** @type {[string, Record<string, string>][]} */ ([
 		[
 			'settings and names',
 			{
@@ -1142,12 +1195,14 @@ async function scenario5() {
 				'spartan.names': JSON.stringify({ PERIOD_1: 'My Own Class' })
 			}
 		],
-		['only a wallpaper', { 'spartan.wallpaper': 'data:image/jpeg;base64,NEWSIDE-OWN-WALLPAPER' }],
+		['only settings', { 'spartan.settings': JSON.stringify({ accent: 'rose' }) }],
+		['only class names', { 'spartan.names': JSON.stringify({ PERIOD_1: 'My Own Class' }) }],
 		[
-			'only a calendar cache',
-			{ 'spartan.live': JSON.stringify({ grade: 'highSchool', events: [] }) }
+			'only rooms and teachers',
+			{ 'spartan.meta': JSON.stringify({ PERIOD_1: { room: 'My Room' } }) }
 		]
-	])) {
+	]);
+	for (const [label, own] of ownData) {
 		const ctx = await newContext();
 		const page = await ctx.page();
 		await seed(page, OLD, FULL_OLD);
@@ -1187,6 +1242,131 @@ async function scenario5() {
 			JSON.stringify(hist)
 		);
 		check(`5 ${label}: no page errors`, pageErrors.length === 0, pageErrors.join(' | '));
+		pageErrors = [];
+		await ctx.close();
+	}
+
+	// What the app (or the student) keeps that is NOT their own settings does not count: a calendar copy is the app's own
+	// download, the "What's new" record and the briefing are the app's own notes, and a wallpaper is never moved at all.
+	// A student who merely opened the new address first (the likeliest order on the day) must still be moved.
+	const notOwn = /** @type {[string, Record<string, string>][]} */ ([
+		['only a wallpaper', { 'spartan.wallpaper': 'data:image/jpeg;base64,NEWSIDE-OWN-WALLPAPER' }],
+		[
+			'only a calendar cache',
+			{ 'spartan.live': JSON.stringify({ grade: 'highSchool', events: [] }) }
+		],
+		[
+			'what a plain first visit leaves (calendar copy, seen record, briefing)',
+			{
+				'spartan.live': JSON.stringify({ grade: 'highSchool', events: [] }),
+				'spartan.seen': '2.3',
+				'spartan.brief.2026-11-24': JSON.stringify({ text: 'NEW-SIDE-BRIEFING' })
+			}
+		]
+	]);
+	for (const [label, own] of notOwn) {
+		const ctx = await newContext();
+		const page = await ctx.page();
+		await seed(page, OLD, FULL_OLD);
+		await seed(page, NEW, own);
+		const before = await dump(page);
+		await page.goto(OLD + '/');
+		check(`5 ${label}: ends on the new address`, await appReady(page), await page.url());
+		await sleep(800);
+		const now = await dump(page);
+		const settings = parseJson(now['spartan.settings']);
+		check(
+			`5 ${label}: the old settings, class names and rooms came over`,
+			settings?.accent === 'teal' &&
+				settings?.shareStats === false &&
+				JSON.stringify(parseJson(now['spartan.names'])) === JSON.stringify(NAMES) &&
+				JSON.stringify(parseJson(now['spartan.meta'])) === JSON.stringify(META),
+			JSON.stringify(now).slice(0, 300)
+		);
+		check(
+			`5 ${label}: what the new address already kept (wallpaper, calendar copy, seen record, briefing) is untouched`,
+			Object.entries(before).every(([k, v]) => k === 'spartan.live' || now[k] === v),
+			JSON.stringify({ before, now }).slice(0, 400)
+		);
+		check(
+			`5 ${label}: still nothing else came (no old wallpaper, calendar copy, key or briefing)`,
+			!JSON.stringify(now).includes('FAKEWALLPAPER') &&
+				!JSON.stringify(now).includes('FORGED-EVENT') &&
+				!JSON.stringify(now).includes(SECRET) &&
+				!JSON.stringify(now).includes('OLD-BRIEFING-TEXT'),
+			JSON.stringify(now).slice(0, 300)
+		);
+		check(
+			`5 ${label}: the student is told the settings came over`,
+			await page.waitFor(
+				`(() => { const t = document.querySelector('.toast'); return !!t && !t.hidden && t.textContent.includes('came over'); })()`,
+				8000
+			)
+		);
+		const hist = await page.history();
+		check(
+			`5 ${label}: the address bar and history are cleaned`,
+			hist.every((u) => !u.includes('moved')) && (await page.eval('location.hash')) === '',
+			JSON.stringify(hist)
+		);
+		check(`5 ${label}: no page errors`, pageErrors.length === 0, pageErrors.join(' | '));
+		pageErrors = [];
+		await ctx.close();
+	}
+
+	// The real thing, not a seeded copy of it: a student (or the owner, checking the new site) opens the new address first
+	// and just looks around. Whatever the app writes by itself on the way must not be the student's own three keys, or the
+	// old address could never bring anything over afterwards.
+	{
+		const ctx = await newContext();
+		const page = await ctx.page();
+		await seed(page, OLD, FULL_OLD);
+		await seed(page, NEW, {});
+		for (const route of ['/', '/calendar', '/settings']) {
+			await page.goto(NEW + route);
+			await page.waitFor(`!!document.querySelector('.site-header')`);
+			await sleep(2500); // long enough for the app's own calendar sync and briefing to write what they write
+		}
+		const looked = await dump(page);
+		check(
+			'5 opened the new address first and only looked: the app saved none of the three own keys itself',
+			!('spartan.settings' in looked) &&
+				!('spartan.names' in looked) &&
+				!('spartan.meta' in looked),
+			JSON.stringify(Object.keys(looked))
+		);
+		// It may have kept a calendar copy and a seen record by now; make sure one of each is there, as on a real phone.
+		await page.eval(
+			`(() => { localStorage.setItem('spartan.live', ${JSON.stringify(JSON.stringify({ grade: 'highSchool', events: [] }))}); localStorage.setItem('spartan.seen', '2.3'); return true; })()`
+		);
+		await page.goto(OLD + '/calendar');
+		check(
+			'5 then the old address: it still moves them (names, rooms and settings arrive)',
+			await appReady(page),
+			await page.url()
+		);
+		await sleep(800);
+		const now = await dump(page);
+		check(
+			'5 then the old address: the old settings, class names and rooms are there',
+			parseJson(now['spartan.settings'])?.accent === 'teal' &&
+				JSON.stringify(parseJson(now['spartan.names'])) === JSON.stringify(NAMES) &&
+				JSON.stringify(parseJson(now['spartan.meta'])) === JSON.stringify(META),
+			JSON.stringify(now).slice(0, 300)
+		);
+		check(
+			'5 then the old address: the student is told the settings came over',
+			await page.waitFor(
+				`(() => { const t = document.querySelector('.toast'); return !!t && !t.hidden && t.textContent.includes('came over'); })()`,
+				8000
+			)
+		);
+		check(
+			'5 then the old address: the address bar is clean',
+			(await page.eval('location.hash')) === '' &&
+				(await page.history()).every((u) => !u.includes('moved'))
+		);
+		check('5 opened first: no page errors', pageErrors.length === 0, pageErrors.join(' | '));
 		pageErrors = [];
 		await ctx.close();
 	}
@@ -1504,6 +1684,135 @@ async function scenario9() {
 	await ctx2.close();
 }
 
+async function scenario10() {
+	console.log(
+		"\n10. A path that is not one of the app's pages: a code still leaves the address bar"
+	);
+	// Old bookmarks and typed addresses (/index.html, /calendar.html) and anything else reach the app through the
+	// server's fallback. The router has no page for them, so the code must still be cleaned out of the address bar and out
+	// of the history entry, whatever kind of code it is (a moved code, a share code after "#", a share code after "?").
+	const moved = codeOf({ s: { accent: 'teal' }, n: NAMES, m: META });
+	const shared = codeOf({ s: { accent: 'rose' }, n: { PERIOD_1: 'Shared Class Zed' } });
+	const kinds = /** @type {[string, string, string][]} */ ([
+		['#moved=', '#moved=' + moved, 'Xylophone'],
+		['#import=', '#import=' + shared, 'Shared Class Zed'],
+		['?import= (made before 2.2)', '?import=' + shared, 'Shared Class Zed']
+	]);
+	const paths = [
+		'/index.html',
+		'/calendar.html',
+		'/settings.html',
+		'/nope',
+		'/a/b',
+		'/%E2%9C%93',
+		'/calendar/'
+	];
+	const ctx = await newContext();
+	for (const [label, suffix, marker] of kinds) {
+		for (const p of paths) {
+			const page = await ctx.page();
+			await seed(page, NEW, {});
+			await page.goto(NEW + p + suffix);
+			await page.waitFor(`!!document.querySelector('.site-header')`);
+			const clean = await page.waitFor(`location.hash === '' && location.search === ''`, 6000);
+			const href = await page.eval('location.href');
+			const hist = await page.history();
+			check(
+				`10 ${p} with ${label}: the code is gone from the address bar`,
+				clean && !/moved=|import=/.test(href),
+				href.slice(0, 120)
+			);
+			check(
+				`10 ${p} with ${label}: and from every history entry`,
+				hist.every((u) => !/moved=|import=/.test(u)),
+				JSON.stringify(hist).slice(0, 300)
+			);
+			check(
+				`10 ${p} with ${label}: it was still applied (the student's data is there)`,
+				JSON.stringify(await dump(page)).includes(marker)
+			);
+			// Reloading must not import a second time (nothing left in the address to import).
+			await page.close();
+			pageErrors = [];
+		}
+	}
+	// Through the bridge: an old bookmark of /index.html or /calendar.html ends clean on the new address with the data.
+	for (const p of ['/index.html', '/calendar.html']) {
+		const c = await newContext();
+		const page = await c.page();
+		await seed(page, OLD, FULL_OLD);
+		await page.goto(OLD + p);
+		check(
+			`10 the old address ${p}: ends on the new address with the code gone`,
+			await appReady(page),
+			await page.url()
+		);
+		const now = await dump(page);
+		check(
+			`10 the old address ${p}: and the student's names came over`,
+			JSON.stringify(parseJson(now['spartan.names'])) === JSON.stringify(NAMES),
+			JSON.stringify(now).slice(0, 200)
+		);
+		check(
+			`10 the old address ${p}: and no history entry holds the code`,
+			(await page.history()).every((u) => !/moved=|import=/.test(u))
+		);
+		await c.close();
+	}
+	await ctx.close();
+}
+
+async function scenario11() {
+	console.log('\n11. Class reminders: the switch tells the truth at the new address');
+	// A browser's permission to send notifications belongs to one address. After a move the new address has none, so a
+	// switch that came over "on" would show on and do nothing. It comes over off (and turning it on asks again), unless
+	// the new address already has the permission.
+	const data = {
+		'spartan.settings': JSON.stringify({ ...SETTINGS, notify: true, notifyMin: '10' }),
+		'spartan.names': JSON.stringify(NAMES)
+	};
+	for (const [label, granted] of /** @type {[string, boolean][]} */ ([
+		['no permission yet', false],
+		['permission already granted', true]
+	])) {
+		const ctx = await newContext();
+		if (granted)
+			await send('Browser.grantPermissions', {
+				origin: NEW,
+				permissions: ['notifications'],
+				browserContextId: ctx.id
+			});
+		const page = await ctx.page();
+		await seed(page, OLD, data);
+		await page.goto(OLD + '/settings');
+		check(`11 ${label}: ends on the new address`, await appReady(page), await page.url());
+		const permission = await page.eval('Notification.permission');
+		check(
+			`11 ${label}: the test set the browser up as it says`,
+			permission === (granted ? 'granted' : 'default'),
+			permission
+		);
+		await sleep(500);
+		const saved = parseJson((await dump(page))['spartan.settings']);
+		check(
+			`11 ${label}: reminders are ${granted ? 'on' : 'off'} in the saved settings, and the rest came over`,
+			saved?.notify === granted && saved?.notifyMin === '10' && saved?.accent === 'teal',
+			JSON.stringify(saved)
+		);
+		const shown = await page.eval(
+			`(() => { const row = [...document.querySelectorAll('label')].find((l) => l.textContent.includes('Class reminders')); const sw = row && row.querySelector('[role="switch"], input[type="checkbox"]'); return sw ? (sw.getAttribute('aria-checked') ?? String(sw.checked)) : 'no switch'; })()`
+		);
+		check(
+			`11 ${label}: and the Settings screen shows the switch ${granted ? 'on' : 'off'}`,
+			shown === String(granted),
+			String(shown)
+		);
+		check(`11 ${label}: no page errors`, pageErrors.length === 0, pageErrors.join(' | '));
+		pageErrors = [];
+		await ctx.close();
+	}
+}
+
 // ---- Main
 async function run() {
 	scratch = mkdtempSync(path.join(tmpdir(), 'bridge-e2e-site-'));
@@ -1548,7 +1857,9 @@ async function run() {
 		[6, scenario6],
 		[7, scenario7],
 		[8, async () => (await scenario8('update'), await scenario8('reload'))],
-		[9, scenario9]
+		[9, scenario9],
+		[10, scenario10],
+		[11, scenario11]
 	];
 	for (const [n, fn] of list) {
 		if (!want_(String(n))) continue;

@@ -288,10 +288,26 @@ describe('a share link is forwarded untouched', () => {
 		expect(hasShareCode('', '#import=abc')).toBe(true);
 		expect(hasShareCode('?import=abc', '')).toBe(true);
 		expect(hasShareCode('?settings&import=abc', '')).toBe(true);
-		expect(hasShareCode('', '#import=')).toBe(true);
 		expect(hasShareCode('', '')).toBe(false);
 		expect(hasShareCode('?calendar', '#privacy')).toBe(false);
 		expect(hasShareCode('?moved=abc', '#moved=abc')).toBe(false);
+	});
+
+	it('an EMPTY share code is not a share: the app rejects it and changes nothing, so the student is still carried', () => {
+		for (const [search, hash] of [
+			['', '#import='],
+			['?import=', ''],
+			['', '#a=1&import=&b=2']
+		]) {
+			expect(hasShareCode(search, hash), search + hash).toBe(false);
+			const url = destination(NEW, at('/calendar', search, hash), stored);
+			// The query is kept as it came (the path and the query always are); the empty hash is dropped; the data is carried.
+			expect(url.startsWith(NEW + '/calendar' + search + '#moved='), url).toBe(true);
+			expect(decode(url.slice(url.indexOf('#'))).n).toEqual(NAMES);
+		}
+		// A code with anything in it, even one character, is still a share.
+		expect(hasShareCode('', '#import=a')).toBe(true);
+		expect(hasShareCode('?import=+', '')).toBe(true);
 	});
 
 	it('an incoming #moved= is never forwarded: only what this browser really has saved goes', () => {

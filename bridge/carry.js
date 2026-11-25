@@ -35,13 +35,15 @@ export const MAX_CODE_CHARS = 6000;
 
 /**
  * Whether the address already holds a normal share code (`#import=` or `?import=`), the same test the app uses
- * (shareCodeFromUrl in src/lib/state/settings.svelte.js): such a link is forwarded untouched.
+ * (shareCodeFromUrl in src/lib/state/settings.svelte.js): such a link is forwarded untouched. An EMPTY code (`#import=`
+ * and nothing after it) is not a share: the app rejects it and changes nothing, so the student's own data is carried
+ * instead of being lost to it.
  * @param {string} search location.search @param {string} hash location.hash
  * @returns {boolean}
  */
 export function hasShareCode(search, hash) {
 	for (const part of [hash.replace(/^#/, ''), search.replace(/^\?/, '')]) {
-		if (new URLSearchParams(part).has('import')) return true;
+		if (new URLSearchParams(part).get('import')) return true;
 	}
 	return false;
 }

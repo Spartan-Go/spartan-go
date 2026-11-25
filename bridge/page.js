@@ -70,6 +70,14 @@ function showMoved(to) {
 	byId('open').href = to;
 	var status = byId('status');
 	var manual = byId('manual');
+	var timer = 0;
+	function say(text) {
+		status.textContent = '';
+		window.clearTimeout(timer);
+		timer = window.setTimeout(function () {
+			status.textContent = text;
+		}, 40);
+	}
 	byId('copy').addEventListener('click', function () {
 		copyWithClipboardApi(to)
 			.catch(function () {
@@ -78,14 +86,14 @@ function showMoved(to) {
 			.then(
 				function () {
 					manual.hidden = true;
-					status.textContent = 'Link copied. Paste it into your browser.';
+					say('Link copied. Paste it into your browser.');
 				},
 				function () {
 					manual.value = to;
 					manual.hidden = false;
 					manual.focus();
 					manual.select();
-					status.textContent = 'Select the link and copy it.';
+					say('Select the link and copy it.');
 				}
 			);
 	});

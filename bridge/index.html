@@ -263,7 +263,7 @@
 				width: 100%;
 				margin-top: var(--space-3);
 				min-height: var(--target-touch);
-				padding: 10px 14px;
+				padding: var(--space-3) var(--space-4);
 				border: 0.5px solid var(--edge);
 				border-radius: var(--radius-xs);
 				background: var(--bg);
@@ -309,15 +309,18 @@
 			}
 
 			/* A normal tab leaves at once. If it is still here after a moment, the link appears. This is CSS on purpose:
-			   it works when the script cannot run. */
+			   it works when the script cannot run. Until it appears the link is hidden from the keyboard and from screen
+			   readers too, not only invisible. */
 			.fallback {
 				margin-top: var(--space-6);
 				opacity: 0;
+				visibility: hidden;
 				animation: reveal 0.2s var(--ease) 1.5s forwards;
 			}
 			@keyframes reveal {
 				to {
 					opacity: 1;
+					visibility: visible;
 				}
 			}
 
@@ -330,6 +333,7 @@
 				}
 				.fallback {
 					opacity: 1;
+					visibility: visible;
 				}
 				.btn:active,
 				.btn-primary:active {

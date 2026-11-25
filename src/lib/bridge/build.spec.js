@@ -358,6 +358,32 @@ describe("the screen follows the owner's design rules", () => {
 		);
 	});
 
+	it("the leaving screen's link cannot be reached by keyboard or screen reader before it appears, only seen late", () => {
+		// opacity alone would leave it in the Tab order and in the reading order while it is invisible.
+		expect(css).toMatch(/\.fallback\s*\{[^}]*opacity:\s*0;[^}]*visibility:\s*hidden;/);
+		expect(css).toMatch(
+			/@keyframes reveal\s*\{\s*to\s*\{[^}]*opacity:\s*1;[^}]*visibility:\s*visible;/
+		);
+		// With reduced motion there is no animation, so the link is simply there.
+		const reduced =
+			css.match(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\n\t\t\t\}\n/)?.[0] ?? '';
+		expect(reduced).toMatch(/\.fallback\s*\{[^}]*opacity:\s*1;[^}]*visibility:\s*visible;/);
+	});
+
+	it('the copy field sits on the 4px spacing scale (tokens), not on its own numbers', () => {
+		const field = css.match(/\.field\s*\{[^}]*\}/)?.[0] ?? '';
+		expect(field).toMatch(/padding:\s*var\(--space-3\)\s+var\(--space-4\);/);
+		expect(field).not.toMatch(/\b14px\b/);
+	});
+
+	it('the status line is cleared before it is set again, so a screen reader says it every time', () => {
+		const page = readFileSync(path.join(ROOT, 'bridge/page.js'), 'utf8');
+		expect(page).toMatch(/function say\(text\)\s*\{\s*status\.textContent = '';/);
+		expect(page).not.toMatch(/status\.textContent = '[A-Z]/); // every message goes through say()
+		const built = html.match(/function say\(text\)[\s\S]*?\n\t*\}\n/)?.[0] ?? '';
+		expect(built).toContain("status.textContent = '';");
+	});
+
 	it('says what the owner asked it to say', () => {
 		expect(html).toContain('<title>Spartan Go has a new home</title>');
 		expect(html).toContain('<h1>Spartan Go has a new home</h1>');
@@ -370,5 +396,34 @@ describe("the screen follows the owner's design rules", () => {
 		expect(flat).toContain('<span>Copy link</span>');
 		expect(flat).toContain('Tap Share, then Add to Home Screen.');
 		expect(flat).toContain('Open the menu, then tap Install app.');
+	});
+});
+
+describe("the owner's guide is true about the page", () => {
+	const doc = readFileSync(path.join(ROOT, 'docs/moving-hosts.md'), 'utf8');
+	const html = text(good.out, 'index.html');
+
+	it("the check it tells the owner to run finds the bridge's words on exactly one line, and none of the old app's", () => {
+		expect(doc).toContain("grep -c 'Taking you'");
+		expect(html.split('\n').filter((l) => l.includes('Taking you')).length).toBe(1);
+		// the old app's own page does not say it, so a 0 does mean the old app (or an error) answered
+		expect(readFileSync(path.join(ROOT, 'src/app.html'), 'utf8')).not.toContain('Taking you');
+	});
+
+	it("it deploys from a clean folder outside the repo, never from the repo folder (which holds the old app's .netlify output)", () => {
+		expect(doc).toContain('cp -R bridge-dist /tmp/spartan-bridge');
+		expect(doc).not.toMatch(/netlify-cli deploy[^\n]*--dir bridge-dist/);
+		// a draft first, then the same folder for real
+		expect(doc).toMatch(/netlify-cli deploy --dir \. --site/);
+		expect(doc).toMatch(/netlify-cli deploy --prod --dir \. --site/);
+	});
+
+	it("it does not promise what is not true: the old address's files are not 'nothing', and history is not erased", () => {
+		expect(doc).not.toMatch(/deletes nothing, sets no cookie and makes no request/);
+		expect(doc).not.toMatch(/Whatever happens, the code is then removed/);
+		expect(doc).toMatch(/browser's own history list/);
+		const privacy = readFileSync(path.join(ROOT, 'docs/privacy.md'), 'utf8').replace(/\s+/g, ' ');
+		expect(privacy).not.toContain("browser's history as soon as it has been read");
+		expect(privacy).toContain("browser's own history list may still keep");
 	});
 });
