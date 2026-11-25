@@ -23,7 +23,9 @@ export const prerender = false;
  * Only a good answer is kept (a 502 is never cached), and a phone's own "no-cache" is ignored on purpose, or every
  * phone would skip the cache. Outside Cloudflare (vite dev, tests, preview) there is no cache and nothing changes.
  *
- * Requests that arrive while a reading is under way share its answer instead of each reading the feed.
+ * Requests that arrive while a reading is under way share its answer instead of each reading the feed. A reading
+ * ends in at most FEED_TIMEOUT_MS (a feed that never answers is the 502 path like any other failure, and the entry
+ * in `working` is let go, so the next request reads again); Cloudflare itself sets no limit on such a request.
  */
 const FRESH_MS = FRESH_SECONDS * 1000;
 /** How long the cache holds an answer, so a stale one is still there to serve while its renewal runs (3 days: a long weekend). */
@@ -40,7 +42,7 @@ const working = new Map();
 /** @type {Map<string, number>} when the last reading of each calendar failed */
 const failedAt = new Map();
 
-/** @typedef {{ status: number, text: string, headers: Record<string, string> }} Built */
+/** @typedef {{ status: number, text: string, headers: Record<string, string>, timedOut: boolean }} Built */
 
 /** The cache this request may use, or null. In dev the adapter also fakes `caches`, so the Worker is asked for by name. */
 function edgeCache() {
@@ -107,7 +109,7 @@ async function build(id, cache, key) {
 			/* served this once, not kept */
 		}
 	}
-	return { status: r.status, text, headers };
+	return { status: r.status, text, headers, timedOut: r.timedOut === true };
 }
 
 /**
@@ -173,8 +175,9 @@ export async function GET({ url }) {
 	const shared = working.has(id);
 	let r = await reading(id, cache, key);
 	// A reading that another request started can fail with that request: its client left and the runtime cut off
-	// what it was waiting for. Try once for ourselves (requests behind us then share our reading).
-	if (shared && r.status !== 200) r = await reading(id, cache, key);
+	// what it was waiting for. Try once for ourselves (requests behind us then share our reading). Not after a
+	// timeout: the feed already had its time, and trying again would make everyone who waited, wait twice as long.
+	if (shared && r.status !== 200 && !r.timedOut) r = await reading(id, cache, key);
 	const headers = new Headers(r.headers);
 	if (cache) headers.set('x-calendar-cache', 'miss');
 	return new Response(r.text, { status: r.status, headers });

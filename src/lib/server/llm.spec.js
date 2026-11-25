@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { llmCandidates, llmConfig, chat, PROVIDERS, PAID_PROVIDERS } from './llm.js';
+import { llmCandidates, llmConfig, chat, callModel, PROVIDERS, PAID_PROVIDERS } from './llm.js';
 
 /** Every variable the chain reads, plus the Google ones it must now ignore (any letter case). */
 const KEY_RE = /^(ZHIPU|GLM|GOOGLE|GEMINI|XIAOMI|MOONSHOT|KIMI|DASHSCOPE|QWEN|LLM|MIMO)_/i;
@@ -293,5 +293,66 @@ describe('chat() on the wire', () => {
 		const calls = stubFetch(() => reply('should never be asked'));
 		expect(await chat('when is third period?')).toBeNull();
 		expect(calls).toEqual([]);
+	});
+});
+
+describe('a provider that goes quiet (Cloudflare sets no limit on a request of its own)', () => {
+	/** A fetch that never answers and lets go when its signal aborts, as a real one does. */
+	const quiet = () =>
+		vi.fn(
+			(/** @type {string} */ _url, /** @type {{ signal?: AbortSignal }} */ init) =>
+				new Promise((_, reject) =>
+					init.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+				)
+		);
+
+	it('callModel gives up at its own timeout with null (the next provider is tried), and the request was given a signal', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		const fetchFn = quiet();
+		vi.stubGlobal('fetch', fetchFn);
+		const cand = {
+			id: 'glm',
+			key: 'fake-key',
+			base: 'https://llm.example/v1',
+			model: 'glm-4.5-flash'
+		};
+		let result = /** @type {unknown} */ ('pending');
+		const p = callModel(cand, 'hi', { timeoutMs: 4000 }).then((v) => (result = v));
+		await vi.advanceTimersByTimeAsync(3999);
+		expect(result).toBe('pending');
+		await vi.advanceTimersByTimeAsync(2);
+		await p;
+		expect(result).toBeNull();
+		expect(fetchFn.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+		expect(vi.getTimerCount()).toBe(0); // its timer is let go too
+	});
+
+	it('callModel with no timeout asked for still has one (9 s), not none', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		vi.stubGlobal('fetch', quiet());
+		const cand = {
+			id: 'glm',
+			key: 'fake-key',
+			base: 'https://llm.example/v1',
+			model: 'glm-4.5-flash'
+		};
+		let done = false;
+		const p = callModel(cand, 'hi', {}).then(() => (done = true));
+		await vi.advanceTimersByTimeAsync(8999);
+		expect(done).toBe(false);
+		await vi.advanceTimersByTimeAsync(2);
+		await p;
+		expect(done).toBe(true);
+	});
+
+	it('chat gives up by its deadline when every provider is quiet, instead of waiting for them', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+		setEnv({ ZHIPU_API_KEY: 'fake-key-for-test' });
+		vi.stubGlobal('fetch', quiet());
+		let result = /** @type {unknown} */ ('pending');
+		const p = chat('hi', { deadlineMs: 3000 }).then((v) => (result = v));
+		await vi.advanceTimersByTimeAsync(3000 + 4000);
+		await p;
+		expect(result).toBeNull();
 	});
 });

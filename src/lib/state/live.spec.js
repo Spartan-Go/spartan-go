@@ -62,7 +62,10 @@ describe('saving the calendar', () => {
 		const fetch = feed(HS);
 		vi.stubGlobal('fetch', fetch);
 		expect(await syncCalendar('highSchool')).toBe(true);
-		expect(fetch).toHaveBeenCalledWith('/api/calendar?id=3', { cache: 'no-store' });
+		expect(fetch).toHaveBeenCalledWith('/api/calendar?id=3', {
+			cache: 'no-store',
+			signal: expect.any(AbortSignal)
+		});
 		expect(live.ok).toBe(true);
 		const saved = store.peek(KEY);
 		expect(saved).toMatchObject({
@@ -204,7 +207,10 @@ describe('changing grade band', () => {
 		const fetch = feed(MS);
 		vi.stubGlobal('fetch', fetch);
 		expect(await syncCalendar('middleSchool')).toBe(true);
-		expect(fetch).toHaveBeenCalledWith('/api/calendar?id=2', { cache: 'no-store' });
+		expect(fetch).toHaveBeenCalledWith('/api/calendar?id=2', {
+			cache: 'no-store',
+			signal: expect.any(AbortSignal)
+		});
 		expect(live.grade).toBe('middleSchool');
 		expect(live.overrides).toEqual({});
 		expect(store.peek(KEY)).toMatchObject({ grade: 'middleSchool', events: MS.events });
@@ -277,6 +283,58 @@ describe('two syncs at once', () => {
 		expect(await second).toBe(true);
 		expect(await first).toBe(true);
 		expect(live.grade).toBe('middleSchool');
+		expect(live.syncing).toBe(false);
+	});
+});
+
+describe('a server that goes quiet', () => {
+	/** A fetch that never answers on its own, and rejects when its signal aborts (as a browser's does). */
+	const quiet = () =>
+		vi.fn(
+			(/** @type {string} */ _url, /** @type {{ signal: AbortSignal }} */ init) =>
+				new Promise((_, reject) =>
+					init.signal.addEventListener('abort', () =>
+						reject(new DOMException('aborted', 'AbortError'))
+					)
+				)
+		);
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('gives up after SYNC_TIMEOUT_MS: syncing goes off, the saved copy and the data on screen stay, and the answer is false', async () => {
+		const saved = JSON.stringify({
+			grade: 'highSchool',
+			events: HS.events,
+			overrides: HS.overrides,
+			notes: HS.notes,
+			savedAt: 1
+		});
+		const { live, syncCalendar, store, engine, SYNC_TIMEOUT_MS } = await boot({ [KEY]: saved });
+		vi.useFakeTimers();
+		vi.stubGlobal('fetch', quiet());
+		let result = /** @type {boolean | null} */ (null);
+		const p = syncCalendar('highSchool').then((v) => (result = v));
+		await vi.advanceTimersByTimeAsync(SYNC_TIMEOUT_MS - 1);
+		expect(live.syncing).toBe(true); // not yet
+		expect(result).toBeNull();
+		await vi.advanceTimersByTimeAsync(2);
+		await p;
+		expect(result).toBe(false);
+		expect(live.syncing).toBe(false);
+		expect(live.ok).toBe(false);
+		expect(live.events).toEqual(HS.events); // what the saved copy gave is still there, offline-style
+		expect(store.getItem(KEY)).toBe(saved); // and the saved copy was not touched
+		expect(engine.scheduleTypeFor(2026, 11, 9)).toBe('MINIMUM');
+	});
+
+	it('an answer that comes in time is not cut off, and its timer is let go', async () => {
+		const { live, syncCalendar } = await boot();
+		vi.useFakeTimers();
+		vi.stubGlobal('fetch', feed(HS));
+		expect(await syncCalendar('highSchool')).toBe(true);
+		expect(vi.getTimerCount()).toBe(0);
 		expect(live.syncing).toBe(false);
 	});
 });

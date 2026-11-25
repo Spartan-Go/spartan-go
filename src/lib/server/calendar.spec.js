@@ -7,6 +7,7 @@ import {
 	parseICS,
 	syncFeed as syncFeedTyped,
 	calendarId,
+	FEED_TIMEOUT_MS,
 	ruleClassify,
 	extractNote,
 	SEED_CLASSIFICATIONS
@@ -490,5 +491,134 @@ describe('syncFeed', () => {
 			throw new Error('network down');
 		});
 		expect((await syncFeed('3')).status).toBe(502);
+	});
+});
+
+describe('syncFeed: a feed that does not answer in time', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+	const timers = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+	/** Runs syncFeed and says, at each moment asked, whether it has finished. */
+	function running() {
+		/** @type {any} */ let result = null;
+		const p = syncFeed('3').then((r) => (result = r));
+		return { p, done: () => result !== null, get: () => result };
+	}
+
+	it('the time allowed is a few seconds, not minutes', () => {
+		expect(FEED_TIMEOUT_MS).toBeGreaterThanOrEqual(5000);
+		expect(FEED_TIMEOUT_MS).toBeLessThanOrEqual(10000);
+	});
+
+	it('a feed that accepts the request and never answers ends in the 502 answer at FEED_TIMEOUT_MS, and says so', async () => {
+		timers();
+		// ignores its signal on purpose: the clock must not depend on fetch being polite
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(() => new Promise(() => {}))
+		);
+		const run = running();
+		await vi.advanceTimersByTimeAsync(FEED_TIMEOUT_MS - 1);
+		expect(run.done()).toBe(false);
+		await vi.advanceTimersByTimeAsync(2);
+		await run.p;
+		const r = run.get();
+		expect(r.status).toBe(502);
+		expect(r.cacheControl).toBe('no-store');
+		expect(r.timedOut).toBe(true);
+		expect(r.body.meta.error).toBe(`the feed did not answer within ${FEED_TIMEOUT_MS / 1000} s`);
+		expect(r.body.events).toEqual({});
+	});
+
+	it('the request is given a signal, and the signal is aborted when the time is up (the connection is let go)', async () => {
+		timers();
+		/** @type {AbortSignal | undefined} */ let signal;
+		vi.stubGlobal(
+			'fetch',
+			vi.fn((/** @type {string} */ _u, /** @type {{ signal?: AbortSignal }} */ init) => {
+				signal = init.signal;
+				return new Promise(() => {});
+			})
+		);
+		const run = running();
+		await vi.advanceTimersByTimeAsync(10);
+		expect(signal).toBeInstanceOf(AbortSignal);
+		expect(signal?.aborted).toBe(false);
+		await vi.advanceTimersByTimeAsync(FEED_TIMEOUT_MS);
+		await run.p;
+		expect(signal?.aborted).toBe(true);
+	});
+
+	it('headers that arrive and a text that never ends are cut off the same way', async () => {
+		timers();
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => ({ ok: true, status: 200, text: () => new Promise(() => {}) }))
+		);
+		const run = running();
+		await vi.advanceTimersByTimeAsync(FEED_TIMEOUT_MS + 1);
+		await run.p;
+		expect([run.get().status, run.get().timedOut]).toEqual([502, true]);
+	});
+
+	it('a read that fails after the clock has won is not an unhandled rejection', async () => {
+		timers();
+		/** @type {unknown[]} */ const unhandled = [];
+		const on = (/** @type {unknown} */ e) => unhandled.push(e);
+		process.on('unhandledRejection', on);
+		try {
+			vi.stubGlobal(
+				'fetch',
+				vi.fn(
+					(/** @type {string} */ _u, /** @type {{ signal: AbortSignal }} */ init) =>
+						new Promise((_, reject) =>
+							init.signal.addEventListener('abort', () =>
+								reject(new Error('aborted by the signal'))
+							)
+						)
+				)
+			);
+			const run = running();
+			await vi.advanceTimersByTimeAsync(FEED_TIMEOUT_MS + 1);
+			await run.p;
+			vi.useRealTimers();
+			await new Promise((r) => setTimeout(r, 20)); // give Node its chance to report one
+			expect(unhandled).toEqual([]);
+			expect(run.get().body.meta.error).toMatch(/did not answer within/);
+		} finally {
+			process.off('unhandledRejection', on);
+		}
+	});
+
+	it('a slow feed that still answers in time is read (the limit is not shorter than it says), and leaves no timer behind', async () => {
+		timers();
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(
+				() =>
+					new Promise((resolve) =>
+						setTimeout(
+							() =>
+								resolve(new Response(feedOf(vevent('Minimum Day', 'DTSTART;VALUE=DATE:20261119')))),
+							FEED_TIMEOUT_MS - 500
+						)
+					)
+			)
+		);
+		const run = running();
+		await vi.advanceTimersByTimeAsync(FEED_TIMEOUT_MS - 400);
+		await run.p;
+		expect([run.get().status, run.get().timedOut]).toEqual([200, false]);
+		expect(run.get().body.overrides['11/19/2026']).toBe('MINIMUM');
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('an ordinary failure is not called a timeout, and leaves no timer behind', async () => {
+		timers();
+		stubFeed(() => new Response('nope', { status: 503 }));
+		const r = await syncFeed('3');
+		expect([r.status, r.timedOut, r.body.meta.error]).toEqual([502, false, 'HTTP 503']);
+		expect(vi.getTimerCount()).toBe(0);
 	});
 });

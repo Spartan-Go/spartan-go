@@ -39,6 +39,13 @@ function hydrate(grade) {
 }
 hydrate();
 
+/**
+ * How long one sync may take, answer and all. The server gives the school's feed 8 seconds and its optional AI pass
+ * 6 more, so a healthy answer is never later than this; a request that is still open after it is given up, so
+ * `syncing` cannot stay on (and the Update button cannot stay busy) behind a server or a connection that has gone quiet.
+ */
+export const SYNC_TIMEOUT_MS = 20000;
+
 // Counts syncs, so a slow answer can tell that a newer sync has started.
 let seq = 0;
 /** @type {Promise<boolean>} */ let newest = Promise.resolve(false);
@@ -64,14 +71,19 @@ async function sync(grade, mine) {
 	}
 	live.syncing = true;
 	/** @type {{events: any, overrides: any, notes: any} | null} */ let feed = null;
+	// One clock for the request and for reading its text (aborting ends both).
+	const ctl = new AbortController();
+	const timer = setTimeout(() => ctl.abort(), SYNC_TIMEOUT_MS);
 	try {
 		const id = grade === 'middleSchool' ? '2' : '3';
-		const res = await fetch('/api/calendar?id=' + id, { cache: 'no-store' });
+		const res = await fetch('/api/calendar?id=' + id, { cache: 'no-store', signal: ctl.signal });
 		if (!res.ok) throw new Error('calendar ' + res.status);
 		const data = await res.json();
 		feed = { events: data.events || {}, overrides: data.overrides || {}, notes: data.notes || {} };
 	} catch {
-		/* offline, or the feed broke: below keeps the last good data */
+		/* offline, too slow, or the feed broke: below keeps the last good data */
+	} finally {
+		clearTimeout(timer);
 	}
 	// A newer sync started while this one waited (the student changed grade band;
 	// the feed can take seconds, so that one may even have finished first). Its

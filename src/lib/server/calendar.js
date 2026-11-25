@@ -310,16 +310,46 @@ function detectType(title) {
 	return r.confidence === 'high' ? r.type : null;
 }
 
+/**
+ * How long the school's feed gets to answer, headers and the whole text together. Cloudflare puts no time limit of its
+ * own on a request a Worker makes (the old host cut a function off at 10 s), so without this a feed that accepts the
+ * connection and never answers would hold its reading, and every request that joined it, for ever. Normally the feed
+ * answers in well under a second.
+ */
+export const FEED_TIMEOUT_MS = 8000;
+
 async function fetchFeed(url) {
-	const res = await fetch(url, {
-		headers: {
-			'User-Agent':
-				'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-			Accept: 'text/calendar, text/plain, */*'
-		}
+	const ctl = new AbortController();
+	let timer;
+	// The clock does not depend on fetch being polite about its signal: when the time is up this rejects at once,
+	// and the abort then lets go of the connection.
+	const late = new Promise((_, reject) => {
+		timer = setTimeout(() => {
+			const e = new Error(`the feed did not answer within ${FEED_TIMEOUT_MS / 1000} s`);
+			e.name = 'TimeoutError';
+			reject(e);
+			ctl.abort(e);
+		}, FEED_TIMEOUT_MS);
 	});
-	if (!res.ok) throw new Error('HTTP ' + res.status);
-	return res.text();
+	const read = (async () => {
+		const res = await fetch(url, {
+			signal: ctl.signal,
+			headers: {
+				'User-Agent':
+					'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+				Accept: 'text/calendar, text/plain, */*'
+			}
+		});
+		if (!res.ok) throw new Error('HTTP ' + res.status);
+		return res.text();
+	})();
+	// If the clock wins, this read fails later (it was aborted): that must not be reported as unhandled.
+	read.catch(() => {});
+	try {
+		return await Promise.race([read, late]);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 /**
@@ -338,6 +368,7 @@ export async function syncFeed(requestedId) {
 		overrides = {},
 		notes = {};
 	let error = null,
+		timedOut = false,
 		aiUsed = false,
 		aiResolved = 0,
 		aiProvider = null;
@@ -410,9 +441,12 @@ export async function syncFeed(requestedId) {
 		}
 	} catch (e) {
 		error = String(e.message || e);
+		timedOut = e?.name === 'TimeoutError';
 	}
 	return {
 		status: error ? 502 : 200,
+		// Whether the feed ran out of time (the route does not try again for a request that waited on such a reading)
+		timedOut,
 		// Only a good response may be cached; a 502 used to be edge-cached for 30
 		// minutes, so one feed blip stuck around (BUG-API-06).
 		cacheControl: error ? 'no-store' : `public, max-age=${FRESH_SECONDS}`,

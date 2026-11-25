@@ -5,6 +5,7 @@
  * it is 30 minutes old.
  */
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { FEED_TIMEOUT_MS } from './calendar.js';
 
 beforeEach(() => {
 	// no AI key from this machine: nothing here may reach the network
@@ -342,6 +343,132 @@ describe('GET /api/calendar: an answer older than 30 minutes is renewed after th
 		expect(res.headers.get('x-calendar-cache')).toBe('stale');
 		await Promise.all(later);
 		expect(feed).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('GET /api/calendar: an entry whose age cannot be believed counts as old', () => {
+	const T0 = Date.parse('2026-11-24T12:00:00Z');
+	const MIN = 60 * 1000;
+
+	it('an entry stamped in the future (a wrong clock, a damaged stamp) is renewed, not kept fresh for ever', async () => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(T0);
+		const feed = stubFeed();
+		const cache = fakeCaches();
+		vi.stubGlobal('caches', cache);
+		/** @type {Promise<unknown>[]} */
+		const later = [];
+		const get = await load({ waitUntil: (job) => later.push(job) });
+		await get();
+		const entry = [...cache.kept.values()][0];
+		// the stamp says it was made an hour from now: a negative age must not pass for "less than 30 minutes"
+		entry.headers = entry.headers.map(([k, v]) => [
+			k,
+			k === 'x-calendar-built' ? String(T0 + 60 * MIN) : v
+		]);
+		const res = await get();
+		expect(res.headers.get('x-calendar-cache')).toBe('stale');
+		await Promise.all(later);
+		expect(feed).toHaveBeenCalledTimes(2); // it was read again behind the response
+	});
+});
+
+describe('GET /api/calendar: a feed that never answers (Cloudflare sets no limit on a request of its own)', () => {
+	const T0 = Date.parse('2026-11-24T12:00:00Z');
+	const MIN = 60 * 1000;
+	const clock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+	/** A feed that takes the request and says nothing, ever (and ignores the abort signal, to be strict). */
+	const hungFeed = () => {
+		const fetchFn = vi.fn(() => new Promise(() => {}));
+		vi.stubGlobal('fetch', fetchFn);
+		return fetchFn;
+	};
+	/** Says whether a request has finished, without waiting for it. @param {Promise<Response> | Response} p */
+	function watch(p) {
+		const w = /** @type {{ done: boolean, res: Response | null }} */ ({ done: false, res: null });
+		Promise.resolve(p).then((r) => {
+			w.done = true;
+			w.res = r;
+		});
+		return w;
+	}
+
+	it('the first request ends in the 502 path within the time allowed, and the next one, once the feed is healthy, succeeds', async () => {
+		clock();
+		vi.setSystemTime(T0);
+		const feed = hungFeed();
+		const cache = fakeCaches();
+		vi.stubGlobal('caches', cache);
+		const get = await load();
+		const first = watch(get());
+		await vi.advanceTimersByTimeAsync(FEED_TIMEOUT_MS - 1);
+		expect(first.done).toBe(false);
+		await vi.advanceTimersByTimeAsync(2);
+		expect(first.done).toBe(true);
+		expect(first.res?.status).toBe(502);
+		expect(first.res?.headers.get('cache-control')).toBe('no-store');
+		expect((await /** @type {Response} */ (first.res).json()).meta.error).toMatch(
+			/did not answer within/
+		);
+		expect(cache.calls.put).toBe(0); // a failure is never kept
+
+		stubFeed(); // the feed is back
+		const second = await get();
+		expect(second.status).toBe(200);
+		expect(second.headers.get('x-calendar-cache')).toBe('miss');
+		expect(feed).toHaveBeenCalledTimes(1); // the hung one was not asked again; the healthy stub took the second
+		expect(cache.calls.put).toBe(1);
+	});
+
+	it('requests that joined the hung reading end together at the same moment, and none of them waits a second time', async () => {
+		clock();
+		vi.setSystemTime(T0);
+		const feed = hungFeed();
+		vi.stubGlobal('caches', fakeCaches());
+		const get = await load();
+		const first = watch(get());
+		await vi.advanceTimersByTimeAsync(3000);
+		const joiners = [watch(get()), watch(get()), watch(get())];
+		await vi.advanceTimersByTimeAsync(FEED_TIMEOUT_MS - 3000 + 1);
+		expect([first, ...joiners].map((w) => w.done)).toEqual([true, true, true, true]);
+		expect([first, ...joiners].map((w) => w.res?.status)).toEqual([502, 502, 502, 502]);
+		expect(feed).toHaveBeenCalledTimes(1); // one reading, shared; no second try after a timeout
+		await vi.advanceTimersByTimeAsync(FEED_TIMEOUT_MS * 2);
+		expect(feed).toHaveBeenCalledTimes(1); // and nothing is still running in the background
+	});
+
+	it('a hung renewal behind a kept answer ends too, the old answer keeps being served, and the feed is asked again after a minute', async () => {
+		clock();
+		vi.setSystemTime(T0);
+		const cache = fakeCaches();
+		vi.stubGlobal('caches', cache);
+		/** @type {Promise<unknown>[]} */
+		const later = [];
+		const get = await load({ waitUntil: (job) => later.push(job) });
+		stubFeed();
+		const firstText = await (await get()).text();
+
+		vi.setSystemTime(T0 + 31 * MIN);
+		const feed = hungFeed();
+		const stale = await get();
+		expect(stale.headers.get('x-calendar-cache')).toBe('stale');
+		expect(later).toHaveLength(1);
+		expect(feed).toHaveBeenCalledTimes(1);
+		let ended = false;
+		later[0].then(() => (ended = true));
+		await vi.advanceTimersByTimeAsync(FEED_TIMEOUT_MS - 1);
+		expect(ended).toBe(false);
+		await vi.advanceTimersByTimeAsync(2);
+		expect(ended).toBe(true); // the job waitUntil was given ends, so the Worker is not held for it
+		expect(await (await get()).text()).toBe(firstText); // still the old answer
+		expect(feed).toHaveBeenCalledTimes(1); // and left alone for a minute
+
+		vi.setSystemTime(T0 + 31 * MIN + FEED_TIMEOUT_MS + 61 * 1000);
+		stubFeed();
+		await get(); // stale: starts a renewal (the shared reading was let go, so nothing blocks it)
+		expect(later).toHaveLength(2);
+		await Promise.all(later);
+		expect((await get()).headers.get('x-calendar-cache')).toBe('hit');
 	});
 });
 
