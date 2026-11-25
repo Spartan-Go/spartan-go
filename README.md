@@ -4,31 +4,44 @@ A bell-schedule app for La Cañada High School, inspired by LCHS Go. It syncs
 the school's live calendar so minimum days, assemblies and days off update
 themselves, and it has a daily AI briefing and an Ask box.
 
-Live: https://spartan-go.netlify.app
+Live: `https://<project-name>.pages.dev`, where the project name is `name` in `wrangler.jsonc`. It goes live with
+the first deploy below; until then the app is still served from its old host (see the last section of this file).
 
 ## Stack
 
 - **SvelteKit 3 / Svelte 5** (runes), JavaScript with JSDoc types checked by `svelte-check`
-- **Netlify** via `@sveltejs/adapter-netlify`: the pages are prerendered, and
-  `src/routes/api/*` run as one Netlify Function. **Netlify Blobs** (`@netlify/blobs`) holds the
-  optional usage counters (see "Privacy and stats")
+- **Cloudflare Pages** via `@sveltejs/adapter-cloudflare`, pinned to the **8.x** line (9.x builds for Workers only):
+  the pages are prerendered and served as static files, and `src/routes/api/*` run in the Pages Worker
+  (`_worker.js`, on Cloudflare's `workerd` runtime). **Cloudflare D1** (a SQLite database) holds the optional usage
+  counters (see "Privacy and stats"). Settings are in `wrangler.jsonc` and `_headers`
 - **Vitest** for the schedule engine, **ESLint + Prettier** for style
 - **Quicksand and Nunito**, the design system's two variable fonts, bundled with the app (see "Fonts")
 
 ## Run it
 
 ```bash
-npm install
+npm install                # Node 24 (the tests use node:sqlite, built into Node 22.13 and later)
 node dev-with-keys.js      # http://localhost:4180, with AI keys loaded
 npm run dev                # http://localhost:5173, without AI (local answers only)
 ```
 
-| Script          | What it does                               |
-| --------------- | ------------------------------------------ |
-| `npm run check` | Type-checks every `.js` and `.svelte` file |
-| `npm test`      | Runs the engine tests                      |
-| `npm run lint`  | Prettier + ESLint                          |
-| `npm run build` | Production build into `build/`             |
+| Script                | What it does                                                                                                                              |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check`       | Type-checks every `.js` and `.svelte` file                                                                                                |
+| `npm test`            | Runs the engine tests                                                                                                                     |
+| `npm run lint`        | Prettier + ESLint                                                                                                                         |
+| `npm run build`       | Production build into `.svelte-kit/cloudflare/` (the folder that is uploaded)                                                             |
+| `npm run cf:db:local` | Makes the usage-counter table in the **local** D1 database (`.wrangler/state`, git-ignored). Never talks to Cloudflare                    |
+| `npm run cf:dev`      | Builds, then serves the build in `workerd`, Cloudflare's own runtime, at http://localhost:8788, with a local D1 and your `.dev.vars`      |
+| `npm run cf:deploy`   | Checks `wrangler.jsonc`, builds, and uploads to Cloudflare Pages as the live (production) version. **You run this**, after "First deploy" |
+
+**Settings on this computer.** Copy `.dev.vars.example` to `.dev.vars` (git-ignored) and put made-up or your own values in it:
+`npm run cf:dev` and `npm run dev` both read it (the Cloudflare adapter copies it into the server's environment; a variable
+that is already set in your shell wins). `node dev-with-keys.js` loads your keys from `~/ai-server/start.sh` instead, the same
+way as before. `npm run preview` (`vite preview`) does **not** read `.dev.vars`: give it variables on the command line.
+`npm run cf:dev` is the closest to the real thing: the Worker really runs in `workerd`, the counters really go to a (local)
+D1, and `/api/calendar` uses the real cache. `npm run dev` and `npm run preview` keep the counters in files under
+`.stats-dev/` and use no cache, so they behave as they did before the move. The tests need no Cloudflare at all.
 
 ## Where things live
 
@@ -55,8 +68,9 @@ src/lib/            glass-interact.js (press glass, vendored), toast.svelte.js (
                     Ask reply), schedule/daylabel.js (a day in words for a screen reader),
                     ds-tokens-v19.json (the design system's token values, a test fixture for chrome.spec.js)
 src/lib/server/     server-only: iCal parsing, the free AI provider chain, and the usage counters
-                    (stats.js: the rules, pure and tested; statsStore.js: Netlify Blobs on Netlify, files
-                    under .stats-dev/ everywhere else; statsService.js: what is written; statsHttp.js)
+                    (stats.js: the rules, pure and tested; statsStore.js: the store interface and D1 on Cloudflare,
+                    statsFileStore.js: files under .stats-dev/ everywhere else; statsService.js: what is written;
+                    statsHttp.js; runtime.js: "am I in the Worker?"; d1Fake.js: a D1 stand-in for tests, real SQLite)
 src/lib/            stats-shared.js (the ping schema and the name cleaning, shared by the phone and the
                     server), privacy.js (the plain-words text the Settings card, its dialog and
                     docs/privacy.md all use)
@@ -68,6 +82,9 @@ scripts/            seed-stats.mjs (fake usage counts for trying the dashboard: 
                     clock-smoke.mjs and layout-smoke.mjs (real-Chrome checks of the countdown and of the desktop layout,
                     against the production build: `CDP_PORT=9631 node scripts/layout-smoke.mjs http://127.0.0.1:4311`)
 src/lib/assets/fonts/ the two font files; static/licenses/OFL.txt is their licence
+wrangler.jsonc      the Cloudflare Pages settings: project name, compatibility date and flags, the D1 binding STATS_DB
+_headers            response headers for the static files (the service worker, /admin); the adapter adds its own for /_app/
+migrations/         the D1 table for the usage counters (0001_stats.sql), applied with wrangler
 docs/               design-deviations.md (every place the app knowingly differs from the design system, with the
                     numbers), privacy.md (for the school's IT team), local-engine-spec.md (the Ask engine),
                     google-integrations.md; stage-spec.md and design-audit.md are HISTORICAL (the v2.1 design notes
@@ -93,7 +110,7 @@ toasts. Cards, rows and fields are solid, the Home Ask field (a text-field capsu
 grey glass pills; pressing one runs `src/lib/glass-interact.js`, vendored from the design system's
 hand-off (do not edit its logic, re-copy it). The production minifier must keep both
 `-webkit-backdrop-filter` (written first) and `backdrop-filter` in every rule, so after a CSS change
-check the built CSS (`build/_app/immutable/assets/*.css`), not just the dev server: the counts of
+check the built CSS (`.svelte-kit/cloudflare/_app/immutable/assets/*.css`), not just the dev server: the counts of
 `-webkit-backdrop-filter` and `backdrop-filter` must match, with the prefixed form first in each rule.
 
 **Sizes are tokens:** a touch target is `--target-touch` (44px), a pointer target `--target-pointer` (28px), a button, an icon
@@ -112,9 +129,9 @@ ten digits are exactly 0.600 em wide at every weight (`src/lib/fonts.spec.js` re
 not; set a new number that changes in place or sits in a column the same way (a figure inside a label, such as the count in
 "Show all 50 events", is `<span class="digits">`). `--font-rounded` keeps the system stack for anything that wants it (nothing
 reads it today: the system declares it, so the app does too). **Delivery:** `src/app.css` declares the `@font-face` rules as the design system does
-(`font-display: swap`), Vite hashes the files into `_app/immutable/assets/`, which the Netlify adapter serves
-`public, immutable, max-age=31536000` (nothing to add in `netlify.toml`, and a replaced file cannot be served stale
-because its name changes); `src/hooks.server.js` turns on SvelteKit's font preload, so every prerendered page has a
+(`font-display: swap`), Vite hashes the files into `_app/immutable/assets/`, which the Cloudflare adapter
+serves `public, immutable, max-age=31536000` (it writes that rule into the build's `_headers`; nothing to add in ours, and a
+replaced file cannot be served stale because its name changes); `src/hooks.server.js` turns on SvelteKit's font preload, so every prerendered page has a
 `<link rel="preload" as="font" crossorigin>` for each; `static/serviceWorker.js` keeps them for offline use (it finds
 them in the cached pages and in the cached stylesheet; the cache is `spartan-go-v6`, and its name must go up whenever
 the shell changes). The countdown measures its own digits, so `src/lib/state/fonts.svelte.js` makes it measure again when
@@ -285,8 +302,8 @@ parents in [`docs/privacy.md`](docs/privacy.md): what is collected field by fiel
 stored, how long, who can see it, and the honest limits. A test (`src/lib/privacy.spec.js`) fails if that page
 and the words on the Settings screen stop matching, so change them together.
 
-**It ships OFF.** The server collects nothing, and phones send nothing, until both of these are set in Netlify
-(Site configuration → Environment variables) and the site is deployed:
+**It ships OFF.** The server collects nothing, and phones send nothing, until both of these are set as Cloudflare Pages
+secrets (see "First deploy on Cloudflare Pages") and the site is deployed again:
 
 - `STATS_ENABLED` — `1` turns counting on. Anything else, or not set, is off.
 - `STATS_KEY` — the dashboard key, compared in constant time, **at least 16 characters**. Make it long and random
@@ -294,9 +311,12 @@ and the words on the Settings screen stop matching, so change them together.
   read by anyone.
 
 Turn it off by changing `STATS_ENABLED` and deploying; the stored counters stay and can still be read with the
-key. For a local dev server, set both in the environment, for example
-`STATS_ENABLED=1 STATS_KEY=dev-dashboard-key npx vite dev`. Off Netlify the counters are plain JSON files in `.stats-dev/`
-(git-ignored; `STATS_DEV_DIR` picks another folder).
+key. For a local dev server, set both in the environment or in `.dev.vars`, for example
+`STATS_ENABLED=1 STATS_KEY=dev-dashboard-key npx vite dev` (a key must be at least 16 characters: `dev-dashboard-key` has 17).
+Outside the Worker (`vite dev`, `vite preview`, the tests) the counters are plain JSON files in `.stats-dev/` (git-ignored;
+`STATS_DEV_DIR` picks another folder); in the Worker (`npm run cf:dev`, and deployed) they are rows in D1. **With counting on
+but no `STATS_DB` database bound to the project, `/api/stats/config`, `/ping` and `/summary` answer a plain 503 and the log
+says so in one line** (nothing is counted anywhere else); with counting off nothing touches the database at all.
 
 How it works, in short:
 
@@ -318,9 +338,9 @@ How it works, in short:
   `shareClasses: true` reads as both off.
 - The server checks the ping against a strict list (`src/lib/server/stats.js`: unknown keys, values outside
   their list, or a body over 2 KB are refused with a 400 or 413 that echoes nothing), **adds it into daily
-  counters, and drops it**. Stored (all counters): `daily/YYYY-MM-DD/N` and `totals/N` (8 parts each, `N` 0 to 7:
-  a ping adds itself to one at random so pings that land together rarely write the same file, and readers add the
-  parts up; `statsService.js`), `classes` and `teachers`. Daily parts are deleted after 400 days, lazily. The
+  counters, and drops it**. Stored (all counters, one D1 row each): `daily/YYYY-MM-DD/N` and `totals/N` (8 parts each,
+  `N` 0 to 7: a ping adds itself to one at random so pings that land together rarely write the same row, and readers add
+  the parts up; `statsService.js`), `classes` and `teachers`. Daily parts are deleted after 400 days, lazily. The
   address, user agent, headers and body are never stored or logged.
 - A second switch, **Share my class names** (off by default), adds the student's class and teacher names to
   that daily ping, each counted once per phone, never rooms. `normaliseName` in `src/lib/stats-shared.js` is an
@@ -342,12 +362,18 @@ How it works, in short:
   5-student rule counts counts, not people, and a small day or name can be forced into view by someone who also has
   the key. `docs/privacy.md` ("Honest limits") says so in plain words. Per-IP throttles were rejected: they would
   mean holding IP addresses, and a whole school shares one address.
-- **Netlify Blobs on Netlify.** `statsStore.js` opens the store named `stats` with strong consistency (the
-  adapter's functions use the Request and Context style, so the runtime configures Blobs by itself and no
-  `connectLambda` call is needed), and does read-modify-write with conditional writes (10 tries, with jittered
-  waits) so two pings landing together cannot lose a count. Everywhere else it uses `.stats-dev/` files behind the
-  same five calls (`get`, `set`, `list`, `delete`, `update`). Netlify is told apart from the rest by the adapter's
-  `platform.context`.
+- **D1 in the Worker.** `statsStore.js` keeps every counter as a row of one table, `stats_kv(key, value, version)`
+  (`migrations/0001_stats.sql`), in the database bound as `STATS_DB`. `update` is a read-modify-write with no lock: it
+  reads the row and its `version`, runs the change, and writes back only if the version is still the one it read
+  (`UPDATE ... WHERE key = ? AND version = ?`, or `INSERT ... ON CONFLICT DO NOTHING` for a new row), then looks at
+  `meta.changes`: 1 means it won, 0 means another ping wrote first, so it reads again and redoes the change on top of
+  theirs (8 tries, jittered waits, then an error rather than a lost count). Every count the server acknowledged is in the
+  totals: in a test against a local D1, bursts of 200 pings (100 at a time) were all counted exactly, and in a burst of 300
+  at once the totals matched the answers that said 204 to the count, while the phones that got a 500 try again later. The Free plan allows 50 D1 queries a request and a `db.batch()` counts as one, so the dashboard reads all 258 rows
+  in one batch (`getMany`), a ping runs 2 to 8 queries, and old days are deleted a few at a time (at most 16 a ping). The
+  same five calls (`get`, `set`, `list`, `delete`, `update`), plus `getMany`, are also behind `.stats-dev/` files for
+  `vite dev`, `vite preview` and the tests; a test runs the same checks on both. The code knows it is in the Worker from
+  `navigator.userAgent` (`Cloudflare-Workers`), which Node does not say.
 
 ### The owner's dashboard (`/admin`)
 
@@ -360,7 +386,7 @@ line that these are devices with counts switched on and one student on two devic
 states. Nothing is invented: the page draws only what the server returned, and drops a class name with fewer
 than 5 students again even if one arrived.
 
-- **Private.** Not linked from anywhere in the app, `noindex` in the page and (in `netlify.toml`) in the host's
+- **Private.** Not linked from anywhere in the app, `noindex` in the page and (in `_headers`) in the host's
   headers for `/admin` and `/admin/*`, not in the service worker's page list, and the worker skips it, so a visit
   is never copied into the offline cache (`src/lib/adminShell.spec.js` fails if any of that is undone). It
   has none of the app's chrome and makes none of the app's calls (no calendar sync, no briefing).
@@ -371,8 +397,8 @@ than 5 students again even if one arrived.
   `src/app.css`, light and dark), a table for every chart ("View as table"), arrow-key reading, and no chart library.
 
 **Trying it without real data.** `npm run stats:seed` writes 30 days of FAKE counts for about 30 made-up devices
-into the dev file store (`.stats-dev/`, git-ignored). It never touches Netlify or real data: it only writes plain
-files in a local folder, marks the folder it wrote, replaces only a folder it marked itself, and refuses to write
+into the dev file store (`.stats-dev/`, git-ignored). It never touches Cloudflare or real data: it imports only the file
+store, refuses to run inside a Cloudflare build, and only writes plain files in a local folder, marks the folder it wrote, replaces only a folder it marked itself, and refuses to write
 into a folder that holds other counts unless you pass `--force`. The numbers are the same every run, and the class
 and teacher names are planned so the 5-student rule is easy to see: `spanish 2` has 6 students and is shown,
 `ap psychology` has 4 and never appears.
@@ -390,8 +416,9 @@ Use the same `STATS_DEV_DIR` for the seed (`--dir`) and the dev server if you do
 Ask answers from the app's own offline engine first (see "Ask, offline" below). Only
 when the engine is not sure does the server call an online model, and the daily
 briefing uses it too. That model is GLM, on its free tier. Gemini was removed on
-2026-11-14: `GOOGLE_API_KEY` and `GEMINI_API_KEY` are ignored. Set this in Netlify
-under Site configuration → Environment variables, or in a local `.env`:
+2026-11-14: `GOOGLE_API_KEY` and `GEMINI_API_KEY` are ignored. Set this as a Cloudflare Pages secret
+(Settings → Variables and Secrets, or `wrangler pages secret put`; see "First deploy on Cloudflare Pages"), or in a local
+`.dev.vars` or `.env`:
 
 - `ZHIPU_API_KEY` (GLM)
 
@@ -417,16 +444,166 @@ Ask tries three things in order:
 The school calendar is saved in `localStorage` under `spartan.live` after every
 good sync and restored on load, so day types and events work with no signal.
 
-## Deploy
+## Deploy on Cloudflare Pages
 
-Netlify builds the site itself (`netlify.toml` runs `npm run build`). Dragging a
-folder onto Netlify Drop no longer works, because the source has to be built
-first. Either connect the Netlify site to this repo on GitHub, or deploy from
-this folder:
+The app is a **Cloudflare Pages Direct Upload** project: you build on your computer and upload the build with `wrangler`
+(Cloudflare's command-line tool, already in `devDependencies`). Nothing in this repo deploys by itself: the commands below
+are for you to run, in your own terminal.
+
+Things to know first:
+
+- **The project name is the web address and cannot be renamed.** The project is `https://<name>.pages.dev`. The name is set
+  in one place, `name` in `wrangler.jsonc` (it says `spartan-go` until the owner picks the final one). If the name is taken,
+  Cloudflare adds random letters. To change a name later you delete the project and create a new one (and a deleted name
+  may stay unavailable for a while). Decide the name **before** step 2, or use a custom domain (below).
+- **Direct Upload and Git integration are a permanent choice.** A Direct Upload project can never be switched to "build from
+  GitHub" later. If you want a deploy on every push, keep Direct Upload and run `npm run cf:deploy` from a GitHub Action
+  that has your Cloudflare token as an encrypted secret, or create a different, Git-connected project in the dashboard.
+- **Pages is kept on adapter 8.x on purpose.** Cloudflare now says "start new projects with Workers", and
+  `@sveltejs/adapter-cloudflare` 9.0.0 (2026-11-18) builds for Workers only and refuses Pages. Pages still works and has no
+  retirement date, but the SvelteKit team says it will eventually be removed (sveltejs/kit pull 17479). If that day comes,
+  moving to Workers is mostly configuration (`wrangler.jsonc` and one adapter upgrade); do not run `npm update` on
+  `@sveltejs/adapter-cloudflare` before then (it is pinned without a `^`).
+- **A new web address is a new site to a phone.** `localStorage`, the installed app and the service worker belong to the old
+  address, so nothing carries over by itself. See the last section of this file before switching students over.
+
+### First deploy on Cloudflare Pages
+
+Do these once, in order. You need a free Cloudflare account and a terminal in this folder (`npm ci` done).
+
+1. **Pick the name** and put it in `wrangler.jsonc` (`"name"`). It becomes `<name>.pages.dev`.
+2. **Log in** (opens your browser): `npx wrangler login`. Check with `npx wrangler whoami`.
+3. **Create the Pages project** (production branch `main`, Direct Upload):
+
+   ```bash
+   npx wrangler pages project create <name> --production-branch main
+   ```
+
+   Run this one yourself, in a normal terminal. Wrangler 4.168 notices when an AI coding agent is running it and, for a
+   project that does not exist yet, may create a Workers project instead of a Pages one. (It does not do that for a project
+   that already exists, and not for a deploy of this build, which holds a `_worker.js`.)
+
+4. **Create the database** for the usage counters, and put its id in the config:
+
+   ```bash
+   npx wrangler d1 create spartan-go-stats
+   ```
+
+   It prints a `database_id`. Open `wrangler.jsonc` and replace `REPLACE-WITH-THE-ID-FROM-D1-CREATE` with it. (Leave the
+   binding name `STATS_DB`, the database name and the rest as they are; if wrangler offers to add the binding to your
+   config for you, say no, it is already there.) `npm run cf:deploy` refuses to run while the placeholder is still there.
+
+5. **Make the table** in the real database (`--remote` is the real one, not the local copy):
+
+   ```bash
+   npx wrangler d1 migrations apply spartan-go-stats --remote
+   ```
+
+6. **Set the secrets.** You type each value yourself when wrangler asks (nobody else should ever see them, and they never go in a
+   file or a chat). Add `--project-name <name>` to each command if wrangler asks which project:
+
+   ```bash
+   npx wrangler pages secret put ZHIPU_API_KEY      # the free GLM key (without it Ask and the briefing answer 503, and the app uses its own answers)
+   # Only when you want usage counting (docs/privacy.md). Leave these out and counting stays OFF:
+   npx wrangler pages secret put STATS_ENABLED      # the value 1
+   npx wrangler pages secret put STATS_KEY          # at least 16 characters, long and random: openssl rand -hex 24
+   ```
+
+   The same thing in the dashboard: Workers & Pages → the project → Settings → Variables and Secrets → Add, and choose the
+   Secret (encrypted) type.
+   Secrets are separate for Production and Preview, and a new value only reaches the next deployment. Do not add a `vars`
+   block to `wrangler.jsonc`: that file is public, and it would also turn counting on for everyone who reads the repo.
+
+7. **Deploy:**
+
+   ```bash
+   npm run cf:deploy
+   ```
+
+   That checks `wrangler.jsonc`, runs `npm run build`, and runs `wrangler pages deploy --branch main`, which uploads
+   `.svelte-kit/cloudflare/` and applies the settings in `wrangler.jsonc` (the D1 binding, the compatibility date and flags)
+   to the production deployment. It prints the address. Only the production branch (`main`) should ever be deployed: a
+   preview deployment would share the same D1 binding (it has no `STATS_ENABLED`, so it counts nothing, but do not use them).
+
+8. **Do not click anything that says Web Analytics.** In the project, Metrics → Web Analytics → "Enable" would make
+   Cloudflare put a script in every page on the next deploy. It is off by default, and `docs/privacy.md` says it stays off.
+9. **Check it** (below). Keep the old site up until the checks pass.
+
+### After every deploy: the checklist
+
+Replace `<name>` and run these (the `-A` gives curl a name: Cloudflare turns away clients that send a bare library name):
 
 ```bash
-npx --yes netlify-cli deploy --build --prod
+S=https://<name>.pages.dev
+for p in / /calendar /settings /admin; do curl -s -o /dev/null -w "$p %{http_code}\n" -A spartan-check $S$p; done   # four 200s, no .html in any address
+curl -s -o /dev/null -w "/nope %{http_code}\n" -A spartan-check $S/nope                                          # 404
+curl -sI -A spartan-check $S/serviceWorker.js | grep -i cache-control                                            # no-cache
+curl -sI -A spartan-check $S/admin | grep -i -E "cache-control|x-robots-tag"                                     # no-store, noindex, nofollow
+curl -s -A spartan-check $S/ | grep -c -i -E "cloudflareinsights|data-cf-beacon"                                 # 0: no analytics script
+curl -s -A spartan-check $S/api/stats/config                                                                     # {"enabled":false} until you turn counting on
+curl -s -D- -o /dev/null -A spartan-check "$S/api/calendar?id=3" | grep -i -E "^HTTP|cache-control|x-calendar"    # 200, x-calendar-cache: miss
+curl -s -D- -o /dev/null -A spartan-check "$S/api/calendar?id=3" | grep -i -E "^HTTP|x-calendar"                  # 200, x-calendar-cache: hit
+curl -s -X POST -H 'content-type: application/json' -A spartan-check -d '{"question":"When is lunch?","facts":"Lunch is at 12:00."}' $S/api/ask   # an answer (with a key set)
 ```
+
+Also check, by hand:
+
+- **The calendar returns real events** from the Cloudflare side (open `$S/api/calendar?id=3` and look for `events`). The school's
+  website sits behind Cloudflare too, and in principle could turn away another Cloudflare Worker. If it does, the answer is a
+  502 and the app keeps showing its saved copy; keep the old site live until this works.
+- **No CPU errors.** The Free plan gives a Worker about 10 ms of CPU a request. `/api/calendar` is the heaviest route (about
+  5 ms measured on the real feed in `workerd`, then cached for 30 minutes). While you open the app a few times, run
+  `npx wrangler pages deployment tail --project-name <name> --status error`: a request that ran out of CPU shows as
+  "Worker exceeded resource limits" (error 1102). If it keeps happening, Workers Paid ($5 a month, 30 seconds of CPU) is the
+  fix. The first request after a deploy runs cold, so a single error right after a deploy is not a sign of trouble.
+- **Web Analytics stays off.** In the dashboard, open Web Analytics: no site for this project is listed.
+- **Counting (only if you turned it on):** `/api/stats/config` says `{"enabled":true}`, and after an hour of use `/admin` with
+  your `STATS_KEY` shows days (it shows finished days only, so today appears tomorrow).
+
+### Every later deploy
+
+`npm run cf:deploy`. It runs the same three steps: check, build, upload. To go back, open the project's Deployments tab and
+roll back to an earlier one. Changing a secret or the config needs a new deploy to take effect.
+
+### Free plan limits (what to watch)
+
+Checked against Cloudflare's documentation on 2026-11-24; limits change, so look again before relying on one.
+
+| Limit (Free plan)             | Value                                  | This app                                                                                                                             |
+| ----------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Static files (pages, JS, CSS) | Free and unlimited                     | Every page and file, as `_routes.json` keeps them out of the Worker                                                                  |
+| Worker requests (`/api/*`)    | 100,000 a day, shared with the account | Ask, briefing, calendar and counters. Roughly 1,500 students use a few a day each                                                    |
+| CPU time per request          | 10 ms                                  | calendar about 5 ms on a miss, a cache hit about 1 ms or less; dashboard about 4 ms; a ping, Ask and the briefing about 1 ms or less |
+| Subrequests per request       | 50                                     | Ask and briefing at most 9 (the AI), calendar at most 12 with the cache calls                                                        |
+| D1 queries per request        | 50 (a `batch` counts as one)           | a ping 2 to 8 (25 on the rare day-start clean-up), the dashboard 1                                                                   |
+| D1 rows written / read a day  | 100,000 / 5,000,000                    | a ping writes 1 to 4 rows                                                                                                            |
+| Worker size                   | 64 MiB uncompressed                    | about 0.3 MB (82 KB gzipped)                                                                                                         |
+| Files in an upload            | 20,000, each 25 MiB at most            | 48 files                                                                                                                             |
+
+If you ever outgrow these: Workers Paid is $5 a month for the account, and raises the CPU limit to 30 seconds a request.
+
+### Custom domain (optional, recommended before telling students)
+
+A domain you own makes the address survive any later move (Pages to Workers, or another host). In the project: Custom domains →
+Set up a custom domain. Everything above works the same on it, and the calendar cache and `_headers` apply to it too.
+
+## Moving from Netlify
+
+The app used to be served by Netlify (`spartan-go.netlify.app`, with `@sveltejs/adapter-netlify`, usage counters in Netlify
+Blobs and a `netlify.toml`). All three are gone from this repo; the history still has them (`git log` before the move).
+What moving means for students and for you:
+
+- **A phone treats the new address as a different site.** Settings, class names, the wallpaper, the installed app and its
+  offline copy all live under the old address and are not carried over. Students open the new address once, add it to their
+  home screen again, and set things up again (or use the Share card's link on the old site and open it on the new one: it
+  carries the settings and class names after a `#`).
+- **Keep the old site up for a while** (do not delete it), with a short "we moved" note, until students have switched. Nothing in
+  this repo changes the old site; that is done in Netlify, by you.
+- **The usage counters start from zero.** The old totals stay in the old site's Netlify Blobs store, are not copied, and every
+  phone counts as new on the new address (so "first-time installs" counts everyone again). That is the main reason to switch
+  everyone at once, and to choose the final name and a custom domain first.
+- **The old site's secrets are not copied.** You set the AI key (and the two counting settings, if you use them) again in
+  Cloudflare (step 6). The old ones can be deleted from Netlify once you are happy.
 
 ## Things that must not change
 
@@ -452,6 +629,12 @@ Students already have data saved and the app installed, so these stay fixed:
   still have it, and it shows again by itself. Never rename or reshape it
 - the service worker URL `/serviceWorker.js`, and its cache name going up (`spartan-go-v6` now) whenever what it
   keeps changes
+- the hosting settings: `@sveltejs/adapter-cloudflare` stays on **8.x** and pinned (9.x cannot build for Pages); the Pages
+  project name (`name` in `wrangler.jsonc`) is the web address and cannot be renamed; `_headers` stays in the project root (the
+  adapter refuses one in `static/`) and `_routes.json` is never written by hand (the adapter makes it); the D1 binding is
+  named `STATS_DB` (the code looks for exactly that); Cloudflare Web Analytics stays off (`docs/privacy.md` says so)
+- no `vars` and no key in `wrangler.jsonc` (it is committed): every setting is a Pages secret, so counting ships off
+- the AI chain stays free-only: GLM is the only online provider, `LLM_ALLOW_PAID` stays off, Gemini stays removed
 - the two fonts are served from the app itself: no Google Fonts or other host, because `docs/privacy.md` says nothing
   leaves for one. Ticking numbers stay in `--font-numeric` (Nunito), never Quicksand
 - the share-link format: new links keep the code after a `#` (`#import=`), which a browser never sends to the

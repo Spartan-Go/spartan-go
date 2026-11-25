@@ -3,6 +3,7 @@
  * Browser smoke test for the desktop layout (headless Chrome over the DevTools protocol; Node 24, no packages).
  *
  *   npm run build && npx vite preview --port 4311 --strictPort --host 127.0.0.1     # the PRODUCTION build
+ *   npm run cf:dev -- --port 4311                    # or the same build in workerd, as Cloudflare Pages runs it
  *   CDP_PORT=9631 node scripts/layout-smoke.mjs http://127.0.0.1:4311
  *   CHROME="/path/to/chrome" CDP_PORT=9631 node scripts/layout-smoke.mjs http://localhost:5173   # the dev server works too
  *

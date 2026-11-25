@@ -3,21 +3,26 @@ node_modules
 # Output
 .output
 .vercel
-.netlify
-.wrangler
 /.svelte-kit
 /build
 *.zip
+
+# Wrangler's local state (the emulated D1 database lives here during `npm run cf:dev`)
+.wrangler
 
 # OS
 .DS_Store
 Thumbs.db
 
-# Env (AI keys live here locally, and in Netlify's settings in production)
+# Env (AI keys live here locally, and in Cloudflare's secrets in production)
 .env
 .env.*
 !.env.example
 !.env.test
+# Wrangler's local secrets file (wrangler pages dev, and vite dev through the Cloudflare adapter)
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
 
 # Vite
 vite.config.js.timestamp-*

@@ -1,9 +1,11 @@
 /**
- * The three /api/stats endpoints, called the way SvelteKit calls them, against a folder of files:
- * what each says with collection off and on, what a ping may be, what is kept (counters only) and what never is
- * (the address, the user agent, the body), and who may read the summary.
+ * The three /api/stats endpoints, called the way SvelteKit calls them, against a folder of files (and, at the end,
+ * inside the Worker's world against a D1 stand-in): what each says with collection off and on, what a ping may be,
+ * what is kept (counters only) and what never is (the address, the user agent, the body), who may read the summary,
+ * and what happens when the project has no database.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { createD1Fake } from './d1Fake.js';
 import { mkdtemp, rm, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -33,6 +35,8 @@ async function load({ enabled = true, key = KEY, dir = '' } = {}) {
 
 afterEach(async () => {
 	vi.unstubAllEnvs();
+	vi.unstubAllGlobals();
+	vi.doUnmock('cloudflare:workers');
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 	while (dirs.length)
@@ -186,7 +190,7 @@ describe('POST /api/stats/ping', () => {
 			{
 				'user-agent': 'SecretBrowser/9.9 (zq-device-model)',
 				'x-forwarded-for': '203.0.113.77',
-				'x-nf-client-connection-ip': '203.0.113.78',
+				'cf-connecting-ip': '203.0.113.78',
 				cookie: 'session=zq-cookie',
 				referer: 'https://example.test/zq-referrer',
 				'accept-language': 'zz-ZZ'
@@ -358,5 +362,129 @@ describe('GET /api/stats/summary', () => {
 		const res = await summary.GET(/** @type {any} */ ({ request: get(KEY) }));
 		expect(res.status).toBe(500);
 		expect(await res.json()).toEqual({ error: 'unavailable' });
+	});
+});
+
+describe('in the Worker (Cloudflare), with and without the database', () => {
+	/**
+	 * The routes inside the Worker's world: navigator says so, and `cloudflare:workers` holds this environment.
+	 * @param {Record<string, unknown>} env
+	 * @param {{ enabled?: boolean }} [o]
+	 */
+	async function inWorker(env, { enabled = true } = {}) {
+		vi.resetModules();
+		vi.stubGlobal('navigator', { userAgent: 'Cloudflare-Workers' });
+		const read = vi.fn(() => env);
+		vi.doMock('cloudflare:workers', () => ({
+			get env() {
+				return read();
+			}
+		}));
+		vi.stubEnv('STATS_DEV_DIR', path.join(await tmp(), 'must-stay-empty'));
+		vi.stubEnv('STATS_ENABLED', enabled ? '1' : '');
+		vi.stubEnv('STATS_KEY', KEY);
+		return {
+			read,
+			ping: await import('../../routes/api/stats/ping/+server.js'),
+			config: await import('../../routes/api/stats/config/+server.js'),
+			summary: await import('../../routes/api/stats/summary/+server.js')
+		};
+	}
+
+	it('counting on but no STATS_DB: every stats endpoint answers a plain 503 and the log says why in one line', async () => {
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { ping, config, summary } = await inWorker({});
+		const answers = [
+			await ping.POST(/** @type {any} */ ({ request: post(good()) })),
+			await config.GET(/** @type {any} */ ({})),
+			await summary.GET(/** @type {any} */ ({ request: get(KEY) }))
+		];
+		expect(answers.map((r) => r.status)).toEqual([503, 503, 503]);
+		expect(await answers[0].text()).toBe('Unavailable');
+		expect(await answers[1].json()).toEqual({ error: 'unavailable' });
+		expect(await answers[2].json()).toEqual({ error: 'unavailable' });
+		for (const r of answers) {
+			expect(r.headers.get('cache-control')).toBe('no-store');
+			expect(r.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+			noCors(r);
+		}
+		expect(err).toHaveBeenCalledTimes(3);
+		for (const [line] of err.mock.calls) {
+			expect(String(line)).toBe(
+				'stats: no STATS_DB database is bound to this project, so the counters cannot be used (answering 503)'
+			);
+		}
+		expect(JSON.stringify(err.mock.calls)).not.toContain(KEY);
+	});
+
+	it('a wrong dashboard key is still a plain 401 when there is no database (it never learns about the setup)', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const { summary } = await inWorker({});
+		expect((await summary.GET(/** @type {any} */ ({ request: get('wrong') }))).status).toBe(401);
+		expect((await summary.GET(/** @type {any} */ ({ request: get() }))).status).toBe(401);
+	});
+
+	it('counting off: nothing touches the environment or the database, whatever is bound', async () => {
+		const fake = createD1Fake();
+		const { ping, config, read } = await inWorker({ STATS_DB: fake.db }, { enabled: false });
+		const quiet = await inWorker({}, { enabled: false }); // not even a missing binding is looked at
+		for (const w of [{ ping, config, read }, quiet]) {
+			const c = await w.config.GET(/** @type {any} */ ({}));
+			expect(c.status).toBe(200);
+			expect(await c.json()).toEqual({ enabled: false });
+			const p = await w.ping.POST(/** @type {any} */ ({ request: post(good()) }));
+			expect(p.status).toBe(204);
+			expect(w.read).not.toHaveBeenCalled();
+		}
+		expect(fake.queries).toBe(0);
+	});
+
+	it('with the database bound: a ping is counted in D1, and the dashboard reads it back, with no file made', async () => {
+		const fake = createD1Fake();
+		const { ping, config, summary } = await inWorker({ STATS_DB: fake.db });
+		expect(await (await config.GET(/** @type {any} */ ({}))).json()).toEqual({ enabled: true });
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2026-11-13T20:00:00Z'));
+		for (let i = 0; i < 6; i++)
+			expect(
+				(
+					await ping.POST(
+						/** @type {any} */ ({ request: post({ ...good(), classes: ['Algebra 1'] }) })
+					)
+				).status
+			).toBe(204);
+		vi.setSystemTime(new Date('2026-11-14T20:00:00Z'));
+		const res = await summary.GET(/** @type {any} */ ({ request: get(KEY) }));
+		expect(res.status).toBe(200);
+		const j = await res.json();
+		expect(j.daily.at(-1)).toEqual({ date: '2026-11-13', pings: 6 });
+		expect(j.installs).toBe(6);
+		expect(j.classes.shown).toEqual([{ name: 'algebra 1', count: 6 }]);
+		const keys = fake.dump().map((r) => r.key);
+		expect(keys.every((k) => /^(daily\/2026-11-13\/[0-7]|totals\/[0-7]|classes)$/.test(k))).toBe(
+			true
+		);
+		// nothing about a request is in the database: no address, agent or header
+		const everything = JSON.stringify(fake.dump());
+		for (const needle of ['203.0.113', 'agent', 'Mozilla', 'cookie'])
+			expect(everything).not.toContain(needle);
+		expect(fake.queries).toBeLessThan(50 * 8); // (each request is its own invocation; this is only a sanity bound)
+	});
+
+	it('a database that fails answers 500 for a ping and the dashboard, naming only the kind of error', async () => {
+		const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+		const broken = {
+			prepare: () => {
+				throw new Error('D1_ERROR: secret detail 203.0.113.9');
+			},
+			batch: async () => {
+				throw new Error('D1_ERROR: secret detail 203.0.113.9');
+			}
+		};
+		const { ping, summary } = await inWorker({ STATS_DB: broken });
+		expect((await ping.POST(/** @type {any} */ ({ request: post(good()) }))).status).toBe(500);
+		expect((await summary.GET(/** @type {any} */ ({ request: get(KEY) }))).status).toBe(500);
+		expect(JSON.stringify(err.mock.calls)).not.toMatch(/secret|203\.0\.113/);
+		expect(String(err.mock.calls[0][0])).toBe('stats: could not save a count (Error)');
 	});
 });

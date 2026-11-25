@@ -36,6 +36,13 @@ export const dailyKeys = (date) => Array.from({ length: SHARDS }, (_, i) => `dai
 export const totalsKeys = () => Array.from({ length: SHARDS }, (_, i) => `totals/${i}`);
 
 /**
+ * The most old days' files one ping deletes. Normally one day expires at a time (8 files), so this is never reached;
+ * it only keeps the first ping after a long gap from running more database queries than a request is allowed
+ * (50 on Cloudflare's Free plan). What is left is deleted by the next day's first pings.
+ */
+export const MAX_DELETES_PER_PING = 16;
+
+/**
  * Add one valid ping into the counters. The day's part is the one that must succeed (an error here makes the
  * ping fail, so the phone tries again later); the totals and the name counters are best effort. Old days are
  * deleted the first time each part of a new day is created, so it costs nothing on the other pings.
@@ -69,8 +76,8 @@ export async function recordPing(store, ping, now = new Date(), random = Math.ra
 		await bestEffort(() => store.update('teachers', (m) => addNames(m, ping.teachers)));
 	if (firstOfDay)
 		await bestEffort(async () => {
-			for (const key of expiredDailyKeys(await store.list('daily/'), today))
-				await store.delete(key);
+			const expired = expiredDailyKeys(await store.list('daily/'), today);
+			for (const key of expired.slice(0, MAX_DELETES_PER_PING)) await store.delete(key);
 		});
 }
 
@@ -85,16 +92,10 @@ export async function loadSummary(store, { now = new Date(), enabled = false } =
 	const dates = Array.from({ length: SERIES_DAYS + 1 }, (_, i) =>
 		shiftDate(today, i - SERIES_DAYS)
 	);
-	// Read by key (never a full listing of the store), in small batches so a cold function does not open 250 at once.
+	// Read by key (never a full listing of the store), all in one call: on Cloudflare that is one database batch,
+	// where a query per key would be more than a request is allowed (50 on the Free plan).
 	const wanted = [...dates.flatMap(dailyKeys), ...totalsKeys(), 'classes', 'teachers'];
-	/** @type {Map<string, unknown>} */
-	const got = new Map();
-	for (let i = 0; i < wanted.length; i += 40)
-		await Promise.all(
-			wanted.slice(i, i + 40).map(async (k) => {
-				got.set(k, await store.get(k));
-			})
-		);
+	const got = await store.getMany(wanted);
 	/** @type {Record<string, unknown>} */
 	const days = {};
 	for (const date of dates) {
@@ -108,8 +109,8 @@ export async function loadSummary(store, { now = new Date(), enabled = false } =
 		today,
 		days,
 		totals,
-		classes: got.get('classes'),
-		teachers: got.get('teachers'),
+		classes: got.get('classes') ?? null,
+		teachers: got.get('teachers') ?? null,
 		enabled,
 		now
 	});

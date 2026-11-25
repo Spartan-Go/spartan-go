@@ -28,7 +28,11 @@ export async function POST({ request }) {
 	} catch {
 		/* falls through to the empty-question guard */
 	}
-	if (!q) return json({ answer: null, error: 'no question' }, { status: 400 });
+	if (!q)
+		return json(
+			{ answer: null, error: 'no question' },
+			{ status: 400, headers: { 'Cache-Control': 'no-store' } }
+		);
 
 	let answer = null,
 		provider = null,

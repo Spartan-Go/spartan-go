@@ -1,6 +1,6 @@
-// @ts-nocheck — ported from the Netlify function (plain JS, untyped).
+// @ts-nocheck — plain JS, untyped (it began as a standalone serverless function).
 // =============================================================================
-// Spartan Go — daily briefing (Netlify Function)
+// Spartan Go — daily briefing (server route /api/summary)
 //
 // The app POSTs the facts it already knows about today (schedule type, periods,
 // events, what's coming up) and this turns them into two or three plain

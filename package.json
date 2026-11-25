@@ -14,11 +14,15 @@
 		"test": "npm run test:unit -- --run",
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
-		"stats:seed": "node scripts/seed-stats.mjs"
+		"stats:seed": "node scripts/seed-stats.mjs",
+		"cf:dev": "npm run build && wrangler pages dev",
+		"cf:db:local": "wrangler d1 migrations apply STATS_DB --local",
+		"cf:check": "node scripts/cf-check.mjs",
+		"cf:deploy": "npm run cf:check && npm run build && wrangler pages deploy --branch main"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
-		"@sveltejs/adapter-netlify": "^7.0.0",
+		"@sveltejs/adapter-cloudflare": "8.0.4",
 		"@sveltejs/kit": "^3.0.0",
 		"@sveltejs/vite-plugin-svelte": "^7.2.0",
 		"@types/node": "^24",
@@ -32,13 +36,11 @@
 		"svelte-check": "^4.6.0",
 		"typescript": "^6.0.3",
 		"vite": "^8.3.0",
-		"vitest": "^4.1.8"
+		"vitest": "^4.1.8",
+		"wrangler": "4.168.0"
 	},
 	"imports": {
 		"#lib": "./src/lib/index.js",
 		"#lib/*": "./src/lib/*"
-	},
-	"dependencies": {
-		"@netlify/blobs": "^11.1.9"
 	}
 }

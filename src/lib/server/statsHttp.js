@@ -14,3 +14,10 @@ export const STATS_HEADERS = Object.freeze({
  * @param {unknown} e
  */
 export const errorKind = (e) => (e instanceof Error ? e.name : 'Error');
+
+/**
+ * The one line the server log gets when the counters are needed but the project has no database to keep them in.
+ * It names the binding to fix, and nothing from any request.
+ */
+export const NO_DATABASE_LINE =
+	'stats: no STATS_DB database is bound to this project, so the counters cannot be used (answering 503)';

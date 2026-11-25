@@ -1,31 +1,59 @@
 /**
  * Where the usage counters live. One tiny interface, two homes:
  *
- *  - on Netlify: Netlify Blobs, a store named "stats" read with strong consistency;
- *  - everywhere else (vite dev, tests, vite preview): plain JSON files under .stats-dev/ (git-ignored).
+ *  - on Cloudflare (the Worker that serves the app): D1, Cloudflare's SQLite database, one table in the database
+ *    bound to the project as STATS_DB (migrations/0001_stats.sql);
+ *  - everywhere else (vite dev, tests, vite preview): plain JSON files under .stats-dev/ (git-ignored), see
+ *    statsFileStore.js. The Worker never loads that file.
  *
- * Only counters are ever stored here (stats.js decides what a counter is). Both homes offer the same five
- * calls, and `update` is a safe read-modify-write: two pings landing at the same moment cannot lose each
- * other's count (Blobs: a conditional write that retries when another write won; files: one writer at a time).
+ * Only counters are ever stored here (stats.js decides what a counter is). Both homes offer the same calls, and
+ * `update` is a safe read-modify-write: two pings landing at the same moment cannot lose each other's count
+ * (D1: a conditional write that retries when another write won; files: one writer at a time).
+ *
+ * The Free plan allows 50 D1 queries per request, and a db.batch() counts as ONE. So reading many keys is one
+ * batch (getMany), and nothing here loops over keys with a query each.
  */
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import path from 'node:path';
 
-/** The Netlify Blobs store the counters are kept in. */
-export const STORE_NAME = 'stats';
+import { inWorkerd } from './runtime.js';
 
 /**
  * @typedef {object} StatsStore
  * @property {(key: string) => Promise<any | null>} get the JSON saved under key, or null
+ * @property {(keys: string[]) => Promise<Map<string, any>>} getMany the JSON saved under each key that has some
+ *   (a key with nothing is left out), read together: one round trip, not one per key
  * @property {(key: string, value: unknown) => Promise<void>} set
- * @property {(prefix: string) => Promise<string[]>} list every key that starts with prefix
+ * @property {(prefix: string) => Promise<string[]>} list every key that starts with prefix, sorted
  * @property {(key: string) => Promise<void>} delete
  * @property {(key: string, change: (current: any | null) => unknown) => Promise<any>} update read, change and
  *   write in one step; resolves to what was written. `change` may run more than once, so it must be pure.
  */
 
-/** Keys are short paths such as daily/2026-11-14/3. No dots, so nothing can climb out of the folder. @param {string} key */
-function assertKey(key) {
+/**
+ * The part of a D1 database this file uses (the shape of the binding, so a test can stand in for it).
+ * @typedef {object} D1Like
+ * @property {(sql: string) => any} prepare
+ * @property {(statements: any[]) => Promise<any[]>} batch
+ */
+
+/** The table the counters are kept in (migrations/0001_stats.sql creates it). */
+export const TABLE = 'stats_kv';
+/** The name of the D1 binding in wrangler.jsonc, and so in the Worker's environment. */
+export const BINDING = 'STATS_DB';
+
+/**
+ * Counting is switched on but there is nowhere to keep the counts (the D1 binding is missing from the project).
+ * The stats endpoints answer 503 and say so in the log; nothing is counted and nothing is written elsewhere.
+ */
+export class StatsStoreUnavailable extends Error {
+	/** @param {string} [message] */
+	constructor(message = 'the counters have no database') {
+		super(message);
+		this.name = 'StatsStoreUnavailable';
+	}
+}
+
+/** Keys are short paths such as daily/2026-11-14/3. No dots, so nothing can climb out of a folder. @param {string} key */
+export function assertKey(key) {
 	if (
 		typeof key !== 'string' ||
 		key.length > 80 ||
@@ -36,158 +64,128 @@ function assertKey(key) {
 
 const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---------------------------------------------------------------------------------------------------------------
-// Files (development, tests, preview)
-// ---------------------------------------------------------------------------------------------------------------
+/** The most bound values one D1 query takes. */
+const MAX_PARAMS = 100;
+
+/** @param {string} text @returns {any | null} the JSON, or null for text that is not (a damaged row reads as empty, and the next write repairs it) */
+function parse(text) {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return null;
+	}
+}
 
 /**
- * @param {string} dir the folder the files live in (created on the first write)
- * @returns {StatsStore}
+ * The smallest string above every string that starts with `prefix`, so a key range can stand in for startsWith.
+ * (Not LIKE: `_` is a key character, and in LIKE it matches any character.) @param {string} prefix
  */
-export function createFileStore(dir) {
-	const root = path.resolve(dir);
-	/** @param {string} key */
-	const fileOf = (key) => {
-		assertKey(key);
-		return path.join(root, ...key.split('/')) + '.json';
-	};
-	/** @type {Map<string, Promise<unknown>>} the tail of each key's queue of writers */
-	const queues = new Map();
-
-	/** @param {string} key */
-	async function read(key) {
-		try {
-			return JSON.parse(await readFile(fileOf(key), 'utf8'));
-		} catch (e) {
-			// A missing file is "nothing yet". A damaged one is treated the same, so the next write repairs it.
-			if (/** @type {any} */ (e)?.code === 'ENOENT' || e instanceof SyntaxError) return null;
-			throw e;
-		}
+function prefixEnd(prefix) {
+	for (let i = prefix.length - 1; i >= 0; i--) {
+		const c = prefix.charCodeAt(i);
+		if (c < 0xffff) return prefix.slice(0, i) + String.fromCharCode(c + 1);
 	}
-	/** @param {string} key @param {unknown} value */
-	async function write(key, value) {
-		const file = fileOf(key);
-		await mkdir(path.dirname(file), { recursive: true });
-		const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
-		await writeFile(tmp, JSON.stringify(value));
-		await rename(tmp, file);
-	}
-	/** One writer at a time per key. @template T @param {string} key @param {() => Promise<T>} job @returns {Promise<T>} */
-	function serial(key, job) {
-		const prev = queues.get(key) ?? Promise.resolve();
-		const run = prev.then(job, job);
-		const tail = run.catch(() => {});
-		queues.set(key, tail);
-		tail.then(() => {
-			if (queues.get(key) === tail) queues.delete(key);
-		});
-		return run;
-	}
-	/** @param {string} from @param {string[]} out */
-	async function walk(from, out) {
-		let entries;
-		try {
-			entries = await readdir(from, { withFileTypes: true });
-		} catch {
-			return;
-		}
-		for (const e of entries) {
-			const full = path.join(from, e.name);
-			if (e.isDirectory()) await walk(full, out);
-			else if (e.name.endsWith('.json'))
-				out.push(path.relative(root, full).slice(0, -'.json'.length).split(path.sep).join('/'));
-		}
-	}
-
-	return {
-		get: (key) => read(key),
-		set: (key, value) => serial(key, () => write(key, value)),
-		async list(prefix) {
-			/** @type {string[]} */
-			const keys = [];
-			await walk(root, keys);
-			return keys.filter((k) => k.startsWith(prefix)).sort();
-		},
-		delete: (key) => serial(key, () => rm(fileOf(key), { force: true })),
-		update: (key, change) =>
-			serial(key, async () => {
-				const next = change(await read(key));
-				await write(key, next);
-				return next;
-			})
-	};
+	return null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Netlify Blobs (production)
+// D1 (production)
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
- * @typedef {(options: { name: string, consistency: 'strong' | 'eventual' }) => any} GetStore
- *   getStore from @netlify/blobs. The Netlify runtime puts the site id and token in the environment, so
- *   the name and the consistency are all it needs.
- */
-
-/**
- * @param {GetStore} getStoreFn
+ * The counters in a D1 table: stats_kv(key TEXT PRIMARY KEY, value TEXT, version INTEGER).
+ *
+ * `update` never takes a lock. It reads the row and its version, runs `change`, and writes back only if the version
+ * is still the one it read (UPDATE ... WHERE key = ? AND version = ?, or INSERT ... ON CONFLICT DO NOTHING for a
+ * row that was not there), then looks at meta.changes: 1 means this write won, 0 means another ping wrote first, so
+ * it reads again and redoes the change on top of theirs. Each try is two queries and the Free plan allows 50
+ * queries a request, so the number of tries is small.
+ *
+ * @param {D1Like} db
  * @param {{ tries?: number, pause?: (ms: number) => Promise<void> }} [options]
  * @returns {StatsStore}
  */
-export function createBlobsStore(getStoreFn, { tries = 10, pause = wait } = {}) {
-	/** @type {'strong' | 'eventual'} */
-	let mode = 'strong';
-	/** @type {{ mode: string, store: any } | null} */
-	let opened = null;
-	const open = () => {
-		if (!opened || opened.mode !== mode)
-			opened = { mode, store: getStoreFn({ name: STORE_NAME, consistency: mode }) };
-		return opened.store;
-	};
-	/**
-	 * Strong reads need an "uncached" address in the environment. If a deploy ever lacks it, Blobs says so with
-	 * a BlobsConsistencyError; fall back to ordinary reads for good rather than failing every ping.
-	 * @template T @param {(store: any) => Promise<T>} op @returns {Promise<T>}
-	 */
-	async function run(op) {
-		try {
-			return await op(open());
-		} catch (e) {
-			if (mode === 'strong' && /** @type {any} */ (e)?.name === 'BlobsConsistencyError') {
-				mode = 'eventual';
-				return op(open());
-			}
-			throw e;
-		}
-	}
+export function createD1Store(db, { tries = 8, pause = wait } = {}) {
+	/** @param {string} sql @param {...unknown} values */
+	const q = (sql, ...values) => db.prepare(sql).bind(...values);
 
 	return {
 		get: async (key) => {
 			assertKey(key);
-			return run((s) => s.get(key, { type: 'json' }));
+			const row = await q(`SELECT value FROM ${TABLE} WHERE key = ?1`, key).first();
+			return row ? parse(row.value) : null;
+		},
+		async getMany(keys) {
+			for (const k of keys) assertKey(k);
+			/** @type {Map<string, any>} */
+			const got = new Map();
+			const unique = [...new Set(keys)];
+			if (!unique.length) return got;
+			// One batch, however many keys: a batch is a single query as far as the Free plan's 50 is concerned.
+			const statements = [];
+			for (let i = 0; i < unique.length; i += MAX_PARAMS) {
+				const part = unique.slice(i, i + MAX_PARAMS);
+				const marks = part.map((_, n) => `?${n + 1}`).join(', ');
+				statements.push(q(`SELECT key, value FROM ${TABLE} WHERE key IN (${marks})`, ...part));
+			}
+			for (const result of await db.batch(statements))
+				for (const row of result.results ?? []) {
+					const v = parse(row.value);
+					if (v != null) got.set(row.key, v);
+				}
+			return got;
 		},
 		set: async (key, value) => {
 			assertKey(key);
-			await run((s) => s.setJSON(key, value));
+			// An upsert that also moves the version on, so an update that read the old value cannot write over this.
+			await q(
+				`INSERT INTO ${TABLE} (key, value) VALUES (?1, ?2)
+				 ON CONFLICT (key) DO UPDATE SET value = excluded.value, version = version + 1`,
+				key,
+				JSON.stringify(value)
+			).run();
 		},
 		list: async (prefix) => {
-			const { blobs } = await run((s) => s.list({ prefix }));
-			return /** @type {{ key: string }[]} */ (blobs).map((b) => b.key).sort();
+			// Every stored key passes assertKey, so a prefix outside its alphabet matches nothing.
+			if (typeof prefix !== 'string' || !/^[a-z0-9_/-]*$/.test(prefix)) return [];
+			const end = prefix ? prefixEnd(prefix) : null;
+			const { results } =
+				prefix === ''
+					? await q(`SELECT key FROM ${TABLE} ORDER BY key`).all()
+					: end === null
+						? await q(`SELECT key FROM ${TABLE} WHERE key >= ?1 ORDER BY key`, prefix).all()
+						: await q(
+								`SELECT key FROM ${TABLE} WHERE key >= ?1 AND key < ?2 ORDER BY key`,
+								prefix,
+								end
+							).all();
+			return /** @type {{ key: string }[]} */ (results ?? []).map((r) => r.key);
 		},
 		delete: async (key) => {
 			assertKey(key);
-			await run((s) => s.delete(key));
+			await q(`DELETE FROM ${TABLE} WHERE key = ?1`, key).run();
 		},
 		async update(key, change) {
 			assertKey(key);
 			for (let attempt = 0; attempt < tries; attempt++) {
-				const got = await run((s) => s.getWithMetadata(key, { type: 'json' }));
-				const next = change(got ? got.data : null);
-				// Write only if nobody wrote since the read (onlyIfMatch with the read's etag, or onlyIfNew when there
-				// was nothing). If another ping won, read again and redo the change on top of theirs.
-				const condition = !got ? { onlyIfNew: true } : got.etag ? { onlyIfMatch: got.etag } : {};
-				const res = await run((s) => s.setJSON(key, next, condition));
-				if (res?.modified !== false) return next;
-				// Full jitter: a random wait up to a ceiling that doubles, so pings that collided do not collide again.
+				const row = await q(`SELECT value, version FROM ${TABLE} WHERE key = ?1`, key).first();
+				const next = change(row ? parse(row.value) : null);
+				const json = JSON.stringify(next);
+				const res = row
+					? await q(
+							`UPDATE ${TABLE} SET value = ?2, version = version + 1 WHERE key = ?1 AND version = ?3`,
+							key,
+							json,
+							row.version
+						).run()
+					: await q(
+							`INSERT INTO ${TABLE} (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO NOTHING`,
+							key,
+							json
+						).run();
+				if (res?.meta?.changes === 1) return next;
+				// Another ping wrote this key first. Full jitter: a random wait up to a ceiling that doubles, so
+				// pings that collided do not collide again.
 				await pause(5 + Math.floor(Math.random() * Math.min(600, 30 * 2 ** attempt)));
 			}
 			throw new Error('stats store busy');
@@ -199,26 +197,51 @@ export function createBlobsStore(getStoreFn, { tries = 10, pause = wait } = {}) 
 // Choosing
 // ---------------------------------------------------------------------------------------------------------------
 
-/** @type {StatsStore | null} */ let blobs = null;
+/** @type {{ db: D1Like, store: StatsStore } | null} */ let d1 = null;
 /** @type {StatsStore | null} */ let files = null;
 
 /**
- * The store for this request. On Netlify the adapter hands the request `platform.context` (the Netlify
- * Functions context), and that is what says "this is Netlify": Blobs is used then. Anywhere else, files under
- * .stats-dev/ (or STATS_DEV_DIR, for a dev server of your own).
- * @param {{ context?: unknown } | undefined} platform
- * @returns {Promise<StatsStore>}
+ * The D1 binding of this Worker, or null when the project has none. It comes from the Worker's environment
+ * (`cloudflare:workers`), the only place an adapter-cloudflare 8 app can read bindings from.
+ * @returns {Promise<D1Like | null>}
  */
-export async function getStatsStore(platform) {
-	if (platform?.context) {
-		if (!blobs) {
-			// Loaded only on Netlify: development and tests never touch the Blobs client.
-			const { getStore } = await import('@netlify/blobs');
-			blobs = createBlobsStore(/** @type {GetStore} */ (getStore));
-		}
-		return blobs;
+async function d1Binding() {
+	try {
+		const { env } = await import('cloudflare:workers');
+		const db = /** @type {Record<string, any>} */ (env)?.[BINDING];
+		return db && typeof db.prepare === 'function' && typeof db.batch === 'function' ? db : null;
+	} catch {
+		return null;
 	}
-	return (files ??= createFileStore(
-		process.env.STATS_DEV_DIR || path.join(process.cwd(), '.stats-dev')
-	));
+}
+
+/**
+ * Whether a store exists to count into: always, outside Cloudflare (files), and on Cloudflare only if the D1
+ * binding is there. Reads nothing and writes nothing, so it is safe to ask while counting is on.
+ */
+export async function hasStatsStore() {
+	return !inWorkerd() || (await d1Binding()) !== null;
+}
+
+/**
+ * The store for this request.
+ *  - On Cloudflare: D1. With no STATS_DB binding it throws StatsStoreUnavailable. It never falls back to files:
+ *    a Worker's disk is gone after the request, and counts that look saved but are not are worse than none.
+ *  - Anywhere else: files under STATS_DEV_DIR, or .stats-dev/ in the working folder.
+ * @returns {Promise<StatsStore>}
+ * @throws {StatsStoreUnavailable}
+ */
+export async function getStatsStore() {
+	if (inWorkerd()) {
+		const db = await d1Binding();
+		if (!db) throw new StatsStoreUnavailable('the STATS_DB binding is missing');
+		if (d1?.db !== db) d1 = { db, store: createD1Store(db) };
+		return d1.store;
+	}
+	if (!files) {
+		// Loaded only outside Cloudflare, so the deployed Worker never touches the file system.
+		const { createFileStore } = await import('./statsFileStore.js');
+		files = createFileStore(process.env.STATS_DEV_DIR || process.cwd() + '/.stats-dev');
+	}
+	return files;
 }

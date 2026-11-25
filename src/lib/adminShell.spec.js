@@ -63,13 +63,36 @@ describe('being found', () => {
 		expect(read('src/routes/admin/+page.svelte')).toMatch(/<meta name="robots" content="noindex/);
 	});
 
-	it('says noindex and no-store in the host headers, for the page and anything under it', () => {
-		const toml = read('netlify.toml');
-		for (const pattern of ['for = "/admin"', 'for = "/admin/*"']) {
-			const block = toml.slice(toml.indexOf(pattern));
-			expect(block.slice(0, 220)).toMatch(/x-robots-tag = "noindex, nofollow"/);
-			expect(block.slice(0, 220)).toMatch(/cache-control = "no-store"/);
+	/**
+	 * The rules of the Pages `_headers` file: a path on a line of its own, then the indented `Name: value` lines
+	 * under it, up to the next path. Comments and blank lines are skipped.
+	 * @returns {Map<string, string[]>}
+	 */
+	function headerRules() {
+		/** @type {Map<string, string[]>} */
+		const rules = new Map();
+		/** @type {string[] | null} */
+		let current = null;
+		for (const line of read('_headers').split('\n')) {
+			if (!line.trim() || line.trim().startsWith('#')) continue;
+			if (/^\s/.test(line)) current?.push(line.trim());
+			else rules.set(line.trim(), (current = []));
 		}
+		return rules;
+	}
+
+	it('says noindex and no-store in the host headers, for the page and anything under it', () => {
+		const rules = headerRules();
+		for (const pattern of ['/admin', '/admin/*']) {
+			expect(rules.get(pattern), pattern).toEqual([
+				'X-Robots-Tag: noindex, nofollow',
+				'Cache-Control: no-store'
+			]);
+		}
+	});
+
+	it('keeps the service worker file re-checked on every visit', () => {
+		expect(headerRules().get('/serviceWorker.js')).toEqual(['Cache-Control: no-cache']);
 	});
 
 	it('is not listed in robots.txt (a disallow would hide the noindex from a crawler, and name the path)', () => {

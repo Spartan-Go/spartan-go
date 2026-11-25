@@ -88,8 +88,9 @@ self.addEventListener('fetch', (e) => {
 	const req = e.request;
 	const url = new URL(req.url);
 	if (req.method !== 'GET' || url.origin !== location.origin) return;
-	// Never cache live data: the calendar feed, the briefing, Ask.
-	if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/.netlify/')) return;
+	// Never cache live data: the calendar feed, the briefing, Ask. /cdn-cgi/ is Cloudflare's own path on every site it
+	// serves (its challenge and trace pages), never part of the app.
+	if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/cdn-cgi/')) return;
 	// The owner's dashboard is never kept for offline use: it is not in PAGES above, and a visit does not copy it
 	// into the cache either (docs/privacy.md says so). Its numbers come from /api/stats, which is skipped just above.
 	if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return;

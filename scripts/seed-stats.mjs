@@ -12,13 +12,14 @@
  *   STATS_ENABLED=1 STATS_KEY=dev-dashboard-key npx vite dev
  * and open /admin, with the key dev-dashboard-key (a key must be at least 16 characters).
  *
- * It never touches real data: it only ever writes plain JSON files in a local folder (it does not even import the
- * Netlify Blobs client), it marks the folder it wrote, it replaces only a folder it marked itself, and it refuses to
- * write into a folder that has other counts in it unless you pass --force.
+ * It never touches real data: it only ever writes plain JSON files in a local folder (it imports only the file store,
+ * never D1 and never wrangler, so it has no way to reach Cloudflare), it refuses to run inside a Cloudflare build,
+ * it marks the folder it wrote, it replaces only a folder it marked itself, and it refuses to write into a folder
+ * that has other counts in it unless you pass --force.
  */
 import { mkdir, readdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { createFileStore } from '#lib/server/statsStore.js';
+import { createFileStore } from '#lib/server/statsFileStore.js';
 import {
 	buildSeed,
 	writeSeed,
@@ -54,8 +55,9 @@ const dir = path.resolve(
 		: process.env.STATS_DEV_DIR || path.join(process.cwd(), '.stats-dev')
 );
 
-if (process.env.NETLIFY === 'true') {
-	console.error('stats:seed only writes to a local folder and will not run on Netlify.');
+// Cloudflare's own build (Pages or Workers Builds) sets one of these. A seed has no business there.
+if (process.env.CF_PAGES || process.env.WORKERS_CI) {
+	console.error('stats:seed only writes to a local folder and will not run in a Cloudflare build.');
 	process.exit(1);
 }
 

@@ -2,11 +2,13 @@
 
 > Historical checklist. Note, 2026-11-14: Gemini was removed from the AI chain by the owner's decision, so API-33, API-35 and API-36 no longer describe it (the free chain is GLM, plus an optional custom provider); BUG-API-03 is fixed in `src/lib/server/llm.js`.
 
+> Note, 2026-11-24: hosting moved to Cloudflare Pages. The checklist was written for the legacy app, which another host served from its own function paths; the items below that named those paths now name the SvelteKit routes that replaced them (`/api/calendar`, `/api/summary`, `/api/ask`), and `_headers` (a Pages file that reaches static files only) replaces the legacy host's header file, so each `/api` route sets its own Cache-Control in code.
+
 > Note, 2026-11-16: the forms, dialogs and content surfaces follow the design system's v19 recipes, so some items below describe the old look. CAL-20: the day's event count is the neutral Label (fill-subtle, ink), not an accent pill. CAL-59: the footer status is a success Badge ("Live", with a check icon) beside the sentence "Synced from the school calendar", not a pill with a glowing dot, and the button reads "Update calendar". AI-02: the briefing tag is a Label. The Ask field is a solid text-field capsule (no glass inside the card), its send button appears only with text, and the answer is bare text with the model name under it, not a tile. The Settings switches are `button role="switch"` with `aria-checked`, and the segmented controls and the accent swatches are radiogroups.
 
 This list is the acceptance gate for the port. The port is not done until every item outside the LEGACY BUGS section passes. Each LEGACY BUG item needs an explicit decision (fix, keep as-is, or drop) recorded against its ID before sign-off. None may be dropped silently.
 
-Unless another file is named, every `src:` line number refers to `legacy/index.html` (1846 lines). Abbreviations: SW = `legacy/serviceWorker.js`, MF = `legacy/manifest.json`, NT = `legacy/netlify.toml`. Function files are under `legacy/netlify/functions/`: `calendar.js`, `summary.js`, `ask.js` and `_llm.js`.
+Unless another file is named, every `src:` line number refers to `legacy/index.html` (1846 lines). Abbreviations: SW = `legacy/serviceWorker.js`, MF = `legacy/manifest.json`, NT = the legacy host's config file (`legacy/`). Function files are in the legacy host's functions folder, also under `legacy/`: `calendar.js`, `summary.js`, `ask.js` and `_llm.js`.
 
 Priorities:
 - **[P0]** a student would notice within a day.
@@ -82,7 +84,7 @@ Priorities:
 - [ ] **PLAT-27 [P0]** The service worker is registered at `/serviceWorker.js` (root scope) after `window.load`, only when supported, and registration errors are swallowed. The port must serve a worker at this same URL, or existing installs keep running the legacy worker.  — src: boot@1843
 - [ ] **PLAT-28 [P1]** The cache name is `spartan-go-v2`. Install precaches `/`, `/index.html`, `/manifest.json`, `/icon.svg` and `/icon-mask.svg`. A failed precache does not block install, and `skipWaiting()` runs straight away.  — src: SW@2-8
 - [ ] **PLAT-29 [P1]** Activate deletes every cache except the current one and calls `clients.claim()`, so a new deploy takes over open tabs without a second reload. The next online load after a deploy shows the new code.  — src: SW@10-18
-- [ ] **PLAT-30 [P0]** Only same-origin GET requests are intercepted. Cross-origin requests and non-GET requests (the summary and ask POSTs) pass straight through. Nothing under `/.netlify/` is intercepted or cached, so calendar, summary and ask are always live, and offline use falls back locally.  — src: SW@21-22
+- [ ] **PLAT-30 [P0]** Only same-origin GET requests are intercepted. Cross-origin requests and non-GET requests (the summary and ask POSTs) pass straight through. Nothing under `/api/` (or Cloudflare's own `/cdn-cgi/`) is intercepted or cached, so calendar, summary and ask are always live, and offline use falls back locally.  — src: SW@21-22
 - [ ] **PLAT-31 [P0]** The worker is network-first. A successful fetch is returned and a copy is cached. When the network fails, the cached copy for that exact URL is served, and otherwise `/index.html`. Offline, the app shell still loads, including through the `/?calendar` and `/?settings` shortcut URLs.  — src: SW@23-31
 
 ### Manifest, icons, install
@@ -100,7 +102,7 @@ Priorities:
 - [ ] **PLAT-35 [P1]** The manifest shortcuts are "Calendar" → `/?calendar` and "Settings" → `/?settings`. Long-pressing the installed app icon and picking one opens that page.  — src: MF@32-43
 
 ### Hosting and deploy
-- [ ] **PLAT-36 [P0]** Netlify serves the site and deploys the functions. The client paths `/.netlify/functions/calendar?id=N` (GET), `/.netlify/functions/summary` (POST JSON) and `/.netlify/functions/ask` (POST JSON) keep working at those exact paths, or the client URLs are updated to match. Legacy uses `publish = "."` and `functions = "netlify/functions"`.  — src: NT@5-7, @1640, @1766
+- [ ] **PLAT-36 [P0]** Cloudflare Pages serves the site and runs the server routes. The client paths `/api/calendar?id=N` (GET), `/api/summary` (POST JSON) and `/api/ask` (POST JSON) replace the legacy host's function paths, and the client URLs were updated to match (the second way this item allows).  — src: NT@5-7, @1640, @1766
 - [ ] **PLAT-37 [P0]** The functions are CommonJS (`require` / `exports.handler`). If the SvelteKit `package.json` sets `"type":"module"`, they must be renamed to `.cjs` or converted, or every function breaks.  — src: ask.js@16,38; summary.js@14,43; calendar.js@112,209
 
 ---
@@ -281,7 +283,7 @@ Priorities:
 - [ ] **AI-26 [P1]** In non-force mode a cache miss renders localBrief straight away, so the card is never empty, then upgrades to the AI version.  — src: loadBrief@1634
 - [ ] **AI-27 [P1]** In force mode the current content (skeleton or the previous text) stays on screen while loading and is not replaced by localBrief first.  — src: loadBrief@1634
 - [ ] **AI-28 [P2]** While loading, `#briefCard` gets `.thinking`: the badge spark spins (1.6s per turn) and the text dims to 62% opacity. The refresh button gets `.spin` and its icon rotates every 900ms. Both states are always cleared when the request finishes, whether it succeeds or fails.  — src: loadBrief@1635-1636, 1650, CSS@627-635
-- [ ] **AI-29 [P0]** The briefing is a POST of the briefContext JSON to `/.netlify/functions/summary` with `Content-Type: application/json`. A `{summary}` response is rendered and written to the cache.  — src: loadBrief@1640-1646
+- [ ] **AI-29 [P0]** The briefing is a POST of the briefContext JSON to `/api/summary` with `Content-Type: application/json`. A `{summary}` response is rendered and written to the cache.  — src: loadBrief@1640-1646
 - [ ] **AI-30 [P1]** On success, every other localStorage key starting with `spartan.brief.` is deleted, so only today's key for the current grade and lunch slot remains.  — src: loadBrief@1645
 - [ ] **AI-31 [P0]** A non-OK status (503 when no model answers), an empty `summary`, a network error, being offline, or `file://` (no fetch is attempted) all render localBrief. Nothing is cached on failure, and the student never sees an error.  — src: loadBrief@1639-1649
 - [ ] **AI-32 [P1]** Clicking refresh (`data-action="brief-refresh"`) calls `loadBrief(true)`, which skips the cache and asks the AI again.  — src: click handler@1808
@@ -295,7 +297,7 @@ Priorities:
 - [ ] **AI-38 [P2]** The first submit unhides the answer box, which fades and slides in (briefIn, 0.4s). It is never hidden again.  — src: askSubmit@1117, CSS .ask-answer@551-552
 - [ ] **AI-39 [P0]** A question askLocal can answer is answered at once in normal text colour, the source label reads "answered instantly", and no request is made.  — src: askSubmit@1118-1119
 - [ ] **AI-40 [P1]** Any other question shows "Thinking…" in grey (`.thinking`, `--text-3`) and clears the source label while the request is in flight.  — src: askSubmit@1120
-- [ ] **AI-41 [P0]** Ask sends a POST of `{question, facts: askFacts()}` to `/.netlify/functions/ask`. An `answer` is shown as plain text (no HTML) and the source label is set to "AI".  — src: askSubmit@1123-1127
+- [ ] **AI-41 [P0]** Ask sends a POST of `{question, facts: askFacts()}` to `/api/ask`. An `answer` is shown as plain text (no HTML) and the source label is set to "AI".  — src: askSubmit@1123-1127
 - [ ] **AI-42 [P0]** A missing answer (503 or 400), a network error, a JSON parse error, or `file://` all show exactly "I couldn't reach the assistant. Try the Calendar tab for that date." with an empty source label. The client never checks `r.ok`; it always parses the JSON.  — src: askSubmit@1128-1132
 
 ### Ask: local answers (askLocal), case-insensitive, in this precedence order
@@ -448,11 +450,11 @@ Priorities:
 - [ ] **CAL-57 [P0]** Event text is HTML-escaped and links are attribute-escaped. Malformed event data makes the click do nothing, silently.  — src: escapeHTML@997, escAttr@1479, click handler@1805 try/catch
 
 ### Live sync status and Update button
-- [ ] **CAL-58 [P0]** At app load, on any page, the client fetches `/.netlify/functions/calendar?id=3`, or `id=2` when `spartan.settings.grade==="middleSchool"`, with `cache:"no-store"`. A grade change syncs again with the other id. There is no periodic re-sync.  — src: syncCalendar@1761-1766, boot@1841, setSetting@1793
+- [ ] **CAL-58 [P0]** At app load, on any page, the client fetches `/api/calendar?id=3`, or `id=2` when `spartan.settings.grade==="middleSchool"`, with `cache:"no-store"`. A grade change syncs again with the other id. There is no periodic re-sync.  — src: syncCalendar@1761-1766, boot@1841, setSetting@1793
 - [ ] **CAL-59 [P0]** On success, `liveEvents`, `liveOverrides` and `liveNotes` are replaced by the response fields (each defaults to `{}`) and `lastSyncOk` is set to true. The footer pill shows a glowing green dot and "Live — synced from the school calendar". The current page re-renders (`rerenderAll`), and the briefing is force-reloaded.  — src: syncCalendar@1768-1771
 - [ ] **CAL-60 [P0]** On failure (an HTTP error including the function's 502, a network error, or bad JSON), the pill disappears with no error state, `lastSyncOk` is false, and all three live maps are reset to `{}` (see BUG-CAL-05). Over `file://` no fetch is attempted and no pill is shown.  — src: syncCalendar@1763-1772
 - [ ] **CAL-61 [P1]** Clicking the Update button disables it and shows "Updating…". When the sync finishes it re-enables and shows "Updated" on success or "Couldn't reach the school calendar" on failure, then reverts to "Update" after 2.8s. A new click clears any pending revert. The button cannot be double-clicked while syncing. **v2.2:** the result is a toast ("Calendar updated", or "Couldn't reach the school calendar. Try again." as an alert); the button shows "Updating…" while it runs and is "Update" otherwise.  — src: refreshCalendarData@1775-1779
-- [ ] **CAL-62 [P1]** Synced data is never stored on the device: there is no localStorage copy and the service worker skips `/.netlify/`. The CDN caches the function response for 30 minutes.  — src: SW@22, NT@10-13
+- [ ] **CAL-62 [P1]** Synced data is never stored on the device: there is no localStorage copy and the service worker skips `/api/`. The Worker keeps the calendar answer in Cloudflare's cache for 30 minutes (the Cache API, keyed by the calendar id alone).  — src: SW@22, NT@10-13
 - [ ] **CAL-63 [P1]** The client never reads the response's `meta`, so provider and error information stay invisible to users.  — src: syncCalendar@1768
 
 ### Theming
@@ -538,10 +540,10 @@ Priorities:
 
 ---
 
-## API: Netlify functions (server contract)
+## API: server routes (server contract)
 
 ### Platform config
-- [ ] **API-01 [P0]** A GET to `/.netlify/functions/calendar` carries `Cache-Control: public, max-age=1800`, set in netlify.toml and by the function itself.  — src: NT@10-13, calendar.js@257
+- [ ] **API-01 [P0]** A GET to `/api/calendar` carries `Cache-Control: public, max-age=1800`, set by the route itself (the `_headers` file only reaches static files).  — src: NT@10-13, calendar.js@257
 
 ### calendar.js: request and fetch
 - [ ] **API-02 [P0]** `GET ?id=<n>` accepts `0` District, `1` LCE, `2` LCHS 7/8, `3` LCHS 9-12, `4` PCR and `5` PCY. A missing or unknown id falls back to `2`, and `meta.id` is then `"2"`.  — src: ALLOWED@20, handler@211
@@ -581,7 +583,7 @@ Priorities:
 - [ ] **API-24 [P1]** Note pattern 1, verbatim: `/(?:early release|early dismissal|dismissal|school ends at|ends at)\s*:?\s*(\d{1,2}:\d{2})\s*([ap])\.?m\.?/i` gives "Early release H:MM AM|PM" ("Early Release 1:05pm" → "Early release 1:05 PM"). When it fails, pattern 2 `/\((\d{1,2}:\d{2})\s*([ap])\.?m\.?\)/i` gives "Dismissal H:MM AM|PM". Notes are extracted from every title whatever its type, and the first note on a day wins.  — src: extractNote@74-77, handler@242,251
 
 ### summary.js
-- [ ] **API-25 [P0]** `POST /.netlify/functions/summary` accepts `{dayName, date, scheduleType, periods[], note, todayEvents[], upcoming[], nextDayOff, lastDay, weekAhead[]}`, all optional. A body that isn't valid JSON is treated as `{}`. With no body, query parameters are used.  — src: handler@43-48, buildPrompt@23
+- [ ] **API-25 [P0]** `POST /api/summary` accepts `{dayName, date, scheduleType, periods[], note, todayEvents[], upcoming[], nextDayOff, lastDay, weekAhead[]}`, all optional. A body that isn't valid JSON is treated as `{}`. With no body, query parameters are used.  — src: handler@43-48, buildPrompt@23
 - [ ] **API-26 [P1]** The prompt lines are emitted in this order, each only when its field is truthy or non-empty:
   - "Today is <dayName> <date>." (always, trimmed)
   - "Schedule: X."
@@ -598,7 +600,7 @@ Priorities:
 - [ ] **API-28 [P0]** The response is `{summary, provider, error, generated}`: 200 when summary is non-null, otherwise 503 with `error:"no provider available"` or the exception message. The headers are Content-Type JSON, ACAO `*`, `Access-Control-Allow-Headers: Content-Type` and `Cache-Control: public, max-age=3600` (see BUG-API-07).  — src: handler@64-78
 
 ### ask.js
-- [ ] **API-29 [P0]** `POST /.netlify/functions/ask` takes `{question, facts}`, falling back to query parameters when there is no body. The question is trimmed and cut to 400 characters, and facts to 20000. An empty or missing question, or an unparseable body, returns 400 `{answer:null, error:"no question"}` with only Content-Type and ACAO `*` headers.  — src: handler@42-53
+- [ ] **API-29 [P0]** `POST /api/ask` takes `{question, facts}`, falling back to query parameters when there is no body. The question is trimmed and cut to 400 characters, and facts to 20000. An empty or missing question, or an unparseable body, returns 400 `{answer:null, error:"no question"}` with only Content-Type and ACAO `*` headers.  — src: handler@42-53
 - [ ] **API-30 [P1]** The prompt, verbatim: "FACTS (authoritative, complete):\n<facts>\n\nQUESTION: <question>\n\nAnswer using only the facts above." The SYSTEM prompt is verbatim at @18-26. The call uses `maxTokens: 700`.  — src: buildPrompt@28-36, SYSTEM@18-26, handler@68
 - [ ] **API-31 [P1]** A reply is accepted when, after stripping outer quotes, it has 3–120 words and ends in `[.!?]`. It is rejected if, with the final punctuation removed, it matches `/\b(is on|are|at|from|until|by|the)\s*\d*$/i`. An accepted answer has quotes stripped and newlines collapsed.  — src: ok@60-65, handler@70
 - [ ] **API-32 [P0]** The response is `{answer, provider, error}`: 200 with an answer, otherwise 503. The headers are Content-Type JSON, ACAO `*`, `Access-Control-Allow-Headers: Content-Type` and `Cache-Control: no-store`.  — src: handler@77-86
@@ -714,7 +716,7 @@ Each item needs a recorded decision before sign-off: fix, keep, or drop.
 - [ ] **BUG-PLAT-06 [P2]** In side mode at 860px or narrower, the top blur band stays at 72px instead of 96px.  — src: CSS@216 vs @262-266
 
 ### Backend
-- [ ] **BUG-API-01 [P0]** `llmClassify` starts at a random offset and walks candidates one after another, ignoring `chat`'s fixed order and batch racing. Six candidates at 9s each can take 54s, far past Netlify's 10s limit, and a timeout loses the whole calendar response, deterministic results included.  — src: calendar.js llmClassify@132-136
+- [ ] **BUG-API-01 [P0]** `llmClassify` starts at a random offset and walks candidates one after another, ignoring `chat`'s fixed order and batch racing. Six candidates at 9s each can take 54s, far past the old host's 10s function limit, and a timeout loses the whole calendar response, deterministic results included.  — src: calendar.js llmClassify@132-136
 - [ ] **BUG-API-02 [P1]** `chat` can also outrun a 10s limit: if batch 1 times out at 9s, batch 2 starts with almost no time left.  — src: _llm.js chat@178-187
 - [ ] **BUG-API-03 [P1]** `LLM_API_KEY` is also in GLM's key list, so a key meant for a custom endpoint is sent to api.z.ai, leaking it to a third party. Without `LLM_BASE_URL`, it is silently used as a GLM key.  — src: _llm.js PROVIDERS@26, llmCandidates@84
 - [ ] **BUG-API-04 [P2]** When `LLM_BASE_URL` and `LLM_API_KEY` are set but `LLM_MODEL` is empty, no custom candidate is added, with no warning.  — src: _llm.js llmCandidates@86

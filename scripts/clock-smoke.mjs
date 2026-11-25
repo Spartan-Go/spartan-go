@@ -3,6 +3,7 @@
  * Browser smoke test for the Home countdown (headless Chrome over the DevTools protocol; Node 24, no packages).
  *
  *   npm run build && npx vite preview --port 4173        # the PRODUCTION build: this is what the test is for
+ *   npm run cf:dev -- --port 4173                        # or the same build in workerd, as Cloudflare Pages runs it
  *   node scripts/clock-smoke.mjs http://localhost:4173
  *   CHROME="/path/to/chrome" CDP_PORT=9333 node scripts/clock-smoke.mjs http://localhost:5173   # the dev server works too
  *

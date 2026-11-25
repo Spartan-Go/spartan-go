@@ -3,6 +3,7 @@
  * the same every time, safe to write and to remove, and the k = 5 rule must be easy to see in them.
  */
 import { describe, it, expect, afterEach } from 'vitest';
+import { spawnSync } from 'node:child_process';
 import { mkdtemp, rm, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -15,7 +16,7 @@ import {
 	CLASS_PLAN,
 	TEACHER_PLAN
 } from './statsSeed.js';
-import { createFileStore } from './statsStore.js';
+import { createFileStore } from './statsFileStore.js';
 import { loadSummary } from './statsService.js';
 import { coerceDaily, topNames } from './stats.js';
 import { ENUMS, K_THRESHOLD } from '#lib/stats-shared.js';
@@ -140,4 +141,46 @@ describe('writing and clearing', () => {
 	function seed() {
 		return buildSeed({ today: TODAY });
 	}
+});
+
+describe('the seed script', () => {
+	const script = path.resolve(import.meta.dirname, '../../../scripts/seed-stats.mjs');
+	/** @param {Record<string, string | undefined>} extra @param {string[]} args */
+	const run = (extra, args) =>
+		spawnSync(process.execPath, [script, ...args], {
+			encoding: 'utf8',
+			// no inherited Cloudflare settings: each case says what it has
+			env: { PATH: process.env.PATH ?? '', ...extra }
+		});
+
+	it('refuses to run inside a Cloudflare build, and writes nothing', async () => {
+		for (const env of /** @type {Record<string, string>[]} */ ([
+			{ CF_PAGES: '1' },
+			{ WORKERS_CI: '1' }
+		])) {
+			const dir = path.join(await tmp(), 'seed');
+			const r = run(env, ['--dir', dir]);
+			expect(r.status).toBe(1);
+			expect(r.stderr).toContain('will not run in a Cloudflare build');
+			await expect(readdir(dir)).rejects.toThrow();
+		}
+	});
+
+	it('writes only plain files into the folder it was given (even with a Cloudflare token around)', async () => {
+		const dir = path.join(await tmp(), 'seed');
+		const r = run({ CLOUDFLARE_API_TOKEN: 'test-token-not-real' }, [
+			'--dir',
+			dir,
+			'--today',
+			'2026-11-14'
+		]);
+		expect(r.status, r.stderr).toBe(0);
+		expect((await readdir(dir)).sort()).toEqual([
+			'.seeded-by-stats-seed',
+			'classes.json',
+			'daily',
+			'teachers.json',
+			'totals'
+		]);
+	});
 });

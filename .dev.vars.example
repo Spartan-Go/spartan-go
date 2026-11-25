@@ -1,0 +1,10 @@
+# Copy this file to .dev.vars (git-ignored) to give `npm run cf:dev` and `npm run dev` settings on this computer.
+# Use made-up values here. Real keys go in Cloudflare (Pages > the project > Settings > Variables and Secrets).
+#
+# The AI key. Without one, Ask and the daily briefing answer 503 and the app falls back to its own answers.
+# ZHIPU_API_KEY=your-glm-key
+#
+# Usage counting (docs/privacy.md). Off unless STATS_ENABLED is exactly 1. STATS_KEY is the dashboard key (/admin),
+# at least 16 characters.
+# STATS_ENABLED=1
+# STATS_KEY=dev-dashboard-key-0123456789

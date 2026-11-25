@@ -16,8 +16,8 @@ students blocked.
 
 | What | How | Why it's free of red tape |
 |---|---|---|
-| Public LCHS calendar | Calendar API + API key, referrer-locked to the Netlify domain | No OAuth, no consent screen, no verification |
-| Notes Q&A ("the NotebookLM thing") — dropped 2026-11-14, no Gemini | Gemini **File API** called from a Netlify Function | API key only. 20 GB/project, 2 GB/file, files kept 48 h, free in all regions |
+| Public LCHS calendar | Calendar API + API key, referrer-locked to the app's own domain (its `*.pages.dev` address, or a custom domain) | No OAuth, no consent screen, no verification |
+| Notes Q&A ("the NotebookLM thing") — dropped 2026-11-14, no Gemini | Gemini **File API** called from a server function | API key only. 20 GB/project, 2 GB/file, files kept 48 h, free in all regions |
 | "Pick my syllabus" file picker | Google Picker + `drive.file` | `drive.file` is **non-sensitive** — no demo video, no scope justification, no CASA |
 
 Gemini File API docs: https://ai.google.dev/gemini-api/docs/files
@@ -127,6 +127,6 @@ time goes.
 - Gemini free-tier RPM/RPD — no longer published; check AI Studio.
 - Whether Classroom scopes label as "Sensitive" vs "Non-sensitive" in the Cloud console. Confirmed
   *not restricted*; verify the exact label by adding them and reading it.
-- Whether a `*.netlify.app` subdomain can satisfy Search Console verification. Budget for a real
+- Whether a `*.pages.dev` subdomain can satisfy Search Console verification. Budget for a real
   domain.
 - Aeries support pages are login-gated; quotes come from indexed excerpts, not a direct fetch.

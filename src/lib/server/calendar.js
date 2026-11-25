@@ -1,6 +1,6 @@
-// @ts-nocheck — ported from the Netlify function (plain JS, untyped).
+// @ts-nocheck — plain JS, untyped (it began as a standalone serverless function).
 // =============================================================================
-// Spartan Go — live calendar sync (Netlify Function)
+// Spartan Go — live calendar sync (server route /api/calendar)
 //
 // Runs SERVER-SIDE, so it dodges the browser CORS block AND the Cloudflare
 // bot-protection that blocks direct browser fetches of the LCUSD HTML pages.
@@ -141,7 +141,7 @@ async function llmClassify(titles) {
 
 	// Raced and deadline-bounded like every other call. This used to walk the
 	// providers one at a time from a random offset, so six slow ones at 9s each
-	// could take 54s — far past Netlify's 10s limit (BUG-API-01).
+	// could take 54s — far past the 10s a function was allowed on the old host (BUG-API-01).
 	const parses = (t) => {
 		try {
 			return !!JSON.parse(t) && typeof JSON.parse(t) === 'object';
@@ -276,8 +276,18 @@ async function fetchFeed(url) {
 	return res.text();
 }
 
+/**
+ * The calendar id a request means: one of the six the school publishes, or 2 (LCHS 7/8) for anything else. Anything
+ * else (a missing id, a made-up one) is the same calendar as 2, and the route's cache treats it so. Only the six
+ * ids count: a name that Object itself has (constructor, __proto__, toString) used to pass for one.
+ * @param {string} requestedId
+ */
+export function calendarId(requestedId) {
+	return Object.hasOwn(ALLOWED, requestedId) ? requestedId : '2';
+}
+
 export async function syncFeed(requestedId) {
-	const id = ALLOWED[requestedId] ? requestedId : '2';
+	const id = calendarId(requestedId);
 	const events = {},
 		overrides = {},
 		notes = {};

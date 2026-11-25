@@ -1,0 +1,23 @@
+# Response headers for Spartan Go on Cloudflare Pages. The adapter copies this file into the build output and adds
+# its own rules for /_app/ (hashed files, cached for a year; see build output). Pages applies these rules to static
+# files ONLY, never to a Worker's answers: every /api route sets its own headers in code. This file must stay in the
+# project root (the adapter refuses one inside static/).
+#
+# The fonts (Quicksand and Nunito) need no rule here. Vite hashes them into /_app/immutable/assets/, and the adapter's
+# rule for /_app/immutable/* ("public, immutable, max-age=31536000") covers them: a new font file has a new name, so a
+# year-long cache is safe. They are same-origin, so no CORS header, and there is no Content-Security-Policy here to
+# widen with a font-src. static/serviceWorker.js keeps them for offline use.
+
+# The worker must always be re-checked, or installed copies can sit on an old one.
+/serviceWorker.js
+  Cache-Control: no-cache
+
+# The owner's dashboard page (/admin): out of search results and never kept by a browser or a proxy. The page also
+# says noindex itself; this header covers a crawler that does not run scripts. The page holds no data and no key.
+/admin
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+
+/admin/*
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store

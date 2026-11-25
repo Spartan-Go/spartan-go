@@ -1,5 +1,5 @@
 import { defineConfig } from 'vitest/config';
-import adapter from '@sveltejs/adapter-netlify';
+import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 
 export default defineConfig({
@@ -10,7 +10,13 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			// Cloudflare Pages (see wrangler.jsonc: pages_build_output_dir). The adapter stays on the 8.x line,
+			// the last one that can build for Pages; 9.x builds for Workers only.
+			// remoteBindings: false means `vite dev` can only ever use local, emulated bindings, never the account's.
+			// Vitest gets no adapter: its Vite plugins would start workerd for every test run.
+			adapter: process.env.VITEST
+				? undefined
+				: adapter({ platformProxy: { remoteBindings: false } })
 		})
 	],
 	test: {

@@ -1,11 +1,13 @@
 // Local dev: loads your AI keys from ~/ai-server/start.sh into the
 // environment, then starts the SvelteKit dev server, so the calendar sync,
-// daily briefing and Ask all work on localhost exactly as on Netlify.
+// daily briefing and Ask all work on localhost as they do when deployed.
 //
 //   node dev-with-keys.js      ->  http://localhost:4180
 //
-// Netlify never runs this file — there the same variables live under
-// Site configuration -> Environment variables.
+// Cloudflare never runs this file — there the same variables are Pages secrets
+// (Settings -> Variables and Secrets). A .dev.vars file next to wrangler.jsonc
+// also works for `npm run dev` (the Cloudflare adapter reads it); variables
+// already in the environment, like the ones loaded here, win over it.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

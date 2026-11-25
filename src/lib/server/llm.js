@@ -1,4 +1,4 @@
-// @ts-nocheck — ported from the Netlify function (plain JS, untyped).
+// @ts-nocheck — plain JS, untyped (it began as a standalone serverless function).
 // =============================================================================
 // Shared LLM layer — used by calendar.js (classification) and summary.js (daily
 // briefing). Every provider speaks the OpenAI /chat/completions shape, so one
@@ -199,7 +199,7 @@ async function chat(prompt, opts) {
 	const ordered = cands;
 	const BATCH = o.batch || 3;
 	// One budget for the whole chain. Each batch used to get a fresh 9s, so a
-	// slow first batch pushed the second past Netlify's 10s limit (BUG-API-02).
+	// slow first batch pushed the second past the old host's 10s function limit (BUG-API-02).
 	const deadline = Date.now() + (o.deadlineMs || 8500);
 	// Zhipu's free tier answers 429 "temporarily overloaded" in ~300ms at busy
 	// hours (probed 2026-11-03: a single request, no concurrency involved), so

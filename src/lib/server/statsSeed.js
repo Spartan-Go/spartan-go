@@ -1,6 +1,6 @@
 /**
  * FAKE usage counts, for trying the owner's dashboard (/admin) without real data. `npm run stats:seed` writes
- * them into the dev file store (.stats-dev/, see scripts/seed-stats.mjs); nothing here can reach Netlify Blobs.
+ * them into the dev file store (.stats-dev/, see scripts/seed-stats.mjs); nothing here can reach D1 or any other database.
  *
  * It simulates about 30 made-up devices over 30 days. Every ping a device "sends" is built, checked with the
  * server's own validatePing (so the seed can never drift from the real schema) and added into the day's counters

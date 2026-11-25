@@ -88,8 +88,8 @@ describe('docs/privacy.md and the screen say the same thing', () => {
 
 	it('covers where it is stored, who can see it, how to turn it off and on, and the limits', () => {
 		for (const needle of [
-			'Netlify Blobs',
-			'`stats`',
+			'Cloudflare D1',
+			'`stats_kv`',
 			'`daily/YYYY-MM-DD/N`',
 			'`totals/N`',
 			'`totals`',
@@ -105,7 +105,10 @@ describe('docs/privacy.md and the screen say the same thing', () => {
 			'What is shared',
 			'ships **OFF**',
 			'Honest limits',
-			'Netlify keeps its own records',
+			'Cloudflare keeps its own records',
+			'The website host',
+			'Cloudflare Web Analytics',
+			'no third-party script',
 			'cannot be removed one by one',
 			'GLM',
 			'not an official school app'

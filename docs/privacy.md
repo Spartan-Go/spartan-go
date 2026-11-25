@@ -2,11 +2,12 @@
 
 For the school's IT team, parents and students. Written in plain English, and checked against the code:
 the sentences marked as "what the app shows" are the same ones the Settings screen shows, and a test fails if
-this page and the screen stop matching. Last updated 16 November 2026, app version 2.3.
+this page and the screen stop matching. Last updated 24 November 2026 (the app moved to Cloudflare hosting), app version 2.3.
 
 Spartan Go is a student-made bell-schedule app for La Cañada High School. It is **not an official school app**.
 It has no accounts and no sign-in. It does not use student records, and nothing in it comes from the school's
-student information system. The schedule and events come from the school's public calendar feed.
+student information system. The schedule and events come from the school's public calendar feed. The website, the server
+code behind it and the usage counters are hosted by Cloudflare: see "4. The website host".
 
 ## The short version
 
@@ -161,7 +162,8 @@ The 5 means 5 counts. The server cannot check that they came from 5 different st
 ### What the server does with a count
 
 It checks the message against the list above, adds it into running totals, and drops it. These are the only things
-stored. They live in Netlify Blobs, in a store named `stats`:
+stored. They live in Cloudflare D1, Cloudflare's database service, in one table named `stats_kv` with a row for each of
+these:
 
 | Stored under            | What it is                                                                                                  |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -203,7 +205,7 @@ Daily counts are deleted after 400 days. The cleanup runs by itself, when a coun
   summary is also `no-store` with no CORS headers so other websites cannot read it, and the app's service worker does not
   save the page for offline use. Before the key is typed the page holds no data and no key. (Like every script on the site,
   the dashboard's code is public: it is the key that is secret.)
-- **Anyone who administers the Netlify site** can read the stored counters directly, including names shared by
+- **Anyone who administers the Cloudflare project and its D1 database** can read the stored counters directly, including names shared by
   fewer than 5 students. The 5-student rule is enforced by what the dashboard and the summary return, not by a lock
   on the store. See "Honest limits".
 - Nobody else. There is no export, no sharing and no third-party analytics.
@@ -222,17 +224,19 @@ a student opens cannot change them.
 
 ### Turning it on and off (for the maker)
 
-Counting ships **OFF**. In Netlify, Site configuration → Environment variables:
+Counting ships **OFF**. In Cloudflare, Workers & Pages → the project → Settings → Variables and Secrets, add these as
+**Secrets**:
 
 | Variable        | Value                                                                              |
 | --------------- | ---------------------------------------------------------------------------------- |
 | `STATS_ENABLED` | `1` turns counting on. Anything else (or not set) means off.                       |
 | `STATS_KEY`     | The dashboard key, at least 16 characters. Make it long and random (for example `openssl rand -hex 24`). Without it, or with a shorter one, the summary cannot be read. |
 
-Then deploy: Netlify applies new variables on the next deploy. To turn counting off, set `STATS_ENABLED` to anything
+Then deploy again: Cloudflare Pages applies new variables and secrets to the next deployment, not to the one already live. To turn counting off, set `STATS_ENABLED` to anything
 other than `1` (or delete it) and deploy again. Phones then send nothing, and the Privacy card says "Not collecting
-right now." The counters already stored stay, and can still be read with the key. To delete them, delete the `stats`
-store in Netlify.
+right now." The counters already stored stay, and can still be read with the key. To delete them, delete the D1 database in the Cloudflare dashboard (and create it again, empty, before turning counting back on).
+If counting is on but the database is not connected to the project, the three stats addresses answer 503 and nothing is
+stored or counted anywhere else.
 
 While off, the server answers every count with an empty 204 reply and does not read it or keep it.
 
@@ -283,7 +287,7 @@ The **Share** card in Settings can make a link containing the student's settings
 is made and kept on the phone. Everything in it is kept after a `#` in the address, and a browser never sends the part after a
 `#` to a website, so when a friend opens a new link its contents are not sent to the app's server. Links made before version
 2.2 kept it after a `?` instead, and a browser does send that: when a friend opens one of those, the whole link, including the
-class names, rooms and teachers inside it, is sent to the website host like any web address, and Netlify's request logs can
+class names, rooms and teachers inside it, is sent to the website host like any web address, and Cloudflare's own records can
 keep it. The app still opens those older links. If the student sends a link to a friend, that is the student's own choice, and
 anyone who has the link can read what is in it.
 
@@ -293,16 +297,34 @@ The app is set in two typefaces, Quicksand and Nunito (both under the SIL Open F
 the same website as the app, in the same place as its code, and the page asks for them by that address. Showing them sends
 nothing to Google Fonts or to any other website: no font, icon or script is fetched from a third party. The service worker
 keeps a copy on the phone, with the rest of the app, so the app looks the same offline. A font file has nothing in it about
-the student, and asking for one tells Netlify what any page request does (see "Honest limits"): nothing more.
+the student, and asking for one tells Cloudflare what any page request does (see "Honest limits"): nothing more.
 
-## 4. Honest limits
+## 4. The website host
+
+The app is hosted on Cloudflare. Cloudflare Pages serves the pages and files, a small Cloudflare Worker runs the server code
+behind Ask, the daily briefing and the school calendar, and the usage counters are kept in Cloudflare D1.
+
+- **What the host necessarily sees.** Like any web host, Cloudflare sees the IP address of every device that connects, the
+  web address it asks for and the browser's user-agent text, because that is how a request reaches the app, and it keeps its
+  own operating records under its own policy. The app does not read, copy or store any of these, and this page cannot speak
+  for Cloudflare's records.
+- **No analytics and no third-party script.** Cloudflare Web Analytics is a setting that, once switched on, makes
+  Cloudflare add a small script to every page. It is **off** and the maker keeps it off. The app itself loads no analytics
+  script, font, icon or other file from any third party. The README lists a check to run after every deploy: the pages
+  must contain no Cloudflare analytics script.
+- **What is cached.** The school calendar the server reads from the school's public feed is kept in Cloudflare's cache for 30
+  minutes, so the feed is not read again for every phone. It is the school's public calendar and holds nothing about a student.
+- **What the counters are.** Exactly what section 1 describes, in one D1 table with nothing else in it. The counters have no
+  connection to the requests that made them.
+
+## 5. Honest limits
 
 - **Counts cannot be removed one by one.** There is no ID, so a count cannot be traced back to a phone, which also means an
   individual student's count (or a class name they shared) cannot be found and deleted. Opting out stops future counts; it does
   not remove past ones from the totals.
 - **Counts are approximate.** Clearing a browser's data makes the phone look new again. One student on two browsers counts as two.
   A new phone is counted from the second day it opens the app, and a phone opened only once is never counted. On a very busy
-  moment a count can be missed, even though counts that arrive together are spread over several files and a count that fails is
+  moment a count can be missed, even though counts that arrive together are spread over several parts and a count that fails is
   tried again. Treat the numbers as a good estimate, not an audit.
 - **Made-up counts can defeat the small-number rules.** Anyone who knows the app's address can send made-up counts, because
   there are no accounts to check, so "at least 5 students" really means 5 counts, not proof of 5 people. Someone who also has the
@@ -311,11 +333,11 @@ the student, and asking for one tells Netlify what any page request does (see "H
   quiet day's settings readable. This is why the dashboard key must stay private, and why the dashboard says so.
 - **Anyone can crowd out names.** The limit of 2,000 names keeps the store small, but sending made-up names fills it, and then the
   names with the fewest students are replaced, real ones included, until the sending stops.
-- **Netlify keeps its own records.** The website host, Netlify, processes every request to the app and keeps its own request logs
-  under its own policy (these can include IP addresses and browser details). The app does not read or store them, and this page
-  cannot speak for them. The AI providers in section 2 are the same.
+- **Cloudflare keeps its own records.** The website host, Cloudflare, processes every request to the app and keeps its own
+  operating records under its own policy (these can include IP addresses and browser details). The app does not read or
+  store them, and this page cannot speak for them. The AI providers in section 2 are the same.
 - **Low-count names are stored.** The 5-student rule limits what the dashboard shows. The stored counters, visible to whoever
-  administers the Netlify site, include names that fewer than 5 students shared.
+  administers the Cloudflare project, include names that fewer than 5 students shared.
 - **Old share links reach the website host.** A share link made before version 2.2 holds the class names, rooms and teachers after
   a `?`, and opening it sends them to the website host (see section 3). New links keep them after a `#`, which is never sent.
 - **The name filter is best effort.** It keeps a class only if every word is a school word, and a teacher only as a title and a

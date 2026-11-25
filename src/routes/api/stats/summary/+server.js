@@ -1,8 +1,8 @@
 import { json } from '@sveltejs/kit';
 import { keyMatches, keyIsUsable, MIN_KEY_CHARS } from '#lib/server/stats.js';
 import { isEnabled, loadSummary } from '#lib/server/statsService.js';
-import { getStatsStore } from '#lib/server/statsStore.js';
-import { STATS_HEADERS, errorKind } from '#lib/server/statsHttp.js';
+import { getStatsStore, StatsStoreUnavailable } from '#lib/server/statsStore.js';
+import { STATS_HEADERS, NO_DATABASE_LINE, errorKind } from '#lib/server/statsHttp.js';
 
 export const prerender = false;
 
@@ -16,10 +16,10 @@ let warned = false;
  * server instance, cannot slow guesses that arrive together, and holds a function open for as long as it lasts;
  * what protects the dashboard is a long random key (STATS_KEY must be at least 16 characters, or it is ignored).
  * A right key gets the summary whether or not collection is switched on (the `collecting` field says which), so
- * the owner can still read the totals after turning it off.
+ * the owner can still read the totals after turning it off. If the project has no database bound, the answer is 503.
  * @type {import('./$types').RequestHandler}
  */
-export async function GET({ request, platform }) {
+export async function GET({ request }) {
 	const expected = process.env.STATS_KEY;
 	if (!keyMatches(request.headers.get('x-stats-key'), expected)) {
 		// Said once, in the server's own log, so the owner can find out why the dashboard is closed. Never in the answer.
@@ -32,9 +32,13 @@ export async function GET({ request, platform }) {
 		return json({ error: 'unauthorized' }, { status: 401, headers: STATS_HEADERS });
 	}
 	try {
-		const summary = await loadSummary(await getStatsStore(platform), { enabled: isEnabled() });
+		const summary = await loadSummary(await getStatsStore(), { enabled: isEnabled() });
 		return json(summary, { headers: STATS_HEADERS });
 	} catch (e) {
+		if (e instanceof StatsStoreUnavailable) {
+			console.error(NO_DATABASE_LINE);
+			return json({ error: 'unavailable' }, { status: 503, headers: STATS_HEADERS });
+		}
 		console.error('stats: could not read the counts (' + errorKind(e) + ')');
 		return json({ error: 'unavailable' }, { status: 500, headers: STATS_HEADERS });
 	}

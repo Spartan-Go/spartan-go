@@ -18,7 +18,11 @@ export async function POST({ request }) {
 		/* handled below */
 	}
 	// Don't spend quota on an empty context — it produced "Today is ." (BUG-API-10).
-	if (!ctx || !ctx.date) return json({ summary: null, error: 'no context' }, { status: 400 });
+	if (!ctx || !ctx.date)
+		return json(
+			{ summary: null, error: 'no context' },
+			{ status: 400, headers: { 'Cache-Control': 'no-store' } }
+		);
 
 	let summary = null,
 		provider = null,
