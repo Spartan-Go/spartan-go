@@ -937,7 +937,7 @@ async function scenario2() {
 		const names = parseJson(now['spartan.names']);
 		check(
 			`2 ${label}: the share's settings and class name are applied`,
-			settings?.accent === 'rose' && settings?.nav === 'top' && names?.PERIOD_1 === 'Shared Class',
+			settings?.accent === 'pink' && settings?.nav === 'top' && names?.PERIOD_1 === 'Shared Class',
 			JSON.stringify({ settings, names })
 		);
 		check(
@@ -972,7 +972,7 @@ async function scenario2() {
 		);
 		await ctx.close();
 	}
-	const shared = { s: { accent: 'rose', nav: 'top' }, n: { PERIOD_1: 'Shared Class' }, m: {} };
+	const shared = { s: { accent: 'pink', nav: 'top' }, n: { PERIOD_1: 'Shared Class' }, m: {} };
 	const code = encodeURIComponent(encodeCode(shared));
 	await run('#import=', `/#import=${code}`, '/');
 	// A link made before 2.2 keeps the raw code after a "?" (the "+" arrives as a space in the oldest ones).
@@ -1370,11 +1370,11 @@ async function scenario5() {
 		[
 			'settings and names',
 			{
-				'spartan.settings': JSON.stringify({ accent: 'rose', nav: 'top', grade: 'highSchool' }),
+				'spartan.settings': JSON.stringify({ accent: 'pink', nav: 'top', grade: 'highSchool' }),
 				'spartan.names': JSON.stringify({ PERIOD_1: 'My Own Class' })
 			}
 		],
-		['only settings', { 'spartan.settings': JSON.stringify({ accent: 'rose' }) }],
+		['only settings', { 'spartan.settings': JSON.stringify({ accent: 'pink' }) }],
 		['only class names', { 'spartan.names': JSON.stringify({ PERIOD_1: 'My Own Class' }) }],
 		[
 			'only rooms and teachers',
@@ -1554,7 +1554,7 @@ async function scenario5() {
 async function scenario6() {
 	console.log('\n6. A forged code that tries to turn sharing on');
 	const forged = codeOf({
-		s: { shareStats: true, shareClasses: true, accent: 'rose' },
+		s: { shareStats: true, shareClasses: true, accent: 'pink' },
 		n: { PERIOD_1: 'Forged' }
 	});
 	{
@@ -1565,7 +1565,7 @@ async function scenario6() {
 		const s = parseJson((await dump(page))['spartan.settings']);
 		check(
 			'6 fresh phone: class names are NOT shared (the default stays off), counting is the default, the rest came',
-			s?.shareClasses === false && s?.shareStats === true && s?.accent === 'rose',
+			s?.shareClasses === false && s?.shareStats === true && s?.accent === 'pink',
 			JSON.stringify(s)
 		);
 		await ctx.close();
@@ -1623,7 +1623,7 @@ async function scenario7() {
 			const ctx = await newContext();
 			const page = await ctx.page();
 			const own = {
-				'spartan.settings': JSON.stringify({ accent: 'rose' }),
+				'spartan.settings': JSON.stringify({ accent: 'pink' }),
 				'spartan.names': JSON.stringify({ PERIOD_1: 'Keep Me' })
 			};
 			if (withData) await seed(page, NEW, own);
@@ -1642,7 +1642,7 @@ async function scenario7() {
 				withData
 					? now['spartan.settings'] === own['spartan.settings'] &&
 							now['spartan.names'] === own['spartan.names']
-					: !('spartan.names' in now) && parseJson(now['spartan.settings'])?.accent !== 'rose'
+					: !('spartan.names' in now) && parseJson(now['spartan.settings'])?.accent !== 'pink'
 			);
 			// A fragment with a broken percent escape makes SvelteKit's own router throw when it looks for an anchor, with
 			// or without anything to do with moving (the control below). The page still loads and the bar is still clean.
@@ -1703,7 +1703,7 @@ async function scenario8(mode) {
 		30000
 	);
 	await page.eval(
-		`localStorage.setItem('spartan.names', JSON.stringify({ PERIOD_1: 'Carried By The Bridge' })); localStorage.setItem('spartan.settings', JSON.stringify({ accent: 'amber' })); true`
+		`localStorage.setItem('spartan.names', JSON.stringify({ PERIOD_1: 'Carried By The Bridge' })); localStorage.setItem('spartan.settings', JSON.stringify({ accent: 'orange' })); true`
 	);
 	const cached = await page.waitFor(
 		`caches.keys().then(async (k) => { let n = 0; for (const name of k) n += (await (await caches.open(name)).keys()).length; return n > 3; })`,
@@ -1876,7 +1876,7 @@ async function scenario10() {
 	// server's fallback. The router has no page for them, so the code must still be cleaned out of the address bar and out
 	// of the history entry, whatever kind of code it is (a moved code, a share code after "#", a share code after "?").
 	const moved = codeOf({ s: { accent: 'teal' }, n: NAMES, m: META });
-	const shared = codeOf({ s: { accent: 'rose' }, n: { PERIOD_1: 'Shared Class Zed' } });
+	const shared = codeOf({ s: { accent: 'pink' }, n: { PERIOD_1: 'Shared Class Zed' } });
 	const kinds = /** @type {[string, string, string][]} */ ([
 		['#moved=', '#moved=' + moved, 'Xylophone'],
 		['#import=', '#import=' + shared, 'Shared Class Zed'],
@@ -2014,7 +2014,7 @@ async function scenario12() {
 		'\n12. Every shape of old bookmark ends on a booted app, with the code applied and a clean address bar and history'
 	);
 	const shareCode = codeOf({
-		s: { accent: 'rose', nav: 'top' },
+		s: { accent: 'pink', nav: 'top' },
 		n: { PERIOD_1: 'Shared Class' },
 		m: {}
 	});
@@ -2066,7 +2066,7 @@ async function scenario12() {
 				kind === 'moved'
 					? names?.PERIOD_1 === NAMES.PERIOD_1 && settings?.accent === 'teal'
 					: names?.PERIOD_1 === 'Shared Class' &&
-							settings?.accent === 'rose' &&
+							settings?.accent === 'pink' &&
 							Object.keys(names ?? {}).length === 1,
 				JSON.stringify({ settings, names }).slice(0, 200)
 			);

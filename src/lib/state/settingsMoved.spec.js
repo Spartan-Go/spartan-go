@@ -220,14 +220,14 @@ describe('when the code is not applied', () => {
 	it('a normal share link in the same address wins, and moved is ignored (but still cleaned from the bar)', async () => {
 		const b = await boot();
 		// What the layout does: the share link first, then moved.
-		const shared = encodeCode({ s: { accent: 'rose' }, n: { PERIOD_3: 'Art' } });
+		const shared = encodeCode({ s: { accent: 'pink' }, n: { PERIOD_3: 'Art' } });
 		const hash = '#import=' + encodeURIComponent(shared) + '&moved=' + codeOf(bring);
 		const shareCode = b.shareCodeFromUrl('', hash);
 		expect(shareCode).not.toBeNull();
 		b.importShared(/** @type {string} */ (shareCode));
 		const r = b.takeMoved(hash, shareCode);
 		expect(r).toEqual({ present: true, applied: false });
-		expect(b.settings.accent).toBe('rose'); // the share link's, not moved's teal
+		expect(b.settings.accent).toBe('pink'); // the share link's, not moved's teal
 		expect(b.settings.nav).toBe('top');
 		expect(b.customNames).toEqual({ PERIOD_3: 'Art' });
 	});
@@ -251,7 +251,7 @@ describe('when the code is not applied', () => {
 	for (const key of OWN_DATA_KEYS) {
 		it(`a browser that already has ${key} is never overwritten`, async () => {
 			const own = JSON.stringify(
-				key === 'spartan.settings' ? { accent: 'rose' } : { PERIOD_1: 'Mine' }
+				key === 'spartan.settings' ? { accent: 'pink' } : { PERIOD_1: 'Mine' }
 			);
 			const b = await boot({ [key]: own });
 			const before = b.store.keys();
@@ -259,7 +259,7 @@ describe('when the code is not applied', () => {
 			expect(r).toEqual({ present: true, applied: false });
 			expect(b.store.keys()).toEqual(before);
 			expect(b.store.getItem(key)).toBe(own);
-			expect(b.settings.accent).toBe(key === 'spartan.settings' ? 'rose' : 'blue');
+			expect(b.settings.accent).toBe(key === 'spartan.settings' ? 'pink' : 'blue');
 			expect(b.customNames.PERIOD_2).toBeUndefined();
 		});
 	}
@@ -529,7 +529,7 @@ describe('the whole way, as the bridge builds it', () => {
 				appearance: 'dark',
 				lunchSlot: 'early',
 				nav: 'side',
-				accent: 'amber',
+				accent: 'orange',
 				notify: false,
 				notifyMin: '2',
 				shareStats: false,
@@ -556,7 +556,7 @@ describe('the whole way, as the bridge builds it', () => {
 			grade: 'middleSchool',
 			appearance: 'dark',
 			nav: 'side',
-			accent: 'amber',
+			accent: 'orange',
 			h24: true,
 			lunchSlot: 'early',
 			notifyMin: '2',

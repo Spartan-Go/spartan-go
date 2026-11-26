@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS } from '#lib/schedule/data.js';
+import { DEFAULT_SETTINGS, ACCENTS } from '#lib/schedule/data.js';
 import { KEYS, OWN_DATA_KEYS, loadJSON, saveJSON, hasAnyStored } from './storage.js';
 
 /**
@@ -15,6 +15,42 @@ import { KEYS, OWN_DATA_KEYS, loadJSON, saveJSON, hasAnyStored } from './storage
  */
 const DEFAULTS = { ...DEFAULT_SETTINGS, shareStats: true, shareClasses: false };
 const PRIVATE_KEYS = ['shareStats', 'shareClasses'];
+
+/**
+ * The values each choice in Settings can have (the same lists the Settings page offers). A code from outside (a share
+ * link, a moved code) is only a string of text anybody can write, so a value that is not in its list is dropped and the
+ * default stays. Without this a hand-made link could save a grade that does not exist, and every later visit to Home
+ * failed to draw (there is no schedule for it).
+ * @type {Record<string, string[]>}
+ */
+const CHOICES = {
+	grade: ['highSchool', 'middleSchool'],
+	appearance: ['system', 'light', 'dark'],
+	lunchSlot: ['auto', 'early', 'late'],
+	nav: ['top', 'side'],
+	accent: Object.keys(ACCENTS),
+	notifyMin: ['2', '5', '10']
+};
+
+/**
+ * The settings of a code with every choice that is not one of the app's own dropped. A reminder lead may arrive as a
+ * number (5 for '5'): it is kept as it came, as it always was.
+ * @param {Record<string, unknown>} s
+ * @returns {Record<string, unknown>}
+ */
+function knownChoices(s) {
+	const out = { ...s };
+	for (const [k, list] of Object.entries(CHOICES)) {
+		if (!Object.hasOwn(out, k)) continue;
+		const v = out[k];
+		const fine =
+			typeof v === 'string'
+				? list.includes(v)
+				: k === 'notifyMin' && typeof v === 'number' && list.includes(String(v));
+		if (!fine) delete out[k];
+	}
+	return out;
+}
 
 /** @type {Settings} */
 export const settings = $state(/** @type {Settings} */ (loadJSON(KEYS.settings, DEFAULTS)));
@@ -97,14 +133,14 @@ function decodeCode(code) {
 
 /**
  * Put a decoded payload into the app (the caller saves it). The settings start again from the defaults plus the payload's
- * (never its two privacy choices), the class names and the rooms are replaced, and a part that is missing or is not an
- * object leaves what is there alone.
+ * (never its two privacy choices, and never a choice the app does not have: see CHOICES), the class names and the rooms
+ * are replaced, and a part that is missing or is not an object leaves what is there alone.
  * @param {any} data
  */
 function applyPayload(data) {
 	if (data.s && typeof data.s === 'object') {
 		// What a phone shares is its owner's choice: a link can carry everything else, never that.
-		const theirs = { ...data.s };
+		const theirs = knownChoices({ ...data.s });
 		for (const k of PRIVATE_KEYS) delete theirs[k];
 		Object.assign(settings, DEFAULT_SETTINGS, theirs);
 	}
