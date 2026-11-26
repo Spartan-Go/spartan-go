@@ -312,6 +312,11 @@ describe('a server that goes quiet', () => {
 			savedAt: 1
 		});
 		const { live, syncCalendar, store, engine, SYNC_TIMEOUT_MS } = await boot({ [KEY]: saved });
+		// The size of the wait is pinned here (the fake clock below moves by whatever it is): longer than the server's
+		// 8 s for the feed plus its 6 s for the optional AI pass, so a healthy answer is never cut off, and short
+		// enough that a quiet connection does not leave the Update button busy for minutes.
+		expect(SYNC_TIMEOUT_MS).toBeGreaterThan(14000);
+		expect(SYNC_TIMEOUT_MS).toBeLessThanOrEqual(30000);
 		vi.useFakeTimers();
 		vi.stubGlobal('fetch', quiet());
 		let result = /** @type {boolean | null} */ (null);
