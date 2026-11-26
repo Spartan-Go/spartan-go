@@ -56,10 +56,24 @@ describe('wrangler.jsonc', () => {
 	it('keeps the project name in one place: no command, script or doc hard-codes it', () => {
 		for (const f of ['package.json', 'scripts/cf-check.mjs', 'vite.config.js'])
 			expect(read(f), f).not.toMatch(/--project-name|pages\.dev/);
-		// the README says <name> wherever the name goes
-		expect(read('README.md')).not.toMatch(/--project-name\s+(?!<name>)[^\s]/);
-		expect(read('README.md')).not.toContain(cfg.name + '.pages.dev');
-		expect(read('README.md')).not.toMatch(/project create (?!<name>)\S/);
+		// The README names the project once, in a `NAME=` line the owner pastes, and every command says "$NAME". (A `<name>` in a
+		// command does not paste: zsh stops with "no such file or directory" and bash quietly uses nothing, so S=https://<name>.pages.dev
+		// tests the wrong address.)
+		const readme = read('README.md');
+		expect(readme).not.toMatch(/--project-name\s+(?!"\$NAME")[^\s]/);
+		expect(readme).not.toContain(cfg.name + '.pages.dev');
+		expect(readme).not.toMatch(/project create (?!"\$NAME")\S/);
+	});
+
+	it('the README sets NAME to the name wrangler.jsonc has, and no command in it holds a <placeholder> that would not paste', () => {
+		const readme = read('README.md');
+		const lines = [...readme.matchAll(/^[ \t]*NAME=(\S+)/gm)].map((m) => m[1]);
+		expect(lines.length).toBeGreaterThanOrEqual(2); // the first-deploy step and the checklist
+		for (const v of lines) expect(v).toBe(cfg.name);
+		// inside every code block: no <angle-bracket> word (a path such as <MM/DD/YYYY> is not in a block)
+		const blocks = [...readme.matchAll(/```[a-z]*\n([\s\S]*?)```/g)].map((m) => m[1]);
+		expect(blocks.length).toBeGreaterThan(5);
+		for (const b of blocks) expect(b).not.toMatch(/<[a-z][a-z -]*>/i);
 	});
 });
 

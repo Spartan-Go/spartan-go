@@ -14,10 +14,8 @@
 
 # The owner's dashboard page (/admin): out of search results and never kept by a browser or a proxy. The page also
 # says noindex itself; this header covers a crawler that does not run scripts. The page holds no data and no key.
+# There is no rule for /admin/anything: that is not a file, so the Worker answers it (a plain 404 page with no data),
+# and a rule here would never apply (measured in the real Pages runtime).
 /admin
-  X-Robots-Tag: noindex, nofollow
-  Cache-Control: no-store
-
-/admin/*
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-store

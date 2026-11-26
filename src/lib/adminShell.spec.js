@@ -81,14 +81,16 @@ describe('being found', () => {
 		return rules;
 	}
 
-	it('says noindex and no-store in the host headers, for the page and anything under it', () => {
-		const rules = headerRules();
-		for (const pattern of ['/admin', '/admin/*']) {
-			expect(rules.get(pattern), pattern).toEqual([
-				'X-Robots-Tag: noindex, nofollow',
-				'Cache-Control: no-store'
-			]);
-		}
+	it('says noindex and no-store in the host headers, for the page', () => {
+		expect(headerRules().get('/admin')).toEqual([
+			'X-Robots-Tag: noindex, nofollow',
+			'Cache-Control: no-store'
+		]);
+	});
+
+	it('has no rule for a path under /admin: Pages applies _headers to static files only, and nothing under /admin is one (a Worker answer), so such a rule would be dead text that promises protection it never gives', () => {
+		expect([...headerRules().keys()].filter((p) => p.startsWith('/admin/'))).toEqual([]);
+		expect(read('README.md')).not.toMatch(/`\/admin\/\*`/);
 	});
 
 	it('keeps the service worker file re-checked on every visit', () => {

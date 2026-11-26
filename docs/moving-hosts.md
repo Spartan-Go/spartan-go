@@ -12,16 +12,19 @@ runs by itself, and the repo never deploys anything.
    steps 1 to 9. The project name is `spartan-go`, so the address is `https://spartan-go.pages.dev`. That name is already in
    `wrangler.jsonc` and the address is already in `bridge/config.json`. One thing is left for you to fill in: the D1 database id
    in `wrangler.jsonc` is the placeholder `REPLACE-WITH-THE-ID-FROM-D1-CREATE` until you run `wrangler d1 create`, and
-   `npm run cf:deploy` refuses to run while it is still there.
+   `npm run cf:deploy` refuses to run while it is still there. Also check that the address wrangler prints is the one in
+   `bridge/config.json`.
 2. **Check the new site.** The README's [After every deploy: the checklist](../README.md#after-every-deploy-the-checklist),
    then the school-network check in step 2 below. Do not go on until all of it is right.
 3. **Keep the old Netlify site exactly as it is, for a while.** Students keep using it, and nothing is deployed to it. Give the new
-   site a day of real use first (the README says what to watch: error 1102 in the deployment tail).
+   site a day of real use first, by you and two or three friends (the README says what to watch: error 1102 in the deployment
+   tail). Get the way back ready now: tag the old app in git and write down which deploy is live on Netlify (step 3 below).
 4. **Build the bridge.** `npm run bridge:build`.
 5. **Draft deploy from a clean folder** to the old Netlify site, and check the draft. Nothing changes for students yet.
-6. **Publish** the same folder to the old Netlify site (`--prod`). This replaces the old app there with the bridge.
+6. **Publish** the same folder to the old Netlify site (`--prod`). This replaces the old app there with the bridge. Only
+   after a day with no error 1102, and with the calendar checks passing from a second network too (step 6 below).
 7. **Check the real old address**: the `curl` lines, then a phone that has used the app.
-8. **If anything is wrong, undo it** ("Undoing it" below puts the old app back).
+8. **If anything is wrong, undo it** ("Undoing it" below puts the old app back, from what you prepared in step 3).
 
 Steps 2 to 7 are written out in full in "The steps, in detail" below, with the same numbers.
 
@@ -86,7 +89,7 @@ deletes it; the new icon comes from adding the new address again.
 | Class names (`spartan.names`)                                                                    | Yes        | The point of the move.                                                                                                                                                      |
 | Rooms and teachers (`spartan.meta`)                                                              | Yes        | Same.                                                                                                                                                                       |
 | Wallpaper                                                                                        | **No**     | A photo can be hundreds of KB. A web address cannot hold it. Students pick it again in Settings.                                                                            |
-| The cached school calendar                                                                       | **No**     | The new address downloads its own within a second. Carrying it would also let someone forge a link that plants fake events.                                                 |
+| The cached school calendar                                                                       | **No**     | The new address downloads its own within a second. Carrying it would also let someone forge a link that plants fake events. A moved student therefore has no saved calendar until that first download works (see step 6). |
 | The briefing cache, the "What's new" record, the usage record                                    | **No**     | They rebuild themselves, or (the usage record) must start fresh because the server is new.                                                                                  |
 | **The owner's dashboard key**                                                                    | **Never**  | It is a secret. It is never put in any web address, ever. The bridge does not read it. (The dashboard keeps it in one tab's session storage anyway, which a new address could not see.) |
 | The browser's permission to send reminders                                                       | No         | A permission belongs to one address. So the Class reminders switch comes over **off** (see "Limits"), and turning it on asks the browser again.                              |
@@ -172,7 +175,17 @@ bar and history. `npm run bridge:e2e:pages` checks all of this against the Pages
 
 The numbers are the checklist's. Step 1 is the README's, so it is not repeated here.
 
-**2. Check the new site.** Open `https://spartan-go.pages.dev` on a phone and a computer. Check Home, Calendar, Settings and
+**2. Check the new site.** First check that the address is yours, because the bridge will send students' class names (after
+the `#`) to it: the address `wrangler` printed when it created the project must be exactly the one in `bridge/config.json`,
+and the page there must be this app:
+
+```bash
+grep newOrigin bridge/config.json                              # the address the bridge sends students to
+curl -s https://spartan-go.pages.dev/ | grep -c 'Spartan Go'   # more than 0: it is this app, not a page somebody else made
+```
+
+If wrangler printed a different address (Cloudflare adds letters when a name is taken), change that one line of
+`bridge/config.json` to it before step 4. Then open the address on a phone and a computer. Check Home, Calendar, Settings and
 `/admin`; make a share link in Settings and open it in a private tab. Then run the README's "After every deploy: the checklist".
 Do not go on until this is right: after step 6 the old site no longer has the app on it.
 
@@ -189,9 +202,27 @@ Do not go on until this is right: after step 6 the old site no longer has the ap
 If the new address is not `https://spartan-go.pages.dev` (a custom domain later), change the one line in
 `bridge/config.json` first.
 
-**3. Keep the old site exactly as it is.** Do not deploy to it and do not change it. Students keep using it, and the new site gets
-a real day of use (the README's note on CPU errors says what to watch). The bridge is the "we moved" note, so there is no
-other note to write.
+**3. Keep the old site exactly as it is, and get the way back ready.** Do not deploy to it and do not change it. Students keep
+using it, and the new site gets a real day of use: you on your own phone and two or three friends you name, with the README's
+tail running (it says what to watch). The bridge is the "we moved" note, so there is no other note to write. While the new
+site has its day, prepare the way back, because after step 6 the old app is no longer on the old address and "Undoing it"
+needs these:
+
+- **Tag the old app in git**, before you merge the move into `main` (it also works after the merge: `57d859c` stays in the history):
+
+  ```bash
+  git tag netlify-last 57d859c
+  git tag --list netlify-last        # must print: netlify-last
+  ```
+
+  `57d859c` is the newest commit that still builds for Netlify (the merged repo cannot: its `netlify.toml` and the Netlify
+  adapter are gone, and the README's only "Deploy" is the Cloudflare one). When this was written the live Netlify site was
+  built from commit `075e021`; `57d859c` adds two small fixes on top of it, both checked and neither deployed. If you push to
+  GitHub, push the tag too (`git push origin netlify-last`), or it stays on this computer.
+- **Write down which deploy is live on Netlify**: open the site, then Deploys, and note the one marked as published (its date
+  and time). Open the menu of an older deploy and check that it offers **Publish deploy**: that is the one-click way back.
+- **If you ever turned counting on at the old address**, open its `/admin` now and write the numbers down. After step 6 that
+  page is gone, and the numbers in Netlify cannot be read by anything else.
 
 **4. Build the bridge.** From the repo folder:
 
@@ -206,22 +237,35 @@ is not `https`. The result is in `bridge-dist/` (not saved in git; it is rebuilt
 old app's build output (a `.netlify` folder with the app's server function, which is set up to answer every path), and the
 Netlify tool may pick it up when it is run from there. If it were uploaded next to the bridge, the old app could keep
 answering paths such as `/calendar` and `/api/calendar`, and the bridge would never be shown for them. A copy of
-`bridge-dist` in an empty folder outside the repo has none of that:
+`bridge-dist` in an empty folder outside the repo has none of that.
+
+Log in to Netlify once (it opens your browser): `npx --yes netlify-cli login`. The site id is on Netlify under Site
+configuration, then Site details ("Site ID"). It is also in `.netlify/state.json` in the repo folder (`siteId`). Replace
+`PASTE-THE-SITE-ID-HERE` below with it (no brackets, no quotes; if you forget, Netlify says it cannot find that site and
+nothing is deployed):
 
 ```bash
+NETLIFY_SITE=PASTE-THE-SITE-ID-HERE
 rm -rf /tmp/spartan-bridge && cp -R bridge-dist /tmp/spartan-bridge
 cd /tmp/spartan-bridge
-npx --yes netlify-cli deploy --dir . --site <the old site's id>
+npx --yes netlify-cli deploy --dir . --site "$NETLIFY_SITE"
 ```
 
-The site id is on Netlify under Site configuration, then Site details ("Site ID"). It is also in `.netlify/state.json` in
-the repo folder (`siteId`). Without `--prod` this makes a **draft**: a private test copy at its own address, which the tool
-prints. It changes nothing for students. Run the `curl` checks of step 7 against that draft address first.
+Without `--prod` this makes a **draft**: a private test copy at its own address, which the tool prints. It changes nothing
+for students. Run the `curl` checks of step 7 against that draft address first.
 
-**6. Publish the same folder:**
+**6. Publish the same folder.** Before you press Enter, all of these must be true:
+
+- The new site has had a day of real use and the deployment tail showed **no error 1102** (the README says why this matters).
+- The README's two calendar lines printed 200 from a **second network** too: a phone on mobile data, not your own Wi-Fi. Run
+  them again just before publishing. A moved student has no saved calendar (it is not carried), so their first load is the
+  cold read, and the old app (and Undo) will not be there to catch a failure.
+- You tested the new address from the school's network (step 2), and you did the preparing in step 3 (the tag, the live deploy
+  written down).
 
 ```bash
-npx --yes netlify-cli deploy --prod --dir . --site <the old site's id>
+# in the same terminal, so NETLIFY_SITE is still set (otherwise set it again, as in step 5)
+npx --yes netlify-cli deploy --prod --dir . --site "$NETLIFY_SITE"
 ```
 
 **Publishing replaces the old Netlify site's content with the bridge.** Read this twice before you press Enter:
@@ -254,6 +298,18 @@ done
 curl -sI "$SITE/api/calendar" | grep -i '^content-type'      # must say text/html, not application/json
 ```
 
+Then the lines that installed icons depend on. The icon cleans itself up only if `/serviceWorker.js` on the old address is
+the bridge's small worker, and not the page that every other address gets (the `_redirects` rule). The old app's own worker
+also says `skipWaiting`, so these lines look for what only the bridge's has:
+
+```bash
+curl -sI "$SITE/serviceWorker.js" | grep -i -E '^content-type|^cache-control'   # javascript, and no-cache
+curl -s  "$SITE/serviceWorker.js" | grep -c 'registration.unregister'          # 1 (the old app's worker has none: 0)
+curl -s  "$SITE/serviceWorker.js" | grep -c "addEventListener('fetch'"         # 0 (the old app's worker answers requests: 1)
+curl -sI "$SITE/manifest.json"    | grep -i '^content-type'                    # json
+curl -s  "$SITE/manifest.json"    | grep -c 'new address'                      # 1 (the bridge's manifest, not the old app's)
+```
+
 Then from a phone. Open the old address, `https://spartan-go.netlify.app`, in a phone browser that has used the app before
 (see the note about looking only, in step 2):
 
@@ -264,19 +320,59 @@ Then from a phone. Open the old address, `https://spartan-go.netlify.app`, in a 
   (the rule in "What the new address does with each path");
 - an old share link (one that has `#import=` or `?import=`) should still apply as a share;
 - if the app is installed on that phone, opening the icon should show "Spartan Go has a new home". Tap **Open the new Spartan
-  Go**, and then add the new address to the Home Screen again.
+  Go**, and then add the new address to the Home Screen again;
+- **on a real iPhone, check the new icon too**: after the settings came over in Safari, add the new address to the Home Screen,
+  open that icon and write down whether the class names and settings are there. Apple's browser engine may give a Home Screen
+  icon its own saved data apart from Safari's, so the new icon could start empty (see "Limits"). Not tested here. If the settings
+  are not there, say so in your announcement ("set the new icon up once") and change the sentence "Your settings come with you"
+  on the installed screen for iPhones (`bridge/index.html`, pinned in `src/lib/bridge/build.spec.js`);
+- on a real Android phone with the app installed, check the icon the same way (an installed app there shares the browser's
+  saved data, so the settings should be there).
 
 ## Undoing it (step 8)
 
-Put the old app back on the old Netlify site with the safe command from the README ("Deploy"), from the repo folder on the
-branch you want to restore:
+Two ways, the first is the quickest. Both put the old app back on the old Netlify site and replace the bridge. Nothing students
+saved is lost either way: it is in their browser, and the bridge never wrote or deleted any of it. Students who were already
+moved keep their copy at the new address.
+
+**The one click: publish the deploy that was live before step 6.** In Netlify, open the site, then Deploys. Find the deploy you
+wrote down in step 3 (the one that was live before the bridge), open it and choose **Publish deploy**. That puts back exactly
+the files and server functions students had. Netlify normally keeps its earlier deploys, but this was not tried here, which is
+why step 3 asks you to check now that **Publish deploy** is offered.
+
+**Or build it again from the tag.** The merged repo cannot build the old app (its `netlify.toml` and the Netlify adapter are gone,
+and the README's only "Deploy" section is the Cloudflare one), so do not run the old command from it. The old app is in git
+under the tag `netlify-last` (step 3). Build it from there, in a separate folder, so your current folder is not touched and no
+old build leftovers can be uploaded:
 
 ```bash
-npx --yes netlify-cli deploy --build --prod
+git worktree add ../spartan-go-old netlify-last      # run in the repo folder; this makes a folder next to it
+cd ../spartan-go-old
+npm ci
+NETLIFY_SITE=PASTE-THE-SITE-ID-HERE                  # the site id from step 5
+npx --yes netlify-cli deploy --build --prod --site "$NETLIFY_SITE"
 ```
 
-That builds the app and replaces the bridge. Nothing students saved is lost either way: it is in their browser, and the
-bridge never wrote or deleted any of it. Students who were already moved keep their copy at the new address.
+That builds the app that is in the tag (not the merged branch) and publishes it over the bridge. It is the command the old
+README gave, with the site named. The build part was tried on 2026-11-26: commit `57d859c` in a fresh folder installs with
+`npm ci` and builds the Netlify app (a `build` folder and the server function). The Netlify deploy itself was not run.
+If you already deleted the old secrets in Netlify ("After it is stable"), the old app comes back without its AI key: Ask would
+use only its own answers until you put the key back, which is why that clean-up waits.
+
+Then check it: the `curl` lines of step 7, but now each `grep -c 'Taking you'` must print **0** (the bridge is gone) and the
+address opens the app. When you are done with the extra folder: `cd` back to the repo and `git worktree remove ../spartan-go-old`.
+
+## After it is stable
+
+A week or more after move day, when you are sure you will not put the old app back (it needs its secrets if you do):
+
+1. **Delete the old secrets in Netlify** (Site configuration, then Environment variables): `GOOGLE_API_KEY`, `GEMINI_API_KEY`
+   and the other keys the old app used. The new site has its own, set in Cloudflare.
+2. **Revoke the Google key at Google.** Treat the Google key the old app used as exposed. Deleting it in Netlify only removes
+   Netlify's copy; the key itself keeps working for anyone who has it until you delete it where you made it (Google AI Studio's
+   API keys page, or Google Cloud's APIs and Services, then Credentials). Nothing uses it any more (the app dropped Gemini on
+   2026-11-14), so deleting it breaks nothing.
+3. Keep the bridge up as long as you can ("How long to keep it").
 
 ## Limits you should know about
 
@@ -285,6 +381,11 @@ bridge never wrote or deleted any of it. Students who were already moved keep th
   browser, but how each phone's Home Screen app opens the "Open the new Spartan Go" link is up to the phone. On some phones it
   opens inside the app's own small browser. That browser may keep its saved data apart from the phone's main browser, so
   the screen says to tap **Copy link** and paste it into the browser instead.
+- **An iPhone Home Screen icon may start empty (not tested).** Apple's browser engine may give an icon on the Home Screen its own
+  saved data, apart from Safari's. The settings come over in Safari when the student opens the new address, but the new icon
+  may begin with nothing saved, so an iPhone student may have to set the icon up once. Installed apps on Android and on a
+  computer use the browser's own saved data and should keep them. No iPhone was available here, so step 7 asks you to try one,
+  and says what to change if the icon is empty.
 - **If the new address is down or blocked, a student sees their browser's own error page (or the host's own error page).** The bridge leaves the old address
   by replacing itself, so there is no card and no link on that error page, and the old app is no longer on the old address.
   Reloading tries again and works as soon as the new address does. A school web filter that blocks `*.pages.dev` would do
@@ -304,7 +405,8 @@ bridge never wrote or deleted any of it. Students who were already moved keep th
   depend on that). This costs the student one tap.
 - **Reminders** (class notifications): the switch comes over **off**, because a browser's permission to send notifications
   belongs to one address and the new address has none yet. A student who used reminders turns the switch on once in Settings
-  (that asks the browser again). Nothing says so on the way: the "settings came over" message does not mention it. A share
+  (that asks the browser again). Nothing says so on the way (the "settings came over" message does not mention it), so say it
+  in your announcement. A share
   link that carries the switch still behaves as it always has (it is not changed by the bridge).
 - **A friend's share link opened first** at the old address is forwarded as a share and so brings the friend's settings; the
   student's own settings are not carried that time. This is what a share link has always done.

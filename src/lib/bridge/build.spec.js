@@ -537,3 +537,150 @@ describe('the end-to-end script (BR-N2)', () => {
 		expect(pkg.scripts['bridge:e2e:pages']).toBe('node scripts/bridge-e2e.mjs --new=pages');
 	});
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The move-day runbook: what the owner is told to type must work from the repo as it will be after the merge, and the
+// warnings that matter must be there (the second review round).
+// ---------------------------------------------------------------------------------------------------------------------
+describe('the runbook can be followed from the merged repo', () => {
+	const doc = readFileSync(path.join(ROOT, 'docs/moving-hosts.md'), 'utf8');
+	const readme = readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+	const flat = doc.replace(/\s+/g, ' ');
+	const flatReadme = readme.replace(/\s+/g, ' ');
+	/** One section of the guide, from its heading to the next one at the same level. @param {string} from @param {string} to */
+	const section = (from, to) => doc.slice(doc.indexOf(from), doc.indexOf(to));
+
+	it('"Undoing it" restores the old app from a tag, or by publishing the deploy that was live, and does not point at a README section that is gone', () => {
+		const undo = section('## Undoing it (step 8)', '## After it is stable');
+		expect(undo.length).toBeGreaterThan(500);
+		expect(undo).toContain('**Publish deploy**');
+		expect(undo).toContain('git worktree add ../spartan-go-old netlify-last');
+		expect(undo).toMatch(/\nnpm ci\n/);
+		expect(undo).toContain('npx --yes netlify-cli deploy --build --prod --site "$NETLIFY_SITE"');
+		// the old wording sent the owner to a README "Deploy" section and the repo folder: neither can restore the old app now
+		expect(undo).not.toMatch(/README \("Deploy"\)/);
+		expect(undo).not.toMatch(/safe command from the README/);
+		expect(undo).not.toMatch(/from the repo folder on the\s+branch/);
+		expect(readme).not.toMatch(/^## Deploy\s*$/m); // there is no such section to point at
+		expect(readme).not.toMatch(/netlify-cli deploy/); // and the README does not give a command that needs a netlify.toml that is gone
+		expect(existsSync(path.join(ROOT, 'netlify.toml'))).toBe(false);
+	});
+
+	it('the tag it needs is made in step 3, with the same name and commit everywhere', () => {
+		expect(doc).toContain('git tag netlify-last 57d859c');
+		expect(readme).toContain('git tag netlify-last 57d859c');
+		const step3 = section('**3. Keep the old site exactly as it is', '**4. Build the bridge.**');
+		expect(step3).toContain('git tag netlify-last 57d859c');
+		expect(step3).toContain('Publish deploy');
+		expect(step3).toMatch(/`\/admin`.*write the numbers down/s); // counting at the old address, read before it is gone
+	});
+
+	it('the commands in the guide and the README paste as they are: no <placeholder> in a code block', () => {
+		for (const [name, t] of [
+			['guide', doc],
+			['README', readme]
+		]) {
+			const blocks = [...t.matchAll(/```[a-z]*\n([\s\S]*?)```/g)].map((m) => m[1]);
+			for (const b of blocks) expect(b, name).not.toMatch(/<[a-z][a-z' -]*>/i);
+		}
+		expect(doc).not.toMatch(/--site <|<the old site's id>/);
+		expect(doc.match(/--site "\$NETLIFY_SITE"/g)?.length).toBeGreaterThanOrEqual(3); // draft, publish, undo
+		expect(doc).toContain('NETLIFY_SITE=PASTE-THE-SITE-ID-HERE');
+	});
+
+	it('says moved students have no saved calendar, and keeps the publish gate: a quiet day, and the calendar lines from a second network', () => {
+		for (const t of [flat, flatReadme]) {
+			expect(t).toMatch(/no saved calendar|with no saved copy/);
+			expect(t).toMatch(/no (error )?1102|no 1102/);
+			expect(t).toMatch(/second network|mobile data/);
+		}
+		const six = section('**6. Publish the same folder.**', '**Publishing replaces');
+		expect(six).toMatch(/no error 1102/);
+		expect(six).toMatch(/second network/);
+		expect(six).toMatch(/again just before publishing/);
+		expect(flat).toContain('Only after a day with no error 1102');
+	});
+
+	it('the README names the right routes for error 1102: the calendar and the dashboard summary, not the static /admin page', () => {
+		expect(flatReadme).toContain(
+			'An error 1102 on `/api/calendar` or `/api/stats/summary` is the sign'
+		);
+		expect(flatReadme).not.toMatch(/1102 on `\/api\/calendar` or `\/admin`/);
+	});
+
+	it('the calendar checklist lines can be run again: "miss" only on the very first request there', () => {
+		expect(flatReadme).toMatch(
+			/x-calendar-cache is "miss" only on the very first request there, otherwise "hit" or "stale"/
+		);
+		expect(flatReadme).toContain('this one must say x-calendar-cache: hit');
+	});
+
+	it('step 7 checks the kill switch icons depend on, with strings only the bridge has (the old worker also says skipWaiting)', () => {
+		const seven = section('**7. Check it.**', '## Undoing it');
+		expect(seven).toContain('curl -sI "$SITE/serviceWorker.js"');
+		expect(seven).toContain("grep -c 'registration.unregister'");
+		expect(seven).toContain(`grep -c "addEventListener('fetch'"`);
+		expect(seven).toContain('curl -sI "$SITE/manifest.json"');
+		expect(seven).toContain("grep -c 'new address'");
+		expect(seven).not.toMatch(/grep -c skipWaiting/);
+		// and they are true of the files the bridge builds: the unregister call is there once, there is no fetch handler
+		const worker = text(good.out, 'serviceWorker.js');
+		expect(worker.split('\n').filter((l) => l.includes('registration.unregister')).length).toBe(1);
+		expect(worker).not.toContain("addEventListener('fetch'");
+		expect(
+			text(good.out, 'manifest.json')
+				.split('\n')
+				.filter((l) => l.includes('new address')).length
+		).toBe(1);
+		// the app's own worker is the opposite on both counts (that is what the other answer, 0 or 1, tells the owner), and it
+		// says skipWaiting too, which is why a count of that word could not tell the two apart
+		const appWorker = readFileSync(path.join(ROOT, 'static/serviceWorker.js'), 'utf8');
+		expect(appWorker).toContain("addEventListener('fetch'");
+		expect(appWorker).not.toContain('registration.unregister');
+		expect(appWorker).toContain('skipWaiting');
+	});
+
+	it('asks for the new address to be checked as yours before the bridge is built, in the README and in the guide', () => {
+		expect(flatReadme).toMatch(
+			/Read the address wrangler prints[\s\S]*bridge\/config\.json[\s\S]*newOrigin/
+		);
+		expect(flatReadme).toMatch(/Cloudflare added letters/);
+		const two = section('**2. Check the new site.**', '**3. Keep the old site');
+		expect(two).toContain('grep newOrigin bridge/config.json');
+		expect(two).toContain("grep -c 'Spartan Go'");
+		expect(doc).toMatch(/address wrangler prints is the one in\s+`bridge\/config.json`/);
+	});
+
+	it('tells the owner to revoke the Google key at Google, not only to delete it in Netlify', () => {
+		const after = section('## After it is stable', '## Limits you should know about');
+		expect(after).toContain('GOOGLE_API_KEY');
+		expect(after).toContain('GEMINI_API_KEY');
+		expect(after).toMatch(/\*\*Revoke the Google key at Google\.\*\*/);
+		expect(after).toMatch(/Deleting it in Netlify only removes\s+Netlify's copy/);
+		expect(flatReadme).toMatch(/does \*\*not\*\* cancel it at Google: revoke the Google key/);
+	});
+
+	it('warns about the iPhone Home Screen icon (not tested), asks for a real check, and says what to change', () => {
+		const limits = section('## Limits you should know about', '## For developers');
+		expect(limits).toMatch(/iPhone Home Screen icon may start empty \(not tested\)/);
+		const seven = section('**7. Check it.**', '## Undoing it');
+		expect(seven).toMatch(/on a real iPhone, check the new icon too/);
+		expect(seven).toMatch(/bridge\/index\.html/);
+	});
+
+	it('closes the small gaps a beginner trips on', () => {
+		// the README: yes at the migration, the secret check, the commit of the database id, the account, counting only after move day
+		expect(flatReadme).toContain(
+			'Wrangler lists the migration and asks you to confirm: answer yes.'
+		);
+		expect(flatReadme).toContain('npx wrangler pages secret list --project-name "$NAME"');
+		expect(flatReadme).toMatch(/Then save the change \(`git add wrangler\.jsonc`/);
+		expect(flatReadme).toMatch(/if you have more than one Cloudflare account/i);
+		expect(flatReadme).toContain('Turn counting on only after move day is done.');
+		// the guide: log in to Netlify, name friends, reminders in the announcement, the old counters read first
+		expect(doc).toContain('npx --yes netlify-cli login');
+		expect(flat).toMatch(/two or three friends/);
+		expect(flat).toContain('so say it in your announcement');
+		expect(flatReadme).toMatch(/write the numbers down first/);
+	});
+});

@@ -393,7 +393,8 @@ states. Nothing is invented: the page draws only what the server returned, and d
 than 5 students again even if one arrived.
 
 - **Private.** Not linked from anywhere in the app, `noindex` in the page and (in `_headers`) in the host's
-  headers for `/admin` and `/admin/*`, not in the service worker's page list, and the worker skips it, so a visit
+  headers for the `/admin` page (a path under it, such as `/admin/x`, is not a file, so the Worker answers it with a
+  plain 404 page that holds no data), not in the service worker's page list, and the worker skips it, so a visit
   is never copied into the offline cache (`src/lib/adminShell.spec.js` fails if any of that is undone). It
   has none of the app's chrome and makes none of the app's calls (no calendar sync, no briefing).
 - **The key** is a password field. After the server accepts it, it is kept in `sessionStorage`
@@ -481,17 +482,32 @@ Things to know first:
 
 Do these once, in order. You need a free Cloudflare account and a terminal in this folder (`npm ci` done).
 
-1. **Pick the name** and put it in `wrangler.jsonc` (`"name"`). It becomes `<name>.pages.dev`.
-2. **Log in** (opens your browser): `npx wrangler login`. Check with `npx wrangler whoami`.
+1. **Pick the name** and put it in `wrangler.jsonc` (`"name"`). It becomes `<name>.pages.dev`. Then, in the terminal you
+   will use for the rest of these steps, save the name once. The commands below say `$NAME` because a `<name>` pasted into a
+   terminal does not work (zsh stops with "no such file or directory", bash quietly uses nothing). Type your own name here if
+   you chose another, and run this line again in every new terminal window:
+
+   ```bash
+   NAME=spartan-go
+   ```
+
+2. **Log in** (opens your browser): `npx wrangler login`. Check with `npx wrangler whoami`: it prints the account you are
+   about to use. If you have more than one Cloudflare account, wrangler may ask which one a command is for: choose your own.
 3. **Create the Pages project** (production branch `main`, Direct Upload):
 
    ```bash
-   npx wrangler pages project create <name> --production-branch main
+   npx wrangler pages project create "$NAME" --production-branch main
    ```
 
    Run this one yourself, in a normal terminal. Wrangler 4.168 notices when an AI coding agent is running it and, for a
    project that does not exist yet, may create a Workers project instead of a Pages one. (It does not do that for a project
    that already exists, and not for a deploy of this build, which holds a `_worker.js`.)
+
+   **Read the address wrangler prints** (it says where the project is available). It must be the address in
+   `bridge/config.json` (`newOrigin`; check with `grep newOrigin bridge/config.json`). The bridge sends students, with their
+   class names after the `#`, to that address and nothing else checks that the address is yours. If the name was taken and
+   Cloudflare added letters, change that one line of `bridge/config.json` to the address wrangler printed before you build
+   the bridge.
 
 4. **Create the database** for the usage counters, and put its id in the config:
 
@@ -502,6 +518,8 @@ Do these once, in order. You need a free Cloudflare account and a terminal in th
    It prints a `database_id`. Open `wrangler.jsonc` and replace `REPLACE-WITH-THE-ID-FROM-D1-CREATE` with it. (Leave the
    binding name `STATS_DB`, the database name and the rest as they are; if wrangler offers to add the binding to your
    config for you, say no, it is already there.) `npm run cf:deploy` refuses to run while the placeholder is still there.
+   Then save the change (`git add wrangler.jsonc`, then `git commit`): the id is not a secret, and without it a fresh copy of
+   the repo cannot deploy.
 
 5. **Make the table** in the real database (`--remote` is the real one, not the local copy):
 
@@ -509,8 +527,11 @@ Do these once, in order. You need a free Cloudflare account and a terminal in th
    npx wrangler d1 migrations apply spartan-go-stats --remote
    ```
 
+   Wrangler lists the migration and asks you to confirm: answer yes.
+
 6. **Set the secrets.** You type each value yourself when wrangler asks (nobody else should ever see them, and they never go in a
-   file or a chat). Add `--project-name <name>` to each command if wrangler asks which project:
+   file or a chat). Wrangler takes the project from `wrangler.jsonc`; if it asks which project anyway, add
+   `--project-name "$NAME"` to the command:
 
    ```bash
    npx wrangler pages secret put ZHIPU_API_KEY      # the free GLM key (without it Ask and the briefing answer 503, and the app uses its own answers)
@@ -518,6 +539,10 @@ Do these once, in order. You need a free Cloudflare account and a terminal in th
    npx wrangler pages secret put STATS_ENABLED      # the value 1
    npx wrangler pages secret put STATS_KEY          # at least 16 characters, long and random: openssl rand -hex 24
    ```
+
+   Check that a secret is there: `npx wrangler pages secret list --project-name "$NAME"` lists the names, never the values.
+   **Turn counting on only after move day is done.** While it is on, your own test phones are counted too, and the only way to
+   clear the numbers again is to delete the rows (`npx wrangler d1 execute STATS_DB --remote --command "DELETE FROM stats_kv"`).
 
    The same thing in the dashboard: Workers & Pages → the project → Settings → Variables and Secrets → Add, and choose the
    Secret (encrypted) type.
@@ -543,10 +568,12 @@ Do these once, in order. You need a free Cloudflare account and a terminal in th
 
 ### After every deploy: the checklist
 
-Replace `<name>` and run these (the `-A` just gives curl a name of its own):
+Run these (the `-A` just gives curl a name of its own). `NAME` is the line from step 1 above: set it again if this is a new
+terminal window.
 
 ```bash
-S=https://<name>.pages.dev
+NAME=spartan-go
+S=https://$NAME.pages.dev
 for p in / /calendar /settings /admin; do curl -s -o /dev/null -w "$p %{http_code}\n" -A spartan-check $S$p; done   # four 200s, no .html in any address
 curl -s -o /dev/null -w "/nope %{http_code}\n" -A spartan-check $S/nope                                          # 404
 curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -A spartan-check $S/calendar.html                      # 308 to .../calendar (an old file-style address)
@@ -555,8 +582,8 @@ curl -sI -A spartan-check $S/admin | grep -i -E "cache-control|x-robots-tag"    
 curl -sI -A spartan-check $S/ | grep -i -E "access-control-allow-origin|x-content-type-options|referrer-policy"   # what Pages adds to static files: seen so far only in the local emulator, so write down what you see
 curl -s -A spartan-check $S/ | grep -c -i -E "cloudflareinsights|data-cf-beacon"                                 # 0: no analytics script (run it again on a custom domain, below)
 curl -s -A spartan-check $S/api/stats/config                                                                     # {"enabled":false} until you turn counting on
-curl -s -D- -o /dev/null -A spartan-check "$S/api/calendar?id=3" | grep -i -E "^HTTP|cache-control|x-calendar"    # 200, x-calendar-cache: miss
-curl -s -D- -o /dev/null -A spartan-check "$S/api/calendar?id=3" | grep -i -E "^HTTP|x-calendar"                  # 200, x-calendar-cache: hit
+curl -s -D- -o /dev/null -A spartan-check "$S/api/calendar?id=3" | grep -i -E "^HTTP|cache-control|x-calendar"    # 200; x-calendar-cache is "miss" only on the very first request there, otherwise "hit" or "stale"
+curl -s -D- -o /dev/null -A spartan-check "$S/api/calendar?id=3" | grep -i -E "^HTTP|x-calendar"                  # 200, and this one must say x-calendar-cache: hit
 curl -s -X POST -H 'content-type: application/json' -A spartan-check -d '{"question":"When is lunch?","facts":"Lunch is at 12:00."}' $S/api/ask   # an answer (with a key set)
 ```
 
@@ -579,12 +606,20 @@ Also check, by hand:
   8 seconds to answer: Cloudflare puts no time limit of its own on that request, so a feed that never answers is treated as
   down (a 502, and the next request tries again).
 
-  **What to watch after the first deploy:** leave `npx wrangler pages deployment tail --project-name <name> --status error`
+  **What to watch after the first deploy:** leave `npx wrangler pages deployment tail --project-name "$NAME" --status error`
   running in a terminal while you and a few friends use the app for a day, and look at the project's metrics in the dashboard.
-  An error 1102 on `/api/calendar` or `/admin` is the sign. A single error right after a deploy is not. **If it keeps
+  An error 1102 on `/api/calendar` or `/api/stats/summary` is the sign (`/admin` itself is a plain file and never runs the
+  Worker; the dashboard's Worker work is the summary). A single error right after a deploy is not. **If it keeps
   happening, the escalation is, in this order:** Workers Paid ($5 a month for the account, 30 seconds of CPU a request), or a
   scheduled job that reads the feed and publishes the calendar as a plain file, so no Worker runs for a student at all (not
   built yet).
+
+  **Students who come through the bridge meet this first.** The bridge does not carry the saved calendar (`spartan.live`), so
+  a moved student's first load at the new address is a cold read with no saved copy to fall back on: if that read fails they
+  see no events until one works (everyone else keeps their saved copy). So do not publish the bridge until the tail has shown
+  no 1102 for a day and the two calendar lines in the checklist have printed 200 from a second network too (a phone on mobile
+  data, not your own Wi-Fi). Run them once more just before you publish: that fills the cache of the data centre nearest you,
+  which is probably the one your students reach.
 
 - **Web Analytics stays off.** In the dashboard, open Web Analytics: no site for this project is listed.
 - **Counting (only if you turned it on):** `/api/stats/config` says `{"enabled":true}`, and after an hour of use `/admin` with
@@ -669,15 +704,24 @@ Pages", above) and how to undo it: `docs/moving-hosts.md`.
   address again sets things up again (or uses the Share card's link, which carries the same things after a `#`).
 - **Keep the old site exactly as it is until the new one is live and checked.** Nothing in this repo changes the old site;
   that is done in Netlify, by you. After that the signpost is the "we moved" note, and it stays up as long as you can keep it.
+- **A moved student starts with no saved calendar.** The saved school calendar is not carried (the new address downloads its
+  own), so the first load is the one the CPU note in the deploy checklist is about: see "Students who come through the bridge
+  meet this first".
 - **The usage counters start from zero.** The old totals stay in the old site's Netlify Blobs store, are not copied, and every
   phone counts as new on the new address (so "first-time installs" counts everyone again). That is the main reason to switch
-  everyone at once, and to choose the final name and a custom domain first.
+  everyone at once, and to choose the final name and a custom domain first. If you ever turned counting on at the old
+  address, open its `/admin` and write the numbers down first: once the bridge replaces the old app nothing can read them.
 - **File-style addresses.** `/index.html`, `/calendar.html`, `/settings.html` and `/admin.html` opened the page on the old Netlify site. On
   Cloudflare they answer a 308 redirect to `/`, `/calendar`, `/settings` and `/admin` (Pages does that for any page file that
   does not run through the Worker; `vite.config.js` lists them, and a test checks the list has every page). Nothing in the app
   or the install manifest uses them. Through the bridge they go to `/`, like any address that is not one of the four pages.
 - **The old site's secrets are not copied.** You set the AI key (and the two counting settings, if you use them) again in
-  Cloudflare (step 6). The old ones can be deleted from Netlify once you are happy.
+  Cloudflare (step 6). The old ones can be deleted from Netlify once you are happy and sure you will not put the old app back.
+  Deleting the Google key there does **not** cancel it at Google: revoke the Google key the old app used at Google as well
+  (`docs/moving-hosts.md`, "After it is stable").
+- **The way back is prepared before the move.** Tag the last commit that builds for Netlify (`git tag netlify-last 57d859c`)
+  and write down which deploy is live on the old Netlify site; the guide's "Undoing it" uses both. The merged repo cannot
+  build the old app by itself: its `netlify.toml` and Netlify adapter are gone.
 
 ## Things that must not change
 
