@@ -492,6 +492,63 @@ describe('syncFeed', () => {
 		});
 		expect((await syncFeed('3')).status).toBe(502);
 	});
+
+	// A 200 that is not a calendar (a bot check or error page the school's server answers with 200, an empty body,
+	// junk) used to come out as a good calendar with no days: cached for 30 minutes and kept for 3 days by the route,
+	// and the phones replaced their saved copy with it.
+	/** @type {[string, string, string][]} */
+	const NOT_A_CALENDAR = [
+		[
+			'an HTML page (a bot check or an error page with status 200)',
+			'<!doctype html><html><body>Just a moment... checking your browser</body></html>',
+			'the feed did not look like a calendar'
+		],
+		['an empty body', '', 'the feed did not look like a calendar'],
+		[
+			'binary junk',
+			String.fromCharCode(...Array.from({ length: 2000 }, (_, i) => (i * 37) % 256)),
+			'the feed did not look like a calendar'
+		],
+		[
+			'a very large body that is not a calendar',
+			'x'.repeat(24 * 1024 * 1024),
+			'the feed did not look like a calendar'
+		],
+		[
+			'a calendar with no events at all',
+			'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n',
+			'the feed had no events'
+		],
+		[
+			'events with no title or no date',
+			feedOf('BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20261119\r\nEND:VEVENT', vevent('No date', '')),
+			'the feed had no events'
+		]
+	];
+	for (const [what, body, why] of NOT_A_CALENDAR)
+		it(`${what} is a 502 that must not be cached, and says so`, async () => {
+			stubFeed(body);
+			const r = await syncFeed('3');
+			expect(r.status).toBe(502);
+			expect(r.cacheControl).toBe('no-store');
+			expect(r.body.meta.error).toBe(why);
+			expect(r.body.events).toEqual({});
+			expect(r.body.overrides).toEqual({});
+			expect(r.body.notes).toEqual({});
+		});
+
+	it('one event is enough: a short feed, and one without the VCALENDAR lines, are still calendars', async () => {
+		for (const body of [
+			feedOf(vevent('Minimum Day', 'DTSTART;VALUE=DATE:20261119')),
+			vevent('Minimum Day', 'DTSTART;VALUE=DATE:20261119')
+		]) {
+			stubFeed(body);
+			const r = await syncFeed('3');
+			expect(r.status).toBe(200);
+			expect(r.cacheControl).toBe('public, max-age=1800');
+			expect(r.body.overrides).toEqual({ '11/19/2026': 'MINIMUM' });
+		}
+	});
 });
 
 describe('syncFeed: a feed that does not answer in time', () => {

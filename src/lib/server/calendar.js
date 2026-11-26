@@ -375,6 +375,17 @@ export async function syncFeed(requestedId) {
 	try {
 		const ics = await fetchFeed(FEED_BASE + id);
 		const parsed = parseICS(ics);
+		// A 200 is not proof of a calendar: a bot check or error page that the school's server answers with 200, an empty
+		// body or junk all used to come out as a good calendar with no days. That answer was cached and sent on, and the
+		// phones replaced their saved copy with it, so assemblies and minimum days vanished (the BUG-CAL-05 failure).
+		// The two feeds the app reads hold hundreds of events, so an answer with none is not a calendar: it takes the
+		// 502 path (never cached, and the phone keeps its saved copy).
+		if (parsed.length === 0)
+			throw new Error(
+				/BEGIN:VCALENDAR/i.test(ics)
+					? 'the feed had no events'
+					: 'the feed did not look like a calendar'
+			);
 
 		// Pass 1 — deterministic rules over every distinct title.
 		const decided = {}; // title -> type

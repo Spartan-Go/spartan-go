@@ -55,13 +55,14 @@ function fakeCaches() {
 }
 
 /**
- * The feed address is fetched through this. `wait` holds the answer for that long, so requests can overlap.
- * @param {{ status?: number, wait?: number }} [o]
+ * The feed address is fetched through this. `wait` holds the answer for that long, so requests can overlap;
+ * `body` is what a 200 carries (the real feed by default).
+ * @param {{ status?: number, wait?: number, body?: string }} [o]
  */
-function stubFeed({ status = 200, wait = 0 } = {}) {
+function stubFeed({ status = 200, wait = 0, body = FEED } = {}) {
 	const fetchFn = vi.fn(async () => {
 		if (wait) await new Promise((r) => setTimeout(r, wait));
-		return new Response(status === 200 ? FEED : 'nope', { status });
+		return new Response(status === 200 ? body : 'nope', { status });
 	});
 	vi.stubGlobal('fetch', fetchFn);
 	return fetchFn;
@@ -166,6 +167,37 @@ describe('GET /api/calendar in the Worker', () => {
 		expect((await get()).status).toBe(200);
 		expect(cache.calls.put).toBe(1);
 	});
+
+	// What a bot check or an error page does: answers 200 and sends something that is not a calendar.
+	/** @type {[string, string][]} */
+	const NOT_A_CALENDAR = [
+		['an HTML page', '<!doctype html><html><body>Just a moment...</body></html>'],
+		['an empty body', ''],
+		['binary junk', String.fromCharCode(...Array.from({ length: 500 }, (_, i) => (i * 37) % 256))],
+		['a calendar with no events', 'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n']
+	];
+	for (const [what, body] of NOT_A_CALENDAR)
+		it(`never keeps ${what} that the feed answers with 200: a 502 with no-store, asked for again next time`, async () => {
+			const feed = stubFeed({ body });
+			const cache = fakeCaches();
+			vi.stubGlobal('caches', cache);
+			const get = await load();
+			const bad = await get();
+			expect(bad.status).toBe(502);
+			expect(bad.headers.get('cache-control')).toBe('no-store');
+			const answer = await bad.json();
+			expect(answer.meta.error).toMatch(/^the feed (did not look like a calendar|had no events)$/);
+			expect(answer.events).toEqual({});
+			expect(cache.calls.put).toBe(0);
+			expect(cache.kept.size).toBe(0);
+			await get();
+			expect(feed).toHaveBeenCalledTimes(2); // nothing was kept, so the feed is asked again
+			stubFeed();
+			const good = await get(); // and when the feed is a calendar again, it is kept
+			expect(good.status).toBe(200);
+			expect(Object.keys((await good.json()).events)).toContain('12/21/2026');
+			expect(cache.calls.put).toBe(1);
+		});
 
 	it('requests that arrive while the feed is being read share that one reading', async () => {
 		const feed = stubFeed({ wait: 30 });
@@ -312,6 +344,30 @@ describe('GET /api/calendar: an answer older than 30 minutes is renewed after th
 		clock(T0 + 31 * MIN + 61 * 1000);
 		await get();
 		expect(feed).toHaveBeenCalledTimes(2);
+	});
+
+	it('a renewal that gets a page that is not a calendar keeps the old answer too, and nothing replaces it', async () => {
+		clock(T0);
+		const cache = fakeCaches();
+		vi.stubGlobal('caches', cache);
+		/** @type {Promise<unknown>[]} */
+		const later = [];
+		const get = await load({ waitUntil: (job) => later.push(job) });
+		stubFeed();
+		const firstText = await (await get()).text();
+
+		clock(T0 + 31 * MIN);
+		const feed = stubFeed({ body: '<html><body>Access denied</body></html>' });
+		const a = await get();
+		expect([a.status, a.headers.get('x-calendar-cache')]).toEqual([200, 'stale']);
+		await Promise.all(later);
+		expect(feed).toHaveBeenCalledTimes(1);
+		expect(cache.calls.put).toBe(1); // the page was not kept
+
+		clock(T0 + 31 * MIN + 30 * 1000);
+		const b = await get();
+		expect(await b.text()).toBe(firstText); // still the calendar, not an empty one
+		expect(feed).toHaveBeenCalledTimes(1);
 	});
 
 	it('where the Worker cannot work after a response, an old answer is read again while the student waits', async () => {
