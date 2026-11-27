@@ -18,7 +18,7 @@
 			"database_name": "spartan-go-stats",
 			// Replace with the id that `npx wrangler d1 create spartan-go-stats` prints (see the README). Until then
 			// `npm run cf:deploy` stops and says so.
-			"database_id": "REPLACE-WITH-THE-ID-FROM-D1-CREATE",
+			"database_id": "c6aee993-85eb-49c1-8d3e-4f5d3a9c8938",
 			// `wrangler pages dev` and `wrangler d1 ... --local` keep the local copy under this name.
 			"preview_database_id": "STATS_DB",
 			"migrations_dir": "migrations"
