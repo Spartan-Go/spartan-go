@@ -493,6 +493,18 @@ describe('syncFeed', () => {
 		expect((await syncFeed('3')).status).toBe(502);
 	});
 
+	it('the error text in a 502 is bounded, whatever the runtime wrote into it (a long redirect chain, say)', async () => {
+		vi.stubGlobal('fetch', async () => {
+			throw new Error(
+				'Too many redirects. ' + 'https://www.lcusd.net/apps/events/ical/?id=3 '.repeat(40)
+			);
+		});
+		const r = await syncFeed('3');
+		expect(r.status).toBe(502);
+		expect(r.body.meta.error.length).toBeLessThanOrEqual(120);
+		expect(r.body.meta.error).toMatch(/^Too many redirects\./);
+	});
+
 	// A 200 that is not a calendar (a bot check or error page the school's server answers with 200, an empty body,
 	// junk) used to come out as a good calendar with no days: cached for 30 minutes and kept for 3 days by the route,
 	// and the phones replaced their saved copy with it.

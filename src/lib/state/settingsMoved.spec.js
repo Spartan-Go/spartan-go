@@ -107,7 +107,7 @@ describe('importing what a student brought', () => {
 	it('applies settings, names and meta like a share link does, and saves them', async () => {
 		const b = await boot();
 		const r = b.takeMoved(movedHash(bring), null);
-		expect(r).toEqual({ present: true, applied: true });
+		expect(r).toMatchObject({ present: true, applied: true });
 		expect(b.settings.grade).toBe('middleSchool');
 		expect(b.settings.accent).toBe('teal');
 		expect(b.settings.nav).toBe('side');
@@ -226,7 +226,7 @@ describe('when the code is not applied', () => {
 		expect(shareCode).not.toBeNull();
 		b.importShared(/** @type {string} */ (shareCode));
 		const r = b.takeMoved(hash, shareCode);
-		expect(r).toEqual({ present: true, applied: false });
+		expect(r).toMatchObject({ present: true, applied: false });
 		expect(b.settings.accent).toBe('pink'); // the share link's, not moved's teal
 		expect(b.settings.nav).toBe('top');
 		expect(b.customNames).toEqual({ PERIOD_3: 'Art' });
@@ -235,7 +235,7 @@ describe('when the code is not applied', () => {
 	it('a share code in the query string wins as well (links made before 2.2)', async () => {
 		const b = await boot();
 		const r = b.takeMoved(movedHash(bring), 'a-share-code-found-in-the-query');
-		expect(r).toEqual({ present: true, applied: false });
+		expect(r).toMatchObject({ present: true, applied: false });
 		expect(b.store.keys()).toEqual([]); // nothing was written
 	});
 
@@ -256,7 +256,7 @@ describe('when the code is not applied', () => {
 			const b = await boot({ [key]: own });
 			const before = b.store.keys();
 			const r = b.takeMoved(movedHash(bring), null);
-			expect(r).toEqual({ present: true, applied: false });
+			expect(r).toMatchObject({ present: true, applied: false });
 			expect(b.store.keys()).toEqual(before);
 			expect(b.store.getItem(key)).toBe(own);
 			expect(b.settings.accent).toBe(key === 'spartan.settings' ? 'pink' : 'blue');
@@ -288,7 +288,7 @@ describe('when the code is not applied', () => {
 	for (const [label, seed] of appsOwn) {
 		it(`${label} does not stop the move, and is left exactly as it was`, async () => {
 			const b = await boot(seed);
-			expect(b.takeMoved(movedHash(bring), null)).toEqual({ present: true, applied: true });
+			expect(b.takeMoved(movedHash(bring), null)).toMatchObject({ present: true, applied: true });
 			expect(b.settings.accent).toBe('teal');
 			expect(b.store.peek('spartan.names')).toEqual(NAMES);
 			expect(b.store.peek('spartan.meta')).toEqual(META);
@@ -298,7 +298,7 @@ describe('when the code is not applied', () => {
 
 	it('an empty share code (`#import=` and nothing after it) is not a share: the moved code still applies', async () => {
 		const b = await boot();
-		expect(b.takeMoved(movedHash(bring), '')).toEqual({ present: true, applied: true });
+		expect(b.takeMoved(movedHash(bring), '')).toMatchObject({ present: true, applied: true });
 		expect(b.settings.accent).toBe('teal');
 	});
 
@@ -332,7 +332,7 @@ describe('when the code is not applied', () => {
 			/** @type {{ present: boolean, applied: boolean } | undefined} */
 			let r;
 			expect(() => (r = b.takeMoved('#moved=' + bad, null))).not.toThrow();
-			expect(r).toEqual({ present: true, applied: false });
+			expect(r).toMatchObject({ present: true, applied: false });
 			expect(b.store.keys()).toEqual([]); // nothing was written
 			expect(b.settings.accent).toBe('blue');
 			expect(b.customNames).toEqual({});
@@ -350,15 +350,18 @@ describe('when the code is not applied', () => {
 			{ s: {}, n: {}, m: { PERIOD_1: { room: 'Q42' } } }
 		]) {
 			const b = await boot();
-			expect(b.takeMoved('#moved=' + codeOf(code), null)).toEqual({ present: true, applied: true });
+			expect(b.takeMoved('#moved=' + codeOf(code), null)).toMatchObject({
+				present: true,
+				applied: true
+			});
 			expect(b.store.keys().length).toBeGreaterThan(0);
 		}
 	});
 
 	it('an address without a moved code does nothing at all', async () => {
 		const b = await boot();
-		expect(b.takeMoved('', null)).toEqual({ present: false, applied: false });
-		expect(b.takeMoved('#privacy', null)).toEqual({ present: false, applied: false });
+		expect(b.takeMoved('', null)).toMatchObject({ present: false, applied: false });
+		expect(b.takeMoved('#privacy', null)).toMatchObject({ present: false, applied: false });
 		expect(b.store.keys()).toEqual([]);
 	});
 
@@ -366,7 +369,7 @@ describe('when the code is not applied', () => {
 		const b = await boot();
 		// The layout passes location.hash; here is what location looks like for ?moved=CODE with no hash.
 		const url = new URL('https://new.example/?moved=' + codeOf(bring));
-		expect(b.takeMoved(url.hash, null)).toEqual({ present: false, applied: false });
+		expect(b.takeMoved(url.hash, null)).toMatchObject({ present: false, applied: false });
 		expect(b.customNames).toEqual({});
 		expect(b.store.keys()).toEqual([]);
 	});
@@ -381,7 +384,7 @@ describe('class reminders come over honest', () => {
 	async function arriveWith(permission, stub = true) {
 		if (stub) vi.stubGlobal('Notification', { permission });
 		const b = await boot();
-		expect(b.takeMoved(movedHash(on), null)).toEqual({ present: true, applied: true });
+		expect(b.takeMoved(movedHash(on), null)).toMatchObject({ present: true, applied: true });
 		return b;
 	}
 
@@ -401,6 +404,47 @@ describe('class reminders come over honest', () => {
 		const b = await arriveWith(undefined, false);
 		expect(b.settings.notify).toBe(false);
 		expect(b.store.peek('spartan.settings').notify).toBe(false);
+	});
+
+	// R10: the student is told. takeMoved says remindersOff so the toast can add one sentence, and only when it is true.
+	it('says so (remindersOff) when reminders were on and came over off', async () => {
+		vi.stubGlobal('Notification', { permission: 'default' });
+		const b = await boot();
+		expect(b.takeMoved(movedHash(on), null)).toEqual({
+			present: true,
+			applied: true,
+			remindersOff: true
+		});
+	});
+
+	it('does not say so when they were off already, when the permission is granted, or when the code brought no settings', async () => {
+		vi.stubGlobal('Notification', { permission: 'default' });
+		let b = await boot();
+		const off = movedHash({ s: { accent: 'teal', notify: false } });
+		expect(b.takeMoved(off, null).remindersOff).toBe(false);
+		vi.stubGlobal('Notification', { permission: 'granted' });
+		b = await boot();
+		expect(b.takeMoved(movedHash(on), null).remindersOff).toBe(false);
+		vi.stubGlobal('Notification', { permission: 'default' });
+		b = await boot();
+		expect(b.takeMoved(movedHash({ n: NAMES }), null).remindersOff).toBe(false);
+	});
+
+	it('a forged notify that is not exactly true (a string, 1) is not reported either', async () => {
+		vi.stubGlobal('Notification', { permission: 'default' });
+		for (const notify of ['true', 1, {}, null]) {
+			const b = await boot();
+			const forged = movedHash({ s: { accent: 'teal', notify } });
+			expect(b.takeMoved(forged, null).remindersOff).toBe(false);
+		}
+	});
+
+	it('the layout adds the sentence only when remindersOff is true, after the pinned first sentence', () => {
+		const layout = readFileSync(new URL('../../routes/+layout.svelte', import.meta.url), 'utf8');
+		expect(layout).toContain("'Your settings came over from the old address.'");
+		expect(layout).toMatch(
+			/moved\.remindersOff\s*\?\s*' Class reminders are off here: turn them on in Settings\.'\s*:\s*''/
+		);
 	});
 
 	it('with the permission already granted at this address it stays on', async () => {
@@ -477,7 +521,7 @@ describe('a code that did not come from the bridge is not trusted further than a
 		const big = movedHash({ s: { accent: 'teal' }, n: many });
 		expect(big.length).toBeGreaterThan(20000);
 		const b = await boot();
-		expect(b.takeMoved(big, null)).toEqual({ present: true, applied: false });
+		expect(b.takeMoved(big, null)).toMatchObject({ present: true, applied: false });
 		expect(b.store.keys()).toEqual([]);
 		expect(b.settings.accent).toBe('blue');
 		expect(b.customNames).toEqual({});
@@ -551,7 +595,7 @@ describe('the whole way, as the bridge builds it', () => {
 		expect(to.hash.startsWith('#moved=')).toBe(true);
 
 		const b = await boot();
-		expect(b.takeMoved(to.hash, null)).toEqual({ present: true, applied: true });
+		expect(b.takeMoved(to.hash, null)).toMatchObject({ present: true, applied: true });
 		expect(b.store.peek('spartan.settings')).toMatchObject({
 			grade: 'middleSchool',
 			appearance: 'dark',

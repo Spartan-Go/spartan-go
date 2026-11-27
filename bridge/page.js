@@ -42,6 +42,7 @@ function copyWithClipboardApi(text) {
 }
 
 function copyWithSelection(text) {
+	var before = document.activeElement;
 	var area = document.createElement('textarea');
 	area.value = text;
 	area.setAttribute('readonly', '');
@@ -61,6 +62,8 @@ function copyWithSelection(text) {
 		ok = false;
 	}
 	document.body.removeChild(area);
+	// The temporary field took the focus: give it back, so a keyboard user is not dropped at the top of the page.
+	if (before && typeof before.focus === 'function') before.focus();
 	return ok ? Promise.resolve() : Promise.reject(new Error('copy refused'));
 }
 

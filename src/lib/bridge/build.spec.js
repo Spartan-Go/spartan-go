@@ -384,6 +384,13 @@ describe("the screen follows the owner's design rules", () => {
 		expect(built).toContain("status.textContent = '';");
 	});
 
+	it('the select-and-copy fallback gives the keyboard focus back to the control that had it', () => {
+		const page = readFileSync(path.join(ROOT, 'bridge/page.js'), 'utf8');
+		const fn = page.match(/function copyWithSelection[\s\S]*?\n\}\n/)?.[0] ?? '';
+		expect(fn).toMatch(/var before = document\.activeElement;/);
+		expect(fn).toMatch(/removeChild\(area\);[\s\S]*before\.focus\(\)/);
+	});
+
 	it('says what the owner asked it to say', () => {
 		expect(html).toContain('<title>Spartan Go has a new home</title>');
 		expect(html).toContain('<h1>Spartan Go has a new home</h1>');

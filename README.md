@@ -22,10 +22,16 @@ address (the bridge)").
 ## Run it
 
 ```bash
-npm install                # Node 24 (the tests use node:sqlite, built into Node 22.13 and later)
-node dev-with-keys.js      # http://localhost:4180, with AI keys loaded
-npm run dev                # http://localhost:5173, without AI (local answers only)
+npm install
+node dev-with-keys.js
+npm run dev
 ```
+
+What each line should print or do:
+
+- `npm install`: Node 24 (the tests use node:sqlite, built into Node 22.13 and later)
+- `node dev-with-keys.js`: Http://localhost:4180, with AI keys loaded
+- `npm run dev`: Http://localhost:5173, without AI (local answers only)
 
 | Script                     | What it does                                                                                                                              |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -411,10 +417,16 @@ and teacher names are planned so the 5-student rule is easy to see: `spanish 2` 
 `ap psychology` has 4 and never appears.
 
 ```bash
-npm run stats:seed                      # write the fake counts (or: -- --dir /some/folder, -- --today 2026-11-14)
-STATS_ENABLED=1 STATS_KEY=dev-dashboard-key npx vite dev     # then open /admin and type dev-dashboard-key
-npm run stats:seed -- --clear           # remove them again (the dashboard shows its empty state)
+npm run stats:seed
+STATS_ENABLED=1 STATS_KEY=dev-dashboard-key npx vite dev
+npm run stats:seed -- --clear
 ```
+
+What each line should print or do:
+
+- `npm run stats:seed`: Write the fake counts (or: -- --dir /some/folder, -- --today 2026-11-14)
+- `STATS_ENABLED=1 STATS_KEY=dev-dashboard-key npx vite dev`: Then open /admin and type dev-dashboard-key
+- `npm run stats:seed -- --clear`: Remove them again (the dashboard shows its empty state)
 
 Use the same `STATS_DEV_DIR` for the seed (`--dir`) and the dev server if you do not want `.stats-dev/`.
 
@@ -518,7 +530,7 @@ Do these once, in order. You need a free Cloudflare account and a terminal in th
    It prints a `database_id`. Open `wrangler.jsonc` and replace `REPLACE-WITH-THE-ID-FROM-D1-CREATE` with it. (Leave the
    binding name `STATS_DB`, the database name and the rest as they are; if wrangler offers to add the binding to your
    config for you, say no, it is already there.) `npm run cf:deploy` refuses to run while the placeholder is still there.
-   Then save the change (`git add wrangler.jsonc`, then `git commit`): the id is not a secret, and without it a fresh copy of
+   Then save the change (`git add wrangler.jsonc`, then `git commit -m "Add the D1 database id"`): the id is not a secret, and without it a fresh copy of
    the repo cannot deploy.
 
 5. **Make the table** in the real database (`--remote` is the real one, not the local copy):
@@ -574,18 +586,32 @@ terminal window.
 ```bash
 NAME=spartan-go
 S=https://$NAME.pages.dev
-for p in / /calendar /settings /admin; do curl -s -o /dev/null -w "$p %{http_code}\n" -A spartan-check $S$p; done   # four 200s, no .html in any address
-curl -s -o /dev/null -w "/nope %{http_code}\n" -A spartan-check $S/nope                                          # 404
-curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -A spartan-check $S/calendar.html                      # 308 to .../calendar (an old file-style address)
-curl -sI -A spartan-check $S/serviceWorker.js | grep -i cache-control                                            # no-cache
-curl -sI -A spartan-check $S/admin | grep -i -E "cache-control|x-robots-tag"                                     # no-store, noindex, nofollow
-curl -sI -A spartan-check $S/ | grep -i -E "access-control-allow-origin|x-content-type-options|referrer-policy"   # what Pages adds to static files: seen so far only in the local emulator, so write down what you see
-curl -s -A spartan-check $S/ | grep -c -i -E "cloudflareinsights|data-cf-beacon"                                 # 0: no analytics script (run it again on a custom domain, below)
-curl -s -A spartan-check $S/api/stats/config                                                                     # {"enabled":false} until you turn counting on
-curl -s -D- -o /dev/null -A spartan-check "$S/api/calendar?id=3" | grep -i -E "^HTTP|cache-control|x-calendar"    # 200; x-calendar-cache is "miss" only on the very first request there, otherwise "hit" or "stale"
-curl -s -D- -o /dev/null -A spartan-check "$S/api/calendar?id=3" | grep -i -E "^HTTP|x-calendar"                  # 200, and this one must say x-calendar-cache: hit
-curl -s -X POST -H 'content-type: application/json' -A spartan-check -d '{"question":"When is lunch?","facts":"Lunch is at 12:00."}' $S/api/ask   # an answer (with a key set)
+for p in / /calendar /settings /admin; do curl -s -o /dev/null -w "$p %{http_code}\n" -A spartan-check $S$p; done
+curl -s -o /dev/null -w "/nope %{http_code}\n" -A spartan-check $S/nope
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -A spartan-check $S/calendar.html
+curl -sI -A spartan-check $S/serviceWorker.js | grep -i cache-control
+curl -sI -A spartan-check $S/admin | grep -i -E "cache-control|x-robots-tag"
+curl -sI -A spartan-check $S/ | grep -i -E "access-control-allow-origin|x-content-type-options|referrer-policy"
+curl -s -A spartan-check $S/ | grep -c -i -E "cloudflareinsights|data-cf-beacon"
+curl -s -A spartan-check $S/api/stats/config; echo
+curl -s -D- -o /dev/null -A spartan-check "$S/api/calendar?id=3" | grep -i -E "^HTTP|cache-control|x-calendar"
+curl -s -D- -o /dev/null -A spartan-check "$S/api/calendar?id=3" | grep -i -E "^HTTP|x-calendar"
+curl -s -X POST -H 'content-type: application/json' -A spartan-check -d '{"question":"When is lunch?","facts":"Lunch is at 12:00."}' $S/api/ask
 ```
+
+What each line should print or do:
+
+- `for p in / /calendar /settings /admin; do curl -s -o /dev/nul...`: Four 200s, no .html in any address
+- `curl -s -o /dev/null -w "/nope %{http_code}\n" -A spartan-che...`: 404
+- `curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -A s...`: 308 to .../calendar (an old file-style address)
+- `curl -sI -A spartan-check $S/serviceWorker.js | grep -i cache...`: No-cache
+- `curl -sI -A spartan-check $S/admin | grep -i -E "cache-contro...`: No-store, noindex, nofollow
+- `curl -sI -A spartan-check $S/ | grep -i -E "access-control-al...`: What Pages adds to static files: seen so far only in the local emulator, so write down what you see
+- `curl -s -A spartan-check $S/ | grep -c -i -E "cloudflareinsig...`: 0: no analytics script (run it again on a custom domain, below)
+- `curl -s -A spartan-check $S/api/stats/config`: {"enabled":false} until you turn counting on
+- `curl -s -D- -o /dev/null -A spartan-check "$S/api/calendar?id...`: 200; x-calendar-cache is "miss" only on the very first request there, otherwise "hit" or "stale"
+- `curl -s -D- -o /dev/null -A spartan-check "$S/api/calendar?id...`: 200, and this one must say x-calendar-cache: hit
+- `curl -s -X POST -H 'content-type: application/json' -A sparta...`: An answer (with a key set)
 
 Also check, by hand:
 
@@ -645,16 +671,16 @@ roll back to an earlier one. Changing a secret or the config needs a new deploy 
 
 Checked against Cloudflare's documentation on 2026-11-24; limits change, so look again before relying on one.
 
-| Limit (Free plan)             | Value                                  | This app                                                                                                                                                                                                                                                                                                    |
-| ----------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Static files (pages, JS, CSS) | Free and unlimited                     | Every page and file, as `_routes.json` keeps them out of the Worker                                                                                                                                                                                                                                         |
-| Worker requests (`/api/*`)    | 100,000 a day, shared with the account | Ask, briefing, calendar and counters. Roughly 1,500 students use a few a day each                                                                                                                                                                                                                           |
-| CPU time per request          | 10 ms                                  | calendar a read 2 to 5 ms warm and 5 to 11 ms cold or renewing, measured in `workerd` only (the one open risk: see above), done after the response when an old answer exists, a cache hit about 1 ms or less; dashboard 2 to 4 ms (more on a busy machine); a ping, Ask and the briefing about 1 ms or less |
-| Subrequests per request       | 50                                     | Ask and briefing at most 9 (the AI), calendar at most 12 with the cache calls                                                                                                                                                                                                                               |
-| D1 queries per request        | 50 (a `batch` counts as one)           | a ping 2 to 8 (25 on the rare day-start clean-up), the dashboard 1                                                                                                                                                                                                                                          |
-| D1 rows written / read a day  | 100,000 / 5,000,000                    | a ping writes 1 to 4 rows                                                                                                                                                                                                                                                                                   |
-| Worker size                   | 64 MiB uncompressed                    | about 0.3 MB (82 KB gzipped)                                                                                                                                                                                                                                                                                |
-| Files in an upload            | 20,000, each 25 MiB at most            | 48 files                                                                                                                                                                                                                                                                                                    |
+| Limit (Free plan)             | Value                                  | This app                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ----------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Static files (pages, JS, CSS) | Free and unlimited                     | Every page and file, as `_routes.json` keeps them out of the Worker                                                                                                                                                                                                                                                                                                                                                   |
+| Worker requests (`/api/*`)    | 100,000 a day, shared with the account | Ask, briefing, calendar and counters. Roughly 1,500 students use a few a day each                                                                                                                                                                                                                                                                                                                                     |
+| CPU time per request          | 10 ms                                  | calendar a read 2 to 5 ms warm and 5 to 11 ms cold or renewing, measured in `workerd` only (the one open risk: see above), done after the response when an old answer exists, a cache hit about 1 ms or less; dashboard 2 to 4 ms warm and, on the first request in a fresh Worker, close to 10 ms (only the owner's `/admin` is affected, and a reload tries again); a ping, Ask and the briefing about 1 ms or less |
+| Subrequests per request       | 50                                     | Ask and briefing at most 9 (the AI), calendar at most 12 with the cache calls                                                                                                                                                                                                                                                                                                                                         |
+| D1 queries per request        | 50 (a `batch` counts as one)           | a ping 2 to 8 (25 on the rare day-start clean-up), the dashboard 1                                                                                                                                                                                                                                                                                                                                                    |
+| D1 rows written / read a day  | 100,000 / 5,000,000                    | a ping writes 1 to 4 rows                                                                                                                                                                                                                                                                                                                                                                                             |
+| Worker size                   | 64 MiB uncompressed                    | about 0.3 MB (82 KB gzipped)                                                                                                                                                                                                                                                                                                                                                                                          |
+| Files in an upload            | 20,000, each 25 MiB at most            | 48 files                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 If you ever outgrow these: Workers Paid is $5 a month for the account, and raises the CPU limit to 30 seconds a request.
 

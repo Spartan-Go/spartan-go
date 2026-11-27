@@ -9,6 +9,10 @@ node_modules
 /bridge-dist
 *.zip
 
+# The Netlify tool's folder on a computer that deployed the old way (site id, the built old server bundle):
+# never part of the code, and the old function inside it is the stale-bundle trap the guide warns about
+.netlify
+
 # Wrangler's local state (the emulated D1 database lives here during `npm run cf:dev`)
 .wrangler
 

@@ -208,7 +208,10 @@ export const MAX_MOVED_CODE_CHARS = 6000;
  * (on). So a `false` is honoured; a `true`, or anything that is not exactly the boolean `false`, is ignored, which means
  * a forged link can never turn sharing on. Class sharing also stays off when counting is off, as it does when the app
  * starts. A malformed code throws before anything is touched.
+ * Returns `remindersOff`: true when the code had Class reminders ON and they came over OFF (no permission here), so the
+ * student can be told.
  * @param {string} code
+ * @returns {{ remindersOff: boolean }}
  */
 export function importMoved(code) {
 	if (code.length > MAX_MOVED_CODE_CHARS) throw new Error('not a moved code: too long');
@@ -238,14 +241,18 @@ export function importMoved(code) {
 	// it says so. A switch that came over "on" with no permission behind it would show on and never fire a reminder, so it
 	// comes over off, and turning it on asks the browser again (enableNotify). The settings the student did not bring are
 	// not touched.
+	let remindersOff = false;
 	if (
 		isObject(data.s) &&
 		(typeof Notification === 'undefined' || Notification.permission !== 'granted')
-	)
+	) {
+		remindersOff = data.s.notify === true;
 		settings.notify = false;
+	}
 	saveSettings();
 	saveNames();
 	saveMeta();
+	return { remindersOff };
 }
 
 /**
@@ -260,20 +267,20 @@ export function importMoved(code) {
  * the history entry even when it was not applied.
  * @param {string} hash location.hash
  * @param {string | null} shareCode what shareCodeFromUrl found
- * @returns {{ present: boolean, applied: boolean }}
+ * @returns {{ present: boolean, applied: boolean, remindersOff: boolean }}
  */
 export function takeMoved(hash, shareCode) {
 	const code = movedCodeFromUrl(hash);
-	if (code === null) return { present: false, applied: false };
+	if (code === null) return { present: false, applied: false, remindersOff: false };
 	// An empty share code (`#import=` and nothing after it) is not a share: importShared rejects it and changes nothing.
 	if ((shareCode !== null && shareCode !== '') || hasAnyStored(OWN_DATA_KEYS))
-		return { present: true, applied: false };
+		return { present: true, applied: false, remindersOff: false };
 	try {
-		importMoved(code);
-		return { present: true, applied: true };
+		const { remindersOff } = importMoved(code);
+		return { present: true, applied: true, remindersOff };
 	} catch {
 		// A malformed code: keep the student's data and say nothing, as a bad share link does.
-		return { present: true, applied: false };
+		return { present: true, applied: false, remindersOff: false };
 	}
 }
 

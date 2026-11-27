@@ -451,7 +451,8 @@ export async function syncFeed(requestedId) {
 			}
 		}
 	} catch (e) {
-		error = String(e.message || e);
+		// Bounded: a runtime error (a redirect chain, say) can carry a long string, and this goes into the 502's body.
+		error = String(e.message || e).slice(0, 120);
 		timedOut = e?.name === 'TimeoutError';
 	}
 	return {

@@ -180,9 +180,14 @@ the `#`) to it: the address `wrangler` printed when it created the project must 
 and the page there must be this app:
 
 ```bash
-grep newOrigin bridge/config.json                              # the address the bridge sends students to
-curl -s https://spartan-go.pages.dev/ | grep -c 'Spartan Go'   # more than 0: it is this app, not a page somebody else made
+grep newOrigin bridge/config.json
+curl -s https://spartan-go.pages.dev/ | grep -c 'Spartan Go'
 ```
+
+What each line should print or do:
+
+- `grep newOrigin bridge/config.json`: The address the bridge sends students to
+- `curl -s https://spartan-go.pages.dev/ | grep -c 'Spartan Go'`: More than 0: it is this app, not a page somebody else made
 
 If wrangler printed a different address (Cloudflare adds letters when a name is taken), change that one line of
 `bridge/config.json` to it before step 4. Then open the address on a phone and a computer. Check Home, Calendar, Settings and
@@ -263,8 +268,9 @@ for students. Run the `curl` checks of step 7 against that draft address first.
 - You tested the new address from the school's network (step 2), and you did the preparing in step 3 (the tag, the live deploy
   written down).
 
+Use the same terminal window as step 5, so `NETLIFY_SITE` is still set (otherwise set it again, as in step 5):
+
 ```bash
-# in the same terminal, so NETLIFY_SITE is still set (otherwise set it again, as in step 5)
 npx --yes netlify-cli deploy --prod --dir . --site "$NETLIFY_SITE"
 ```
 
@@ -291,24 +297,37 @@ come back after it is taken down start empty at the new address.
 instead of the bridge:
 
 ```bash
-SITE=https://spartan-go.netlify.app        # or the draft address
+SITE=https://spartan-go.netlify.app
 for p in / /calendar /settings /admin /api/calendar /api/summary; do
   printf '%-14s' "$p"; curl -s "$SITE$p" | grep -c 'Taking you'
 done
-curl -sI "$SITE/api/calendar" | grep -i '^content-type'      # must say text/html, not application/json
+curl -sI "$SITE/api/calendar" | grep -i '^content-type'
 ```
+
+What each line should print or do:
+
+- `SITE=https://spartan-go.netlify.app`: Or the draft address
+- `curl -sI "$SITE/api/calendar" | grep -i '^content-type'`: Must say text/html, not application/json
 
 Then the lines that installed icons depend on. The icon cleans itself up only if `/serviceWorker.js` on the old address is
 the bridge's small worker, and not the page that every other address gets (the `_redirects` rule). The old app's own worker
 also says `skipWaiting`, so these lines look for what only the bridge's has:
 
 ```bash
-curl -sI "$SITE/serviceWorker.js" | grep -i -E '^content-type|^cache-control'   # javascript, and no-cache
-curl -s  "$SITE/serviceWorker.js" | grep -c 'registration.unregister'          # 1 (the old app's worker has none: 0)
-curl -s  "$SITE/serviceWorker.js" | grep -c "addEventListener('fetch'"         # 0 (the old app's worker answers requests: 1)
-curl -sI "$SITE/manifest.json"    | grep -i '^content-type'                    # json
-curl -s  "$SITE/manifest.json"    | grep -c 'new address'                      # 1 (the bridge's manifest, not the old app's)
+curl -sI "$SITE/serviceWorker.js" | grep -i -E '^content-type|^cache-control'
+curl -s  "$SITE/serviceWorker.js" | grep -c 'registration.unregister'
+curl -s  "$SITE/serviceWorker.js" | grep -c "addEventListener('fetch'"
+curl -sI "$SITE/manifest.json"    | grep -i '^content-type'
+curl -s  "$SITE/manifest.json"    | grep -c 'new address'
 ```
+
+What each line should print or do:
+
+- `curl -sI "$SITE/serviceWorker.js" | grep -i -E '^content-type...`: Javascript, and no-cache
+- `curl -s  "$SITE/serviceWorker.js" | grep -c 'registration.unr...`: 1 (the old app's worker has none: 0)
+- `curl -s  "$SITE/serviceWorker.js" | grep -c "addEventListener...`: 0 (the old app's worker answers requests: 1)
+- `curl -sI "$SITE/manifest.json"    | grep -i '^content-type'`: Json
+- `curl -s  "$SITE/manifest.json"    | grep -c 'new address'`: 1 (the bridge's manifest, not the old app's)
 
 Then from a phone. Open the old address, `https://spartan-go.netlify.app`, in a phone browser that has used the app before
 (see the note about looking only, in step 2):
@@ -346,12 +365,17 @@ under the tag `netlify-last` (step 3). Build it from there, in a separate folder
 old build leftovers can be uploaded:
 
 ```bash
-git worktree add ../spartan-go-old netlify-last      # run in the repo folder; this makes a folder next to it
+git worktree add ../spartan-go-old netlify-last
 cd ../spartan-go-old
 npm ci
-NETLIFY_SITE=PASTE-THE-SITE-ID-HERE                  # the site id from step 5
+NETLIFY_SITE=PASTE-THE-SITE-ID-HERE
 npx --yes netlify-cli deploy --build --prod --site "$NETLIFY_SITE"
 ```
+
+What each line should print or do:
+
+- `git worktree add ../spartan-go-old netlify-last`: Run in the repo folder; this makes a folder next to it
+- `NETLIFY_SITE=PASTE-THE-SITE-ID-HERE`: The site id from step 5
 
 That builds the app that is in the tag (not the merged branch) and publishes it over the bridge. It is the command the old
 README gave, with the site named. The build part was tried on 2026-11-26: commit `57d859c` in a fresh folder installs with

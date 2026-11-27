@@ -206,7 +206,12 @@
 				});
 		// After the first paint, so the message's own timer starts when the student can see it.
 		if (moved.applied)
-			showToast('Your settings came over from the old address.', { icon: 'check' });
+			showToast(
+				'Your settings came over from the old address.' +
+					// Reminders cannot come over switched on: a browser's permission belongs to one address.
+					(moved.remindersOff ? ' Class reminders are off here: turn them on in Settings.' : ''),
+				{ icon: 'check' }
+			);
 		// Same URL as before the port: installed copies already have a worker
 		// registered here, and a different path would leave the old one in charge.
 		// The app boots from async modules, so `load` has usually fired by now

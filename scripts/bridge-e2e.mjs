@@ -1975,6 +1975,17 @@ async function scenario11() {
 		await seed(page, OLD, data);
 		await page.goto(OLD + '/settings');
 		check(`11 ${label}: ends on the new address`, await appReady(page), await page.url());
+		// The student is told when a reminder switch they had ON came over OFF (and not otherwise).
+		const toastText = await page.eval(
+			`(() => { const t = document.querySelector('.toast'); return t && !t.hidden ? t.textContent : ''; })()`
+		);
+		check(
+			`11 ${label}: the toast ${granted ? 'does not mention' : 'says'} that Class reminders are off`,
+			String(toastText).includes('Your settings came over from the old address.') &&
+				String(toastText).includes('Class reminders are off here: turn them on in Settings.') ===
+					!granted,
+			String(toastText)
+		);
 		const permission = await page.eval('Notification.permission');
 		check(
 			`11 ${label}: the test set the browser up as it says`,

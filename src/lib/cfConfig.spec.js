@@ -299,6 +299,44 @@ describe('the move: the config, the bridge and every doc agree', () => {
 		expect(flat).toContain('None of this is proven on Cloudflare itself');
 	});
 
+	// The owner's Mac runs zsh, and zsh does NOT treat a "#" after a command as a comment when you paste into the
+	// terminal (interactive_comments is off by default): `curl ... # 404` hands "#" and "404" to curl as two more
+	// addresses, and `NAME=value  # note` says "command not found: #" and leaves NAME empty. So no line in any command
+	// block of the two guides ends in a note; the note goes in the text under the block.
+	it('no command in a bash block of the README or the move guide ends in a "# note" (zsh would run it as part of the command)', () => {
+		for (const [name, text] of [
+			['README.md', readme],
+			['docs/moving-hosts.md', guide]
+		]) {
+			let inBash = false;
+			let blocks = 0;
+			for (const [i, line] of text.split('\n').entries()) {
+				if (line.startsWith('```')) {
+					if (!inBash && line.trim().startsWith('```bash')) blocks++;
+					inBash = !inBash && line.trim().startsWith('```bash');
+					continue;
+				}
+				if (!inBash) continue;
+				expect(line, `${name}:${i + 1} is a command with a trailing note`).not.toMatch(/\S\s+#\s/);
+				expect(line, `${name}:${i + 1} is a comment line inside a block to paste`).not.toMatch(
+					/^\s*#/
+				);
+			}
+			expect(blocks, `${name} has no bash blocks left to check`).toBeGreaterThan(2);
+		}
+	});
+
+	it('the Netlify tool folder (.netlify, with the old site state and function bundle) stays out of git', () => {
+		const lines = read('.gitignore')
+			.split('\n')
+			.map((l) => l.trim());
+		expect(lines).toContain('.netlify');
+	});
+
+	it('the post-deploy line for /api/stats/config ends the line, so the next line is not glued on', () => {
+		expect(readme).toMatch(/^curl -s -A spartan-check \$S\/api\/stats\/config; echo$/m);
+	});
+
 	it('the README says the headers Pages adds were seen only in the local emulator, and has a curl -sI line for them', () => {
 		const flat = readme.replace(/\s+/g, ' ');
 		expect(flat).toMatch(/\*\*probably\*\* get/);
