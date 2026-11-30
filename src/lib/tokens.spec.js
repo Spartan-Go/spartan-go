@@ -14,7 +14,7 @@ describe('parseColor', () => {
 		expect(parseColor('rgb(10, 20, 30)')).toEqual({ r: 10, g: 20, b: 30, a: 1 });
 	});
 	it('reads what the production minifier writes for the clock tokens', () => {
-		// --wallpaper-wash (light), --clock-glass-tint (light), --wallpaper-wash (dark), as found in build/_app/immutable/assets/*.css
+		// --wallpaper-wash (light), a 26% white (it was --clock-glass-tint), --wallpaper-wash (dark): the spellings found in build/_app/immutable/assets/*.css
 		const wash = parseColor('#f5f5f724');
 		expect(wash).toMatchObject({ r: 245, g: 245, b: 247 });
 		expect(wash?.a).toBeCloseTo(0.14, 2);

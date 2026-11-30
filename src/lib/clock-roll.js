@@ -41,6 +41,10 @@
  * filtered or faded (and it is unverified here, with no Safari or Firefox to look at). So on any other browser a
  * glass digit just changes, instantly: the text is right and nothing is at risk. Plate and solid digits animate
  * everywhere (nothing clips to text there).
+ *
+ * NO LOOK IS GLASS ANY MORE (src/lib/clock-style.js: ink on the flat ground, ink on a plate over a photo), so the glass
+ * branches below (the melt, the photo held still, the Chromium gate) cannot be reached. They are left as they were, so the
+ * roll the ink digits use stays exactly as it was verified; taking them out is a change of its own.
  */
 import { glyphDiff, hasGlyphChange } from '#lib/clock-glyphs.js';
 import { shouldPlay } from '#lib/clock-gate.js';
@@ -93,14 +97,11 @@ function ensureMeltDefs() {
 	document.body.appendChild(svg);
 }
 
-/** The zone's custom properties that place the photo inside the glass digits (src/lib/glass-ground.js). */
-const GROUND_PROPS = ['--ground-img', '--ground-x', '--ground-y', '--ground-w', '--ground-h'];
-
 /**
  * @typedef {{ x: number, y: number, ox: number, oy: number, w: number, h: number, color: string, el: HTMLElement }} Geo
  *   x, y: the slot's top-left on screen; ox, oy: the same inside the run; w, h: its box; color: the glyph's ink
  *   at the moment (empty for glass digits, which have none)
- * @typedef {{ face: DOMRect, zone: DOMRect, labelTop: number, clone: HTMLElement, ground: [string, string][] }} FaceSnap
+ * @typedef {{ face: DOMRect, zone: DOMRect, labelTop: number, clone: HTMLElement }} FaceSnap
  *   the old face of the clock (the capsule, if any, and its digits), as it was drawn: a copy and where it was
  * @typedef {{ rr: DOMRect, fs: number, look: string, padX: number, padY: number, slots: Map<string, Geo>, frame: FaceSnap | null }} Layout
  * @typedef {{ anims: Animation[], ghosts: HTMLElement[], slots: HTMLElement[], timer: ReturnType<typeof setTimeout> | 0, done: boolean }} Live
@@ -138,10 +139,7 @@ export function createRoller(run) {
 			face: face.getBoundingClientRect(),
 			zone: zone.getBoundingClientRect(),
 			labelTop: label ? label.getBoundingClientRect().top : 0,
-			clone: /** @type {HTMLElement} */ (face.cloneNode(true)),
-			ground: /** @type {[string, string][]} */ (
-				GROUND_PROPS.map((n) => [n, zone.style.getPropertyValue(n)])
-			)
+			clone: /** @type {HTMLElement} */ (face.cloneNode(true))
 		};
 	}
 
@@ -486,8 +484,6 @@ export function createRoller(run) {
 			c.style.cssText +=
 				`;position:absolute;left:${px(f.face.left - zr.left)};top:${px(f.face.top - zr.top)};` +
 				`width:${px(f.face.width)};min-width:0;max-width:none;margin:0;box-sizing:border-box;pointer-events:none`;
-			// The photo inside old glass digits is placed by the zone's properties, which already hold the new values.
-			for (const [n, v] of f.ground) if (v) c.style.setProperty(n, v);
 			zone.append(c);
 			l.ghosts.push(c);
 			animate(c, faceTracks({ reduced, dir: FALL, dur: plan.dur, travel: travelOut, blur }));
@@ -536,7 +532,7 @@ export function createRoller(run) {
 		 * the new text triggers (a new font size, a new look), and still before the next paint, so the new
 		 * glyphs are never seen at rest first.
 		 * @param {import('#lib/clock-glyphs.js').GlyphCell[]} cells
-		 * @param {boolean} still  true while the clock is being held (not shown yet, or a hidden measuring copy)
+		 * @param {boolean} still  true for a hidden measuring copy (never animates)
 		 */
 		after(cells, still) {
 			const prev = last;

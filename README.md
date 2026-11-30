@@ -157,30 +157,16 @@ the design system picks for body copy; 13 px and under is where the thinness hur
 answers); a test pins read 400, small 500, tap 600. The last-minute countdown label steps to `--fw-title` for the same reason (500 to 600 is a 17% step in ink, 500 to
 700 is 33%, and the 400 to 600 it replaced was 27%). **The countdown's weights** follow the same measurement: Nunito
 runs one step lighter than the system face (stem at 150 px: Nunito 600 16 px, 700 19 px, 800 23 px; the system face 600 19
-px, 700 22 px), so the solid and plate digits are `--fw-hero` (700, the stem the old 600 had) and the glass digits are
-`--fw-clock-glass` (800, the stem the old 700 had; Nunito's ten digits are 0.600 em at every weight, so the width of the
-numbers does not change with it). **The glass edge:** a variable font is built from overlapping contours, and
-`-webkit-text-stroke` draws each contour's outline, so the old stroke over the fill showed little spikes where two
-overlap (the 5, the 4, the m, the n). The edge is now a copy of the character behind the glyph (`.g::before` from
-`data-ch`, stroked at twice `--clock-edge-w`, painted under the glyph's own opaque fill), so only the outer half shows,
-in `--clock-glass-edge` (the design system's `--glass-border-clear`, and 0.30 instead of 0.18 in dark, where an
-outside-only edge at 0.18 is the same grey as the fill and cannot be seen). **While a glyph rolls** (about 0.35 s) **and for
-the outgoing ghost there is no rim at all**: a rolling glyph is a stacking context, so the copy behind it would paint over
-its fill, and the plain stroke they used to fall back to showed every overlap as a seam (a triangle on the 5, a line inside
-the 9, a rectangle on the e, at 60, 120, 200 and 300 ms of the roll). The copy is made transparent while the slot rolls
-(`opacity: 0`, not `display: none`, so it can fade) and comes in over `--clock-rim-ms` (120 ms) when the slot settles; with
-reduced motion the new glyph still cross-fades for 150 ms (an opacity animation makes it a stacking context too), so its slot
-is marked `data-fading` and holds the rim back the same way, and the rim then appears at once. The rule for the copy is `.g:not(.ghost)::before`: a ghost has no text of its own, it is
-drawn by its `::before`, and hiding that made every leaving digit vanish on the first frame. `scripts/clock-smoke.mjs`
-freezes the roll at those four times at 2x (and the reduced-motion fade at 30, 90 and 120 ms) and takes each frame twice, as drawn
-and with every rim removed: the same pixels, give or take the sub-pixel jitter of a moving outline (it counts what differs, and
-what differs away from an edge, which is where a seam would be).
-**Paint room:** the glass digits are `background-clip: text`, which paints only inside the border box, and a glyph's box
-is its advance less the tightest tracking. Nunito's 4 passes it by 0.0193 em at 800 (2.9 px at 150 px; no other glyph the
-clock sets does), so the crossbar's fill ended in a vertical cut while the edge went on round it. Each glass `.g` has
-`padding-inline-end: var(--clock-glass-room)` (0.04 em, twice the overshoot) and the same amount of negative margin, so
-the slots, the line, `--slot-x` and the photo registration are exactly what they were (measured with the padding on and
-off at nine sizes and times, in the glass and plate looks). `scripts/clock-smoke.mjs` checks both. **Text at phone widths:**
+px, 700 22 px), so the digits are `--fw-hero` (700, the stem the old 600 had) in both looks. The hidden probe the
+digits are measured on is drawn at `--fw-clock-probe` (800): it was the glass digits' weight and is kept so the size the digits
+are fitted to stays exactly what it was (Nunito's ten digits are 0.600 em at every weight, so the width of the numbers does not
+change with it). **There are no glass digits any more** (they were cut out of a magnified copy of a calm photo, with an
+outside-only edge, a paint room for the 4's crossbar and a rim that was held back while a glyph rolled): on the owner's own test
+photos they read at 1.8:1 (dark) and 2.1:1 (light), the grey, broken look the owner had hated on the flat ground, so a
+wallpaper gets the plate, and the code that made them (`glass-ground.js`, `legibility.js`, the photo decoding) and their
+tokens (`--clock-glass-*`, `--clock-rim-ms`) are gone. No rule strokes a digit or clips a background to it (pinned by
+`src/lib/fonts.spec.js` and `src/lib/clock-ink.spec.js`), which also means no rolling digit can show the variable font's
+overlapping contours as seams. **Text at phone widths:**
 Quicksand is wider than the face the labels were fitted to, so short labels that wrap use `text-wrap: balance` (the
 Home eyebrow, the facts' second lines, Settings labels and footer, the calendar status chip, update-log titles, which
 are two lines and then an ellipsis), the briefing paragraph uses `pretty`, the facts' second lines break only between
@@ -221,55 +207,49 @@ settles anything still in flight). The countdown is sized from the WIDER of the 
 `widestEm` in `src/lib/clock-glyphs.js`: both are measured on hidden probes), and a one-digit count is sized, and its plate
 capsule held, as a two-digit one for `min` and `sec` alike (`isShortCount`), so the numerals never change size or place at
 `2 min` to `59 sec` or `10 sec` to `9 sec`. It is one element (`role="timer"`, `aria-label` spelled out as "12 minutes until
-the bell", the painted glyphs hidden from assistive tech), shown in one of three looks on one of two grounds, chosen by
-`src/lib/clock-style.js`: `data-clock-ground` is `photo` (a wallpaper is on) or `flat` (none), and `data-clock-style` is
-`solid` (PLAIN INK, the flat ground's only look: see below), `glass` (a photo only: digits of 96 px or more, the design
-system's glass digits, cut out of a 1.15x copy of the photo under a light tint, only where the photo behind the clock passes the
-legibility test in `src/lib/legibility.js`) or `plate` (ink on a Regular glass capsule: a busy or bright photo, a screen too
-narrow for 96 px, and on a photo also reduced transparency, more contrast and forced colors). **The flat ground**: the
+the bell", the painted glyphs hidden from assistive tech), shown in one of two looks on one of two grounds, chosen by
+`src/lib/clock-style.js` from one fact (is a wallpaper on?): `data-clock-ground` is `photo` or `flat`, and `data-clock-style` is
+`solid` (PLAIN INK, the flat ground's look: see below) or `plate` (the same ink on a Regular glass capsule, over ANY wallpaper,
+calm or busy, whatever the size and the setting: the photo is never decoded or measured). **The flat ground**: the
 countdown is plain two-tone ink, as it was on Nov 16 (c9c1260): the first unit (`1d`, `27`, `1h`) in `--text-primary` and the
 unit after it (`19h`, `min`, `05m`) in `--text-secondary`, both the same size, in the hero weight (`--fw-hero`, Nunito, tabular
 figures), with no glass, gradient, rim or shadow, whatever the size, the text or the setting (reduced transparency, more
 contrast and forced colors ask for ink and get ink). It used to be tinted glass, which read as grey, broken glass
 (`docs/design-deviations.md`, D4, retired). The size is the token (`--font-size-clock`: 64 px on a phone, 11vw between, 136 px
-on a desktop and 150 px from a 1680 px window: the one numeral cap, which is `GLASS_MAX_PX`) and never more than the column
+on a desktop and 150 px from a 1680 px window: the one numeral cap, which is `CLOCK_MAX_PX`) and never more than the column
 holds; the hidden probes measure the wider of `min` and `sec`, so `2 min` to `59 sec` does not change it. The last minute turns
 the first unit to the accent colour and the tail breathes (it holds 3:1, the floor for large text, at its faintest: pinned
 from the tokens by `src/lib/clock-ink.spec.js` and measured as drawn by `scripts/clock-smoke.mjs`). The label under the clock is
 plain text, not a chip, one `--space-2` under the numerals' line box. The hero is one column at every width: the head (the
 eyebrow, the state, the day's name, the schedule line, on ONE line where it fits and in even lines where it does not), then the
 numerals on their own row, the caption, the day bar and the week; with a wallpaper the same order is the glass head card, the
-bare countdown, and the glass foot card, and the digits are never inside a glass card. The glass digits and the plate are
-sized to the full column (up to the same cap on a desktop, so a wallpaper does not change the size of the countdown). Over a photo the label IS a Regular glass chip and
+countdown on its plate, and the glass foot card. The plate's digits are sized to the column less the capsule's padding (up to
+the same cap on a desktop, so a wallpaper does not change the size of the countdown). Over a photo the label IS a Regular glass chip and
 follows glass/chips (padding 7px 14px, `--font-size-xs` on a phone and `--font-size-md` on a desktop, `--fw-tap`, no shadow of its own; the padding and the missing
 shadow are the shared `.glass.plate-chip` rule, so the Settings section captions, which are the same kind of chip, have them
 too, and keep their own eyebrow type); at the tap weight the last
 minute can no longer be told by weight, so the chip takes a 1.5 px ring (an `outline`, so it survives reduced transparency
-and forced colors). The test reads a 64-cell grid and a 256 px copy of the photo, once per photo and in memory only (the blob: URL
-of the photo, and the analysis, are freed when the wallpaper is removed), over the part of the photo behind the
-digits at every scroll offset where the clock can be seen, and the worst reading decides; its numbers and the
-calibration over 192 real renders are in that file's comment. Glass digits are a **documented exception to the design
-system's "large text needs 3:1"**: a fill of the ground plus an 18 to 26% white tint cannot reach it (about 2.4:1 at
-best, 1.6 to 2.5:1 measured from the pixels as drawn), so they are chosen only where the outline demonstrably reads and
-the plate (6.75:1 or better) is the fallback everywhere else. This needs the owner's sign-off, or the alternative (glass
-opt-in, or a stronger edge than the reference's recipe). Checked on near-white, near-black,
+and forced colors). The plate's tint is `--glass-plate-light` / `-dark` (50%, solved once for the worst possible photo, see
+above), so the ink on it holds 6.2:1 (light) and 6.6:1 (dark) at the very worst and 6.75:1 or better on the test photos, and
+`scripts/clock-smoke.mjs` reads it back from the pixels of a screenshot on calm dark, calm light, bright and busy photos in both
+themes at 1440 and 390 px (the digits 6:1, the unit after them and the label chip 4.5:1; measured 6.9 to 17.6). Checked on near-white, near-black,
 checker/stripe, wide-band and busy test photos in both themes at 1280 and 390 px, on Home, Settings and
-Calendar, by sampling the real pixels behind every text box: no text sits bare on a photo except the glass
-countdown digits (which are the photo, tinted), and all other text on glass holds at least 5:1, except the small label chip
-under the clock, which measures 4.46:1 at its worst (a near-black photo in the light theme; 4.5:1 is the target).
+Calendar, by sampling the real pixels behind every text box: no text sits bare on a photo, and all text on glass holds at least
+5:1, except the small label chip under the clock, which measures 4.46:1 at its worst (a near-black photo in the light theme; 4.5:1
+is the target).
 **Tokens are never read back as text.** The production build respells them (`rgba(...)` becomes `#rrggbbaa`, `780ms`
 becomes `.78s`), so script resolves a colour or a length through the browser (`src/lib/tokens.js`) and parses a time in
 either unit; `scripts/clock-smoke.mjs` is the check that runs a real Chrome against the BUILT app
 (`npm run build && npx vite preview --port 4173`, then `node scripts/clock-smoke.mjs http://localhost:4173`); it also walks the
-last minute second by second and measures the flat-ground digits' contrast from a screenshot, light and dark.
+last minute second by second and measures the digits' contrast from a screenshot, on the flat ground and on the plate, light and dark.
 **The countdown's change animation** (`src/lib/clock-roll.js`, the numbers in `src/lib/clock-motion.js`, whether it plays
 in `src/lib/clock-gate.js`): it stays inside the design system's motion rule, `--ease-spring`, no overshoot, no highlight, one
 glyph in 0.35 s (`--clock-roll-ms`). When the text changes only the glyphs that changed move (the old one drops and
-melts, the new one arrives; glass digits get an SVG melt filter, ink digits a small stretch). Several glyphs at once, or
+melts, the new one arrives; the ink digits get a small stretch). Several glyphs at once, or
 a new frame (a new size or look: "1h 00m" to "59 min" on a phone), dissolve as a group instead, so two readable numbers are
-never on screen together, and the zone's height and the label are FLIPped so the card below does not jump. Glass digits are
-animated in Chromium only (they are painted with `background-clip: text`, which WebKit has mis-painted on an animated
-element, untested here): in Safari and Firefox they simply change. A page that has just loaded, a hidden tab and a tab
+never on screen together, and the zone's height and the label are FLIPped so the card below does not jump. (The roll code still
+holds a melt filter and a Chromium-only path for glass digits; no look is glass now, so they cannot be reached. They are left as they
+were so the roll the ink digits use stays exactly what was verified, and can go in a change of their own.) A page that has just loaded, a hidden tab and a tab
 just woken never animate, and reduced motion is a 150 ms cross-fade. It is all Web Animations, so to scrub it, pause and
 seek in DevTools: `document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 200; })` (0 to about 400 ms).
 The lens (`src/lib/glass-lens.js`, ported from the design system's Lens page) bends the page at the rim

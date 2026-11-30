@@ -6,7 +6,7 @@
  *
  *   - WIDTH TIERS: one token, --page-max, steps 1240 / 1400 (1680) / 1560 (2200); in side-nav mode the cap is on the
  *     content box, after the sidebar's offset, and the nav band ends where the page begins.
- *   - ONE NUMERAL CAP: the countdown's token and GLASS_MAX_PX are one number.
+ *   - ONE NUMERAL CAP: the countdown's token and CLOCK_MAX_PX are one number.
  *   - THE TYPE STEP: the desktop column (15 / 15 / 13 / 12) and, from 1680, one rung up (17 / 16 / 15 / 13) through the
  *     same role tokens; the body, the inputs and the hero take the roles.
  *   - CONTAINERS: every layout switch reads the width the page (or the stage) is given, never the window's, at a
@@ -16,7 +16,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { GLASS_MAX_PX, GLASS_MIN_PX } from './clock-style.js';
+import { CLOCK_MAX_PX } from './clock-style.js';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const read = (/** @type {string} */ rel) => readFileSync(path.join(root, rel), 'utf8');
@@ -201,52 +201,60 @@ describe('width tiers: the content box steps up on a big window, on one token', 
 });
 
 // =====================================================================================================================
-describe('one numeral cap: the countdown token and GLASS_MAX_PX are one number', () => {
+describe('one numeral cap: the countdown token and CLOCK_MAX_PX are one number', () => {
 	/** @param {string | undefined} v */
 	const clamp = (v) => {
 		const m = /^clamp\((\d+)px, ([\d.]+)vw, (\d+)px\)$/.exec(v ?? '');
 		return m ? { min: Number(m[1]), vw: Number(m[2]), max: Number(m[3]) } : null;
 	};
-	it('the biggest cap of --font-size-clock is GLASS_MAX_PX, and it is reached from 1680px', () => {
+	it('the biggest cap of --font-size-clock is CLOCK_MAX_PX, and it is reached from 1680px', () => {
 		const base = clamp(rootTokens.get('--font-size-clock'));
 		const big = clamp(rule(app, ':root', ['@media (min-width: 1680px)']).get('--font-size-clock'));
 		expect(base && big, 'both clamp() tokens parse').toBeTruthy();
-		expect(big?.max).toBe(GLASS_MAX_PX);
-		expect(base?.max).toBeLessThan(GLASS_MAX_PX);
+		expect(big?.max).toBe(CLOCK_MAX_PX);
+		expect(base?.max).toBeLessThan(CLOCK_MAX_PX);
 		expect(big?.vw).toBe(base?.vw);
 		expect(big?.min).toBe(base?.min);
 		// 11vw of 1680 is 184: the cap is what the numerals are from 1680 on
-		expect(((big?.vw ?? 0) / 100) * 1680).toBeGreaterThan(GLASS_MAX_PX);
+		expect(((big?.vw ?? 0) / 100) * 1680).toBeGreaterThan(CLOCK_MAX_PX);
 	});
 	it('the pair is commented on both sides', () => {
 		expect(read('src/lib/clock-style.js')).toMatch(/--font-size-clock[^]*src\/app\.css/);
-		expect(read('src/app.css')).toMatch(/GLASS_MAX_PX in src\/lib\/clock-style\.js/);
+		expect(read('src/app.css')).toMatch(/CLOCK_MAX_PX in src\/lib\/clock-style\.js/);
 	});
-	it('the glass floor is under every size the token ever gives a desktop', () => {
-		expect(GLASS_MIN_PX).toBeLessThan(GLASS_MAX_PX);
-	});
-	it('on a desktop a photo and the flat ground have the same cap: min(what the column fits, the token)', () => {
-		const photo = rule(app, ".stage-clock[data-clock-style='glass'][data-clock-ground='photo']", [
-			DESKTOP
-		]);
-		expect(photo.get('font-size')).toContain('var(--font-size-clock)');
-		expect(photo.get('font-size')).toContain('max(var(--clock-glass-min)');
-		// a phone and a tablet keep the full column
-		expect(rule(app, ".stage-clock[data-clock-style='glass']").get('font-size')).toBe(
-			'var(--clock-fit-glass, var(--clock-glass-min))'
+	it('a photo and the flat ground have the same cap at every width: min(what the column fits, the token)', () => {
+		// the plate's numerals are the token too, or what the capsule's column holds if less, with no desktop-only rule
+		expect(rule(app, ".stage-clock[data-clock-style='plate']").get('font-size')).toBe(
+			'min(var(--font-size-clock), var(--clock-fit-plate, var(--font-size-clock)))'
 		);
+		expect(
+			app.filter((b) => b.sel.includes("data-clock-style='plate']") && b.body.includes('font-size'))
+				.length
+		).toBe(1);
+		// no glass look is left to have a cap, and nothing floors the numerals at the old 96px
+		expect(appCss).not.toMatch(/data-clock-style='glass'\]\[data-clock-ground/);
+		expect(appCss).not.toContain('--clock-glass-min');
 	});
 	it('the ink numerals are the token, and never wider than their column, at EVERY width (not only in a container)', () => {
 		// the flat ground's only look: Nov 16's hero numeral, clamp(64px, 11vw, 136px), and what the column holds if less
 		const solid = rule(app, ".stage-clock[data-clock-style='solid']");
 		expect(solid.get('font-size')).toBe(
-			'min(var(--font-size-clock), var(--clock-fit-glass, var(--font-size-clock)))'
+			'min(var(--font-size-clock), var(--clock-fit-ink, var(--font-size-clock)))'
 		);
 		// ... and nowhere else is there a second size for them: no container, media or other rule resizes the solid look
 		expect(
 			app.filter((b) => b.sel.includes("data-clock-style='solid'") && b.body.includes('font-size'))
 		).toHaveLength(1);
 		expect(appCss).not.toMatch(/@container hero/);
+	});
+	it('the script sets the two fits the rules read, on the zone, under the names the rules use', () => {
+		// a name that differs on one side leaves var(--clock-fit-ink, token) at its fallback: the numerals would stop shrinking to
+		// the column, with no rule or test of the CSS alone to show it
+		const zone = read('src/lib/components/StageClock.svelte');
+		for (const name of ['--clock-fit-ink', '--clock-fit-plate']) {
+			expect(zone, name + ' set by the script').toContain(`style:${name}=`);
+			expect(appCss, name + ' read by a rule').toContain(`var(${name}, var(--font-size-clock))`);
+		}
 	});
 });
 
@@ -611,6 +619,12 @@ describe('the Home hero is ONE COLUMN at every width, in the same order (the Nov
 		// 651 is the first width a portrait phone never reaches (the phone's widest test width is 650)
 		expect(651).toBeGreaterThan(650);
 	});
+	it('a single long word in a period name breaks inside the column on a phone too, so it can never push the page sideways', () => {
+		// "Environmental" is 312px at the phone's 48px: wider than the 288px column of a 320px phone, so the title ran out of its
+		// column and the page scrolled 8px sideways ("Entrepreneurship" is 380px and does it on a 390px phone). The phone's
+		// title is not clamped and does not step down (the rule above), it only breaks a word that cannot fit its line.
+		expect(rule(stage, '.stage-title').get('overflow-wrap')).toBe('anywhere');
+	});
 	it("the hero's roles are the phone's everywhere but a window with a fine pointer from 861px (a tablet is a bigger phone: one column)", () => {
 		// the stage does not set the roles any more (a half-column head on a tablet was the composition's)
 		for (const role of ['--type-hero-title', '--type-hero-lead', '--type-hero-label'])
@@ -631,14 +645,13 @@ describe('the Home hero is ONE COLUMN at every width, in the same order (the Nov
 				(b) => b.sel.includes("[data-clock-ground='flat']") && b.sel.includes('.stage-clock-label')
 			)
 		).toHaveLength(0);
-		// over a photo the glass digits' empty line box still takes the label up
+		// over a photo the label is a chip in the band's own gap: no rule pulls it up either, so no photo look overlaps the
+		// plate (the glass digits' empty line box used to take it up; they are gone)
 		expect(
-			rule(
-				app,
-				".stage-time[data-clock-ground='photo'][data-clock-style='glass'] .stage-clock-label",
-				[DESKTOP]
-			).get('margin-top')
-		).toBe('calc(-1 * var(--space-2))');
+			app.filter(
+				(b) => b.sel.includes('.stage-clock-label') && /margin-top:\s*calc\(-1/.test(b.body)
+			)
+		).toHaveLength(0);
 	});
 });
 

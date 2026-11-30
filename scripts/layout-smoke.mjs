@@ -251,19 +251,18 @@ async function openPage({
 				? `!!document.querySelector('.cal-wrap .cell')`
 				: `!!document.querySelector('.settings-wrap .input')`;
 	if (!(await waitFor(page, ready))) throw new Error(`${path} never appeared`);
-	if (photo) await waitFor(page, `!document.querySelector('.stage-time[data-clock-pending]')`);
 	await sleep(500);
 	return page;
 }
 
-/** A 1280x800 calm dark photo (or a near-white one), in a canvas, as a JPEG data URL. @param {string} kind */
+/** A 1280x800 calm dark photo (or a near-white one), in a canvas, as a JPEG data URL. Both take the plate. @param {string} kind */
 function drawPhoto(kind) {
 	const c = document.createElement('canvas');
 	c.width = 1280;
 	c.height = 800;
 	const g = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
 	if (kind === 'bright') {
-		// a near-white photo: the glass digits cannot be read on it, so the countdown takes the solid plate
+		// a near-white photo (the countdown is on the plate over any photo, calm or not)
 		g.fillStyle = '#f2f4f6';
 		g.fillRect(0, 0, 1280, 800);
 	} else {
@@ -525,7 +524,7 @@ async function run() {
 				);
 			await p.close();
 
-			// the same, with a wallpaper: head card and bare countdown side by side, the foot card under them
+			// the same, with a wallpaper: the head card, the countdown on its plate and the foot card in one column
 			const pw = await openPage({ width: w, height: h, nav, photo: 'calm-dark' });
 			const hw = await pw.eval(HOME);
 			check(
@@ -565,10 +564,10 @@ async function run() {
 					hw.facts.t < h,
 					`facts top ${hw.facts.t}`
 				);
-			// one numeral cap: the photo's digits and the flat ground's ink are the same size on a desktop
+			// one numeral cap: the plate's digits and the flat ground's ink are the same size on a desktop
 			check(
-				`${tag}: a wallpaper does not change the countdown (${hm.numeralFs} flat, ${hw.numeralFs} photo, ${hw.clockStyle})`,
-				Math.abs(hm.numeralFs - hw.numeralFs) <= 1 && hw.clockStyle === 'glass'
+				`${tag}: a wallpaper does not change the size of the countdown (${hm.numeralFs} flat, ${hw.numeralFs} photo, ${hw.clockStyle}): it is the plate, in ink`,
+				Math.abs(hm.numeralFs - hw.numeralFs) <= 1 && hw.clockStyle === 'plate'
 			);
 			check(
 				`${tag} + wallpaper: no horizontal scroll`,
@@ -761,6 +760,27 @@ async function run() {
 				await p.close();
 			}
 	}
+
+	// 6a2. a single long WORD in a period name, on the smallest phones: it breaks inside the column and never pushes the page
+	// sideways ("Environmental" is 312px at the phone's 48px, wider than a 320px phone's 288px column, and
+	// "Entrepreneurship" is wider than a 390px phone's)
+	for (const long of ['AP Environmental Science and Society', 'Entrepreneurship Seminar'])
+		for (const [w, h] of /** @type {[number, number][]} */ ([
+			[320, 700],
+			[340, 740],
+			[390, 844]
+		])) {
+			const p = await openPage({ width: w, height: h, names: { PERIOD_3: long } });
+			const m = await p.eval(
+				`(() => { const t = document.querySelector('.stage-title'); return { text: t.textContent.trim(), sw: t.scrollWidth, cw: t.clientWidth, doc: document.documentElement.scrollWidth, vw: innerWidth, fs: parseFloat(getComputedStyle(t).fontSize) }; })()`
+			);
+			check(
+				`${w}px phone, "${long}": the title stays inside its column (no sideways scroll, nothing cut)`,
+				m.text === long && m.sw <= m.cw + 1 && m.doc <= m.vw,
+				JSON.stringify(m)
+			);
+			await p.close();
+		}
 
 	// 6b. a wallpaper changes the Settings title and captions into chips and moves no card
 	{
@@ -972,23 +992,24 @@ async function run() {
 		await p.close();
 	}
 
-	// 6h. the plate: a near-white photo cannot carry the glass digits, so they sit on a solid plate that is a card round
-	// them, and is a little smaller than the flat and glass digits by its own padding (never under 80% of them)
-	for (const nav of /** @type {const} */ (['top', 'side'])) {
-		const flat = await openPage({ width: 1440, height: 900, nav });
-		const pl = await openPage({ width: 1440, height: 900, nav, photo: 'bright' });
-		const a = await flat.eval(HOME);
-		const b = await pl.eval(HOME);
-		check(
-			`1440x900 ${nav} + a bright photo: the countdown is on the solid plate, between 80% and 100% of the flat size (${a.numeralFs} flat, ${b.numeralFs} plate)`,
-			b.clockStyle === 'plate' &&
-				b.numeralFs <= a.numeralFs + 1 &&
-				b.numeralFs >= 0.8 * a.numeralFs,
-			`${b.clockStyle}`
-		);
-		await flat.close();
-		await pl.close();
-	}
+	// 6h. the plate: over ANY photo (a calm one, or a near-white one) the countdown is in ink on a glass capsule, which is a
+	// little smaller than the flat ground's digits only if its own padding makes it (never under 80% of them)
+	for (const nav of /** @type {const} */ (['top', 'side']))
+		for (const kind of ['calm-dark', 'bright']) {
+			const flat = await openPage({ width: 1440, height: 900, nav });
+			const pl = await openPage({ width: 1440, height: 900, nav, photo: kind });
+			const a = await flat.eval(HOME);
+			const b = await pl.eval(HOME);
+			check(
+				`1440x900 ${nav} + a ${kind} photo: the countdown is on the plate, between 80% and 100% of the flat size (${a.numeralFs} flat, ${b.numeralFs} plate)`,
+				b.clockStyle === 'plate' &&
+					b.numeralFs <= a.numeralFs + 1 &&
+					b.numeralFs >= 0.8 * a.numeralFs,
+				`${b.clockStyle}`
+			);
+			await flat.close();
+			await pl.close();
+		}
 
 	// 7. reduced transparency and more contrast: the one column and the digits hold without glass
 	for (const media of [

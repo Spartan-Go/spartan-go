@@ -11,8 +11,17 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { parseColor } from './tokens.js';
-import { relLum, contrastOf } from './legibility.js';
-import { GLASS_MIN_PX, GLASS_MAX_PX } from './clock-style.js';
+import { CLOCK_MAX_PX } from './clock-style.js';
+
+/** sRGB 0..255 to linear 0..1. @param {number} c */
+const lin = (c) => {
+	const v = c / 255;
+	return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+};
+/** WCAG relative luminance of an sRGB colour. @param {number} r @param {number} g @param {number} b */
+const relLum = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+/** WCAG contrast ratio of two relative luminances. @param {number} a @param {number} b */
+const contrastOf = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
 const raw = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
 // comments hold braces and token names in prose
@@ -90,21 +99,33 @@ describe('the tinted glass of the flat ground is gone', () => {
 		for (const t of [light, dark, media])
 			expect(Object.keys(t).filter((k) => k.startsWith('--clock-flat'))).toEqual([]);
 	});
-	it('no rule for a glass digit on the flat ground, and none for a glass digit anywhere but over a photo', () => {
-		expect(css).not.toContain("[data-clock-style='glass'][data-clock-ground='flat']");
+	it('no glass-digit look is left in the CSS: no rule paints one, and no token is for one', () => {
+		expect(css).not.toContain("[data-clock-style='glass'][data-clock-ground=");
+		expect(css).not.toMatch(
+			/--clock-glass-|--clock-rim-ms|--fw-clock-glass|--ground-|--clock-fit-glass/
+		);
+		for (const t of [light, dark, media])
+			expect(Object.keys(t).filter((k) => /^--clock-glass|^--fw-clock-glass/.test(k))).toEqual([]);
+		// the one place the word is left is the roll's slide of a glass slot, which no look reaches (src/lib/clock-roll.js)
 		for (const r of rules)
-			if (/data-clock-style='glass'\]/.test(r.sel) && /\.stage-clock/.test(r.sel))
-				expect(r.sel, 'a glass rule that is not for the photo or for every glass look').toMatch(
-					/data-clock-ground='photo'|^\.stage-clock\[data-clock-style='glass'\]( \.glyph\[data-rolling\]( \.g)?)?$/
+			if (/data-clock-style='glass'\]/.test(r.sel))
+				expect(r.sel, "a glass rule that is not the roll's").toMatch(
+					/^\.stage-clock\[data-clock-style='glass'\] \.glyph\[data-rolling\]( \.g)?$/
 				);
 	});
-	it('the flat ground has one look: the script chooses solid for it (clock-style.js) whatever it knows', () => {
+	it('the flat ground has one look and a photo has one: the script chooses solid or plate and nothing else (clock-style.js)', () => {
 		const src = readFileSync(new URL('./clock-style.js', import.meta.url), 'utf8');
-		expect(src).toMatch(/if \(!hasWallpaper\) return 'solid';/);
+		expect(src).toContain("return hasWallpaper ? 'plate' : 'solid';");
+		expect(src).not.toMatch(/'glass'/);
 	});
 });
 
 describe('the two inks are legible, from the tokens', () => {
+	it('the contrast helper has the WCAG endpoints right', () => {
+		expect(relLum(255, 255, 255)).toBeCloseTo(1, 6);
+		expect(relLum(0, 0, 0)).toBe(0);
+		expect(contrastOf(1, 0)).toBeCloseTo(21, 6);
+	});
 	for (const [name, theme] of /** @type {[string, Record<string, string>][]} */ ([
 		['light', light],
 		['dark', dark]
@@ -224,7 +245,7 @@ describe('the numerals are the size Nov 16 had: the token, never wider than the 
 	const used = (/** @type {number} */ fit, /** @type {number} */ vw) => Math.min(fit, hero(vw));
 	it('the rule is min(the token, the column fit), at every width', () => {
 		expect(ruleBody(".stage-clock[data-clock-style='solid']")).toBe(
-			'font-size: min(var(--font-size-clock), var(--clock-fit-glass, var(--font-size-clock)));'
+			'font-size: min(var(--font-size-clock), var(--clock-fit-ink, var(--font-size-clock)));'
 		);
 	});
 	it('the token is the one Nov 16 had: 64px on a phone, 11vw between, 136px, and 150px from 1680', () => {
@@ -235,21 +256,22 @@ describe('the numerals are the size Nov 16 had: the token, never wider than the 
 		expect(hero(768)).toBeCloseTo(84.48, 2);
 		expect(hero(1280)).toBe(136);
 		expect(hero(1440)).toBe(136);
-		expect(hero(1920)).toBe(GLASS_MAX_PX);
-		expect(hero(2560)).toBe(GLASS_MAX_PX);
+		expect(hero(1920)).toBe(CLOCK_MAX_PX);
+		expect(hero(2560)).toBe(CLOCK_MAX_PX);
 	});
 	it('a roomy column gives the token; a narrow one gives what it fits and never more than the token', () => {
-		expect(used(GLASS_MAX_PX, 390)).toBe(64);
-		expect(used(GLASS_MAX_PX, 1440)).toBe(136);
+		expect(used(CLOCK_MAX_PX, 390)).toBe(64);
+		expect(used(CLOCK_MAX_PX, 1440)).toBe(136);
 		expect(used(100, 1440)).toBe(100);
 		for (const vw of [320, 360, 390, 430, 768, 1024, 1280, 1440, 1920, 2560])
-			for (const fit of [40, 64, 90, 136, GLASS_MAX_PX]) {
+			for (const fit of [40, 64, 90, 136, CLOCK_MAX_PX]) {
 				expect(used(fit, vw)).toBeLessThanOrEqual(fit);
 				expect(used(fit, vw)).toBeLessThanOrEqual(hero(vw));
 			}
 	});
-	it('the glass floor is not the ink numerals: they are the 64px token on a phone, which is under the 96px glass floor', () => {
-		expect(hero(390)).toBeLessThan(GLASS_MIN_PX);
+	it('the numerals have no floor but the token: a phone gets 64px, which the old 96px glass floor would have refused', () => {
+		expect(hero(390)).toBe(64);
+		expect(css).not.toContain('--clock-glass-min');
 	});
 });
 
@@ -268,10 +290,5 @@ describe('a Regular glass label chip follows glass/chips, wherever it is', () =>
 	});
 	it('the old clock-only chip token is gone', () => {
 		expect(css).not.toContain('--clock-label-pad');
-	});
-	it('--clock-glass-min is the GLASS_MIN_PX the script chooses the photo look with, set once in :root', () => {
-		expect(light['--clock-glass-min']).toBe(GLASS_MIN_PX + 'px');
-		expect(dark['--clock-glass-min']).toBeUndefined();
-		expect(css).not.toMatch(/var\(--clock-fit-glass, \d+px\)/);
 	});
 });

@@ -11,8 +11,8 @@
 	const cells = $derived(glyphCells(main, tail));
 
 	// The change animation (src/lib/clock-roll.js). The text is already final when it plays: it only decorates.
-	// It reads the layout just before the DOM changes and plays just after, and a `still` clock (held back while
-	// its photo is measured, or the hidden measuring copy) never animates.
+	// It reads the layout just before the DOM changes and plays just after, and a `still` clock (the hidden
+	// measuring copy) never animates.
 	/** @type {HTMLElement | undefined} */
 	let run = $state();
 	/** @type {ReturnType<typeof createRoller> | null} */

@@ -118,32 +118,16 @@
 		0.8
 	); /* light dialog over a photo: 70% reads lower there */
 
-	/* ===== THE HOME CLOCK OVER A PHOTO (the design system's Glass text page; src/lib/clock-style.js) =====
-	   Glass digits: cut out of a copy of the photo magnified 1.15x, under this light tint, with a 1.5px edge
-	   (--glass-border-clear) and a soft shadow. The page's own tokens: tint .26 light / .18 dark, shadow .30
-	   (its code sample rounds them to .28 and .25). The plate is a Regular glass capsule, this much padding
-	   either side (src/lib/components/StageClock.svelte reads it to size the digits). */
-	--clock-glass-tint: rgba(255, 255, 255, 0.26);
-	--clock-glass-shadow: rgba(0, 0, 0, 0.3);
-	/* The glass digits' edge and weight (the Home clock sets them in Nunito). The edge is the design system's 1.5px
-	   --glass-border-clear, but drawn OUTSIDE the glyph only (see the glass rules below), so it takes the colour a
-	   stroke straddling the outline would have shown: the same token here, a little stronger in dark. The weight is
-	   one step up from the hero weight because Nunito at 700 has a stem about 14% thinner than the system face at
-	   700 that the glass look was drawn with (19px against 22px at 150px, measured); 800 gives 23px. */
-	--clock-glass-edge: var(--glass-border-clear);
+	/* ===== THE HOME CLOCK OVER A PHOTO (src/lib/clock-style.js) =====
+	   The plate is a Regular glass capsule, this much padding either side (src/lib/components/StageClock.svelte reads it
+	   to size the digits). --clock-edge-w is the 1.5px ring of the design system's chosen state, which the "last minute"
+	   label chip draws. */
 	--clock-edge-w: 1.5px;
-	--fw-clock-glass: 800;
-	/* Room on the right of a glass digit's paint box, for ink that passes its advance. The digit is cut out of the photo
-	   with background-clip: text, which paints only inside the border box, and the box is the advance minus the
-	   tightest tracking. Nunito's 4 (its crossbar) reaches 0.019em past it at the glass weight (2.9px at 150px), so
-	   the fill ended in a vertical cut while the edge, drawn from a copy that is not clipped, went on round it. Taken
-	   back by an equal negative margin, so nothing moves (the slot, the line and the photo registration are the same
-	   with and without it). 0.04em is twice the largest overshoot measured over every glyph the clock sets. */
-	--clock-glass-room: 0.04em;
+	/* The weight the hidden sizing probe is drawn at (src/lib/components/StageClock.svelte). It was the glass digits'
+	   weight and is kept, so the size the digits are fitted to stays exactly what it was. Nunito's ten digits are 0.600 em
+	   wide at every weight; the letters after them (d, h, min, sec) are what a weight could move, by a hair. */
+	--fw-clock-probe: 800;
 	--clock-plate-pad: var(--space-6);
-	/* The smallest size glass digits may have: the design system's "use it at 96 px or larger" (glass/text). The same
-	   number is GLASS_MIN_PX in src/lib/clock-style.js (src/lib/clock-ink.spec.js keeps the two equal). */
-	--clock-glass-min: 96px;
 	/* A Regular glass label chip's padding: the design system's 7px 14px (glass/chips), which is not on the spacing
 	   ladder. The "until the bell" chip and the Settings section captions are both such chips (.glass.plate-chip). */
 	--glass-chip-pad: 7px 14px;
@@ -155,9 +139,6 @@
 	   a rolling ink digit (the material's 3px) and the melt (the blur of a glass digit at its peak, which the melt
 	   filter turns into a liquid edge; the material's 8px). */
 	--clock-roll-ms: 350ms;
-	/* The glass digits' rim, once the glyph has settled: it fades in over this long (a rolling or leaving glyph has no rim at
-	   all, so the variable font's overlapping contours cannot show as seams in it; see the edge rules below). */
-	--clock-rim-ms: 120ms;
 	--clock-win-y: 0.16em;
 	--clock-win-x: 0.12em;
 	--clock-win-fade: 0.15em;
@@ -465,9 +446,6 @@
 	--blk-break: #6a6a72;
 	--blk-none: #6a6a72;
 	--wallpaper-wash: rgba(0, 0, 0, 0.38);
-	--clock-glass-tint: rgba(255, 255, 255, 0.18);
-	/* An outside-only edge at 0.18 is the same grey as the fill: it cannot be seen. */
-	--clock-glass-edge: rgba(255, 255, 255, 0.3);
 	--viz-1: #3987e5;
 	--viz-2: #d95926;
 	--viz-3: #199e70;
@@ -515,8 +493,6 @@
 		--blk-break: #6a6a72;
 		--blk-none: #6a6a72;
 		--wallpaper-wash: rgba(0, 0, 0, 0.38);
-		--clock-glass-tint: rgba(255, 255, 255, 0.18);
-		--clock-glass-edge: rgba(255, 255, 255, 0.3);
 		--viz-1: #3987e5;
 		--viz-2: #d95926;
 		--viz-3: #199e70;
@@ -604,7 +580,7 @@
    capsule's edge and the content's edge stay one line. 1240 up to 1679 (the capsule's own cap in the system), 1400
    from 1680 (the system's hero and showcase cap), 1560 from 2200 (a dashboard or app screen is 100% wide with 24 to
    40px of side padding, layout-and-spacing). The numeral grows with it: 150 is the most the countdown ever is, and
-   it is GLASS_MAX_PX in src/lib/clock-style.js (src/lib/layout.spec.js keeps the two equal). Phones and tablets
+   it is CLOCK_MAX_PX in src/lib/clock-style.js (src/lib/layout.spec.js keeps the two equal). Phones and tablets
    never reach 1680. Declared after the base tokens it overrides. ===== */
 @media (min-width: 1680px) {
 	:root {
@@ -2180,18 +2156,15 @@ body:has(dialog[open]) {
 	padding: var(--space-3) var(--space-5);
 	margin-inline: auto;
 }
-/* ===== THE HOME CLOCK (Stage > StageClock): plain two-tone numerals on the flat ground, three looks over a photo, all styled
-   here, keyed by data-clock-style and data-clock-ground (src/lib/clock-style.js chooses them):
+/* ===== THE HOME CLOCK (Stage > StageClock): plain two-tone numerals, on the flat ground and, on a capsule, over a photo. All
+   styled here, keyed by data-clock-style and data-clock-ground (src/lib/clock-style.js chooses them):
      ground  photo (a wallpaper is on) or flat (the page's own ground).
-     solid   THE FLAT GROUND'S ONLY LOOK, at every size and under every setting: big ink numerals, nothing else (no glass, no
+     solid   THE FLAT GROUND'S LOOK, at every size and under every setting: big ink numerals, nothing else (no glass, no
              gradient, no rim, no shadow). The first unit ("1d", "42", "1h") is --text-primary and the unit after it
-             ("17h", "min", "05m") is --text-secondary, both the same size, as on Nov 16 (c9c1260). Reduced transparency,
-             more contrast, forced colors and no background-clip: text over a photo take it as well.
-     glass   over a photo: digits of 96px or more, with a calm ground behind them, are cut out of a magnified copy of the
-             photo (the design system's Glass text page).
-     plate   over a photo that is not calm enough, or digits that cannot be 96px wide: the time in ink on a Regular glass
-             capsule.
-   Each glyph is its own slot (.glyph) that paints its own part of the copy, so a slot can be animated alone. */
+             ("17h", "min", "05m") is --text-secondary, both the same size, as on Nov 16 (c9c1260).
+     plate   THE PHOTO'S LOOK, over any wallpaper: the same ink numerals on a Regular glass capsule, whatever the photo is.
+             (There used to be glass digits cut out of the photo for a calm one. They read as grey, broken glass.)
+   Each glyph is its own slot (.glyph), so a slot can be animated alone. */
 .stage-clock {
 	font-family: var(--font-display);
 	font-size: var(--font-size-clock);
@@ -2270,22 +2243,16 @@ body:has(dialog[open]) {
 	letter-spacing: var(--tracking-snug);
 }
 /* On a desktop the label is the hero's own role, Secondary text (15), in the chip as on the flat ground: it names the
-   numerals, and 12px under a 150px numeral is a ratio of 12 to 1. The chip's padding is the system's and stays.
-   Over a photo the glass digits' line box is 1.05 tall and carries about a fifth of the numeral's size of empty space
-   under the digits (27px at 136), so the label is pulled up into it. On the flat ground it is not: the caption sits where
-   it did on Nov 16, one --space-2 under the numerals' line box (measured on that screenshot: 38px under the ink at 136px,
-   the same as the 390 phone's 8px under its line box). */
+   numerals, and 12px under a 150px numeral is a ratio of 12 to 1. The chip's padding is the system's and stays. On the flat
+   ground the caption sits where it did on Nov 16, one --space-2 under the numerals' line box (measured on that screenshot:
+   38px under the ink at 136px, the same as the 390 phone's 8px under its line box). */
 @media (min-width: 861px) and (pointer: fine) {
 	.stage-clock-label.glass.plate-chip {
 		font-size: var(--type-hero-label);
 	}
-	.stage-time[data-clock-ground='photo'][data-clock-style='glass'] .stage-clock-label {
-		margin-top: calc(-1 * var(--space-2));
-	}
 }
-/* The last minute, on every look: the label turns bold. The accent colour of the digits is lost on the glass
-   look (transparent digits) and the plate (ink), and the tail's breathing is removed by reduced motion, so the cue
-   is neither colour nor motion. It steps up to the title weight, not the tap weight: the label rests at 500 now
+/* The last minute, on every look: the label turns bold. The accent colour of the digits is lost on the plate (ink),
+   and the tail's breathing is removed by reduced motion, so the cue is neither colour nor motion. It steps up to the title weight, not the tap weight: the label rests at 500 now
    (--fw-small), and 500 to 600 in Quicksand is a 17% step in ink that is hard to see, where the 400 to 600 it
    replaced was 27%; 500 to 700 is 33%. */
 .stage-clock-label.urgent {
@@ -2300,7 +2267,7 @@ body:has(dialog[open]) {
 	outline: var(--clock-edge-w) solid var(--text-primary);
 	outline-offset: calc(-1 * var(--clock-edge-w));
 }
-/* The measuring copy: out of the flow, never painted, at the size and weight the glass digits are measured at. */
+/* The measuring copy: out of the flow, never painted, at the size and weight the digits are measured at. */
 .stage-time {
 	position: relative;
 }
@@ -2316,27 +2283,17 @@ body:has(dialog[open]) {
 }
 .stage-clock.clock-probe {
 	font-size: 100px;
-	font-weight: var(--fw-clock-glass);
+	font-weight: var(--fw-clock-probe);
 }
-/* A countdown whose look is not known yet (the photo is still being measured) is held back, then fades in
-   with the photo, so the clock never flashes one look and swaps to another. */
-.stage-time[data-clock-pending] > * {
-	opacity: 0;
-}
-.stage-time > * {
-	transition: opacity var(--t-med);
-}
-/* With a wallpaper the zone is its own band between two cards: the digits (bare, or on their capsule) and the
-   label chip under them. On the flat ground it is not a band: the countdown stays in the one column, left aligned,
-   with its label under it as plain text. */
-.stage-time[data-clock-ground='photo'][data-clock-style='glass'],
+/* With a wallpaper the zone is its own band between two cards: the digits on their capsule and the label chip under
+   them. On the flat ground it is not a band: the countdown stays in the one column, left aligned, with its label under it
+   as plain text. */
 .stage-time[data-clock-ground='photo'][data-clock-style='plate'] {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: var(--space-3);
 }
-.stage-time[data-clock-ground='photo'][data-clock-style='glass'] .stage-clock-label,
 .stage-time[data-clock-ground='photo'][data-clock-style='plate'] .stage-clock-label {
 	margin-top: 0;
 }
@@ -2362,101 +2319,11 @@ body:has(dialog[open]) {
 	font-size: min(var(--font-size-clock), var(--clock-fit-plate, var(--font-size-clock)));
 	color: var(--text-primary);
 }
-/* THE INK NUMERALS (the flat ground, and a photo under reduced transparency and the like) are the token's size, a size for
-   the window (clamp(64px, 11vw, 136px), 150px from 1680: the hero numeral as it was on Nov 16), and never wider than the
-   column they are in (--clock-fit-glass is the column's fit, set on the zone whatever the look: StageClock.svelte). Nothing
-   changes until the zone has been measured. */
+/* THE INK NUMERALS (the flat ground) are the token's size, a size for the window (clamp(64px, 11vw, 136px), 150px from
+   1680: the hero numeral as it was on Nov 16), and never wider than the column they are in (--clock-fit-ink is the column's
+   fit, set on the zone: StageClock.svelte). Nothing changes until the zone has been measured. */
 .stage-clock[data-clock-style='solid'] {
-	font-size: min(var(--font-size-clock), var(--clock-fit-glass, var(--font-size-clock)));
-}
-
-/* GLASS: digits cut out of the photo. The glyph paints, from the top: the glass tint, the theme's wash (the
-   ground it copies is the photo UNDER the wash, which is what the real page shows), then the photo itself,
-   enlarged 1.15x about the digits' centre by src/lib/glass-ground.js (--ground-*, --slot-*). The tint and wash
-   are the reference's flat-colour layers (a gradient of one colour); the photo is a blob: URL set through the CSSOM. Edge 1.5px
-   and a soft shadow around the whole run. This look is for a photo only: the flat ground's numerals are plain ink (solid, above). */
-.stage-clock[data-clock-style='glass'] {
-	font-size: var(--clock-fit-glass, var(--clock-glass-min));
-	font-weight: var(--fw-clock-glass);
-	letter-spacing: var(--tracking-tightest);
-	-webkit-user-select: none;
-	user-select: none;
-}
-/* On a desktop every look has ONE cap: the token (136, and 150 from 1680, which is GLASS_MAX_PX), or what the column fits
-   if that is less. A photo's digits used to run to the script's 150 while the solid ones stopped at the token, so a
-   wallpaper changed the countdown by a tenth. The 96px floor of glass digits is kept (the look is only chosen when the
-   column fits 96). A phone and a tablet keep the full column. */
-@media (min-width: 861px) and (pointer: fine) {
-	.stage-clock[data-clock-style='glass'][data-clock-ground='photo'] {
-		font-size: min(
-			var(--clock-fit-glass, var(--clock-glass-min)),
-			max(var(--clock-glass-min), var(--font-size-clock))
-		);
-	}
-}
-.stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .run {
-	filter: drop-shadow(0 6px 14px var(--clock-glass-shadow));
-}
-.stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .g {
-	color: transparent;
-	/* The paint box grows to the right and the layout takes it straight back (--clock-glass-room, above): the fill
-	   reaches the whole of the ink, the box the slot is laid out from does not change. */
-	padding-inline-end: var(--clock-glass-room);
-	margin-inline-end: calc(-1 * var(--clock-glass-room));
-	-webkit-background-clip: text;
-	background-clip: text;
-	background-repeat: no-repeat;
-	background-image:
-		linear-gradient(var(--clock-glass-tint), var(--clock-glass-tint)),
-		linear-gradient(var(--wallpaper-wash), var(--wallpaper-wash)), var(--ground-img, none);
-	background-size:
-		100% 100%,
-		100% 100%,
-		var(--ground-w, 100%) var(--ground-h, 100%);
-	/* The photo stays where the ground is while the glyph moves: --rx, --ry and --gy (the glyph's slide and roll
-	   while it changes, 0 at rest) are taken back out of the photo's position. */
-	background-position:
-		0 0,
-		0 0,
-		calc(var(--ground-x, 0px) - var(--slot-x, 0px) - var(--rx, 0px))
-			calc(var(--ground-y, 0px) - var(--slot-y, 0px) - var(--ry, 0px) - var(--gy, 0px));
-}
-/* The edge. Nunito is a variable font, and a variable font's glyphs are built from overlapping contours (a stem laid
-   over an arch). -webkit-text-stroke draws each contour's outline, so the places where two overlap showed as little
-   spikes and triangles inside the digits (the 5, the m, the n, the 1, the 4). So the edge is not a stroke over the
-   fill: a copy of the character sits BEHIND the glyph (z-index -1, drawn from data-ch like a ghost), stroked at twice
-   the edge width with a transparent fill, and the glyph's own opaque fill covers its inner half, and every overlap
-   with it. What shows is the outer half, the edge width, with nothing inside. It sits at the glyph's own text origin
-   (the slot's window padding), as .ghost does. Needs the glyph not to be a stacking context, which it is not at rest;
-   while it rolls it is (will-change), and the copy would then be painted OVER the glyph's own background, which is
-   the fill. So a rolling glyph and a leaving one (.ghost) have NO rim: not a -webkit-text-stroke on the glyph itself,
-   which is what these used to carry, because a stroke draws every contour's outline and showed the overlaps as a
-   triangle on the 5, a line inside the 9 and a rectangle on the e for the 350ms of a change (measured with the roll
-   frozen at 60, 120, 200 and 300ms). When the glyph settles the rim fades in over --clock-rim-ms (an opacity transition
-   on the copy; with reduced motion the rule at the top of the file takes every transition off and it simply appears). */
-.stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .g:not(.ghost)::before {
-	content: attr(data-ch);
-	position: absolute;
-	top: var(--clock-win-y);
-	left: var(--clock-win-x);
-	z-index: -1;
-	white-space: nowrap;
-	color: transparent;
-	-webkit-text-stroke: calc(2 * var(--clock-edge-w)) var(--clock-glass-edge);
-	pointer-events: none;
-	opacity: 1;
-	transition: opacity var(--clock-rim-ms) var(--ease);
-}
-/* Only the edge copy is held back: an outgoing digit (.ghost) is DRAWN by its own ::before (content: attr(data-ch),
-   above), so hiding every .g::before in a rolling slot made the leaving digit vanish at the first frame instead of
-   dissolving. The copy is made transparent, not removed, so that it can fade in when the slot stops rolling. A slot is
-   held for the whole change, with motion (data-rolling) or without it (data-fading: reduced motion cross-fades the new
-   glyph with an opacity animation, and that makes the glyph a stacking context just as will-change does). */
-.stage-clock[data-clock-style='glass'][data-clock-ground='photo']
-	.glyph:is([data-rolling], [data-fading])
-	.g:not(.ghost)::before {
-	opacity: 0;
-	transition: none;
+	font-size: min(var(--font-size-clock), var(--clock-fit-ink, var(--font-size-clock)));
 }
 
 /* ---- THE CHANGE ANIMATION (src/lib/clock-roll.js; the numbers are in src/lib/clock-motion.js).

@@ -13,10 +13,12 @@
  * digit change lasted under a millisecond. Nothing in vitest runs a real browser against a real build, so this does.
  *
  * It draws its own test photos in a canvas (no files), fakes the clock (Date, and the 1 s interval the app ticks on,
- * advanced by hand), and checks, in a real Chrome, that: a calm photo gets the glass digits, a bright one the plate,
- * a digit change plays for a third of a second and leaves nothing behind, a page that has just loaded / a hidden
- * tab / a tab just woken never animates, reduced motion is a short cross-fade, the last minute is marked, the plate
- * does not change width at 9 min, and a trip to another page and back leaves the photo inside the digits registered.
+ * advanced by hand), and checks, in a real Chrome, that: a photo of ANY kind (calm, light, bright, busy) gets the ink
+ * plate, and the ink on it holds its contrast as drawn (the glass digits cut from a calm photo read at 1.8:1 and are
+ * gone), no photo is ever decoded or copied into the digits, a digit change plays for a third of a second and leaves
+ * nothing behind, a page that has just loaded / a hidden tab / a tab just woken never animates, reduced motion is a
+ * short cross-fade, the last minute is marked, the plate does not change width at 9 min, and a trip to another page and
+ * back leaves the plate as it was.
  * It also walks the last minute second by second (61 s, 60 s, 59 s, 30 s, 10 s, 9 s, 1 s: the text, the spoken label, the
  * urgent flag, one roll per step that leaves nothing behind, and no change of size or place at "2 min" to "59 sec"),
  * and checks the numerals with NO wallpaper (plain two-tone ink, as on Nov 16: the first unit in the primary ink, the next
@@ -224,7 +226,6 @@ async function openPage({
 	await page.goto(ORIGIN + '/');
 	const ok = await waitFor(page, `!!document.querySelector('.stage-clock')`);
 	if (!ok) throw new Error('the clock never appeared');
-	if (photo) await waitFor(page, `!document.querySelector('.stage-time[data-clock-pending]')`);
 	await sleep(settle);
 	return page;
 }
@@ -242,11 +243,18 @@ function drawPhoto(kind) {
 		k.addColorStop(1, '#1c2430');
 		g.fillStyle = k;
 		g.fillRect(0, 0, 1280, 800);
+	} else if (kind === 'calm-light') {
+		// a calm, mid-light slate sky: the ground the glass digits read at 2.1:1 on
+		const k = g.createLinearGradient(0, 0, 0, 800);
+		k.addColorStop(0, '#a9b6c8');
+		k.addColorStop(1, '#8b9bb0');
+		g.fillStyle = k;
+		g.fillRect(0, 0, 1280, 800);
 	} else if (kind === 'bright') {
 		g.fillStyle = '#f2f4f6';
 		g.fillRect(0, 0, 1280, 800);
 	} else {
-		// busy: a fine checkerboard, the most hostile ground there is for glass digits
+		// busy: a fine checkerboard, the most hostile ground there is
 		for (let y = 0; y < 800; y += 8)
 			for (let x = 0; x < 1280; x += 8) {
 				g.fillStyle = (x + y) % 16 ? '#101820' : '#e8ecf0';
@@ -297,17 +305,18 @@ async function run() {
 	// 1. the look: tokens read right in this build
 	{
 		const p = await openPage({ time: WED, photo: 'calm-dark' });
+		const plate = await p.eval(`!!document.querySelector('.stage-time .glass.plate-clock')`);
 		check(
-			'a calm dark photo gets the glass digits',
-			(await p.eval(STYLE)) === 'glass',
+			'a calm dark photo gets the ink plate, not glass digits',
+			(await p.eval(STYLE)) === 'plate' && plate,
 			String(await p.eval(STYLE))
 		);
 		const g = await p.eval(
-			`(() => { const z = document.querySelector('.stage-time'); return { img: z.style.getPropertyValue('--ground-img').slice(0, 9), w: z.style.getPropertyValue('--ground-w') }; })()`
+			`(() => { const z = document.querySelector('.stage-time'); return { props: ['--ground-img', '--ground-x', '--ground-y', '--ground-w', '--ground-h'].map((n) => z.style.getPropertyValue(n)).join(''), blobs: globalThis.__blobs.made, pending: !!document.querySelector('.stage-time[data-clock-pending]'), clipped: [...document.querySelectorAll('.stage-clock:not(.clock-probe) .g')].filter((e) => getComputedStyle(e).webkitBackgroundClip === 'text' || getComputedStyle(e).backgroundClip === 'text').length }; })()`
 		);
 		check(
-			'the photo inside the digits is a blob: URL, set on the zone',
-			g.img === 'url("blob' && !!g.w,
+			'the photo is never decoded, copied or cut into the digits: no blob: URL, no registration, nothing held back, no digit clips a background',
+			g.props === '' && g.blobs === 0 && !g.pending && g.clipped === 0,
 			JSON.stringify(g)
 		);
 		const roll = await p.eval(
@@ -341,71 +350,112 @@ async function run() {
 		await p.close();
 	}
 
-	// 1b. the glass digits' paint, which only a real font in a real browser can show
+	// 1b. while a slot rolls over a photo, the outgoing digit is still drawn: it is its own ::before (.g.ghost::before), and a
+	// rule that hid every ::before in a rolling slot once made every leaving digit vanish on the first frame
 	{
 		const p = await openPage({ time: at('2026-11-18T10:00:30'), photo: 'calm-dark' }); // 14 min, a 4 in it
 		await sleep(1300);
-		// Every character the countdown sets, as a copy of a real glass digit (so it has the real CSS): the ink the font
-		// draws must lie inside the box background-clip: text paints, or the fill is cut off in a vertical line while the
-		// edge (a copy that is not clipped) goes on round it. Nunito's 4 passed its box by 2.9px at 150px.
-		const ink = await p.eval(`(async () => {
-			await document.fonts.load('800 100px Nunito');
-			const run = document.querySelector('.stage-clock:not(.clock-probe) [data-run]');
-			const model = run.querySelector('.g:not(.ghost)');
-			const cv = document.createElement('canvas').getContext('2d');
-			const cs = getComputedStyle(model);
-			cv.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
-			cv.letterSpacing = '0px';
-			const rows = [];
-			for (const ch of '0123456789 mindhs') {
-				const g = model.cloneNode(false);
-				g.textContent = ch; g.dataset.ch = ch;
-				g.style.position = 'absolute'; g.style.visibility = 'hidden';
-				model.parentElement.append(g);
-				rows.push({ ch, over: cv.measureText(ch).actualBoundingBoxRight - g.getBoundingClientRect().width, fs: parseFloat(cs.fontSize) });
-				g.remove();
-			}
-			const worst = rows.reduce((a, b) => (b.over > a.over ? b : a));
-			// and the room costs no layout: each slot is exactly as wide as its glyph's advance, as it was without it
-			const slots = [...run.querySelectorAll('[data-slot]')].map((el) => {
-				const g = el.querySelector('.g'), s = getComputedStyle(el), gs = getComputedStyle(g);
-				const inner = el.getBoundingClientRect().width - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
-				return Math.abs(inner - (g.getBoundingClientRect().width + parseFloat(gs.marginRight)));
-			});
-			return { look: document.querySelector('.stage-time').dataset.clockStyle, worst: worst.ch, over: worst.over, fs: worst.fs, drift: Math.max(...slots) };
-		})()`);
-		check(
-			'every glass digit paints all of its ink (no glyph passes its paint box)',
-			ink.look === 'glass' && ink.over <= 0,
-			`${ink.look}, worst ${JSON.stringify(ink.worst)} ${ink.over.toFixed(2)}px at ${ink.fs}px`
-		);
-		check(
-			'and the room for it takes nothing from the layout (slot width = the glyph advance)',
-			ink.drift < 0.02, // one layout unit is 1/64 px: the zone is a fraction of the column, so its left edge is not a whole pixel
-			`${ink.drift.toFixed(4)}px`
-		);
-		// While a slot rolls, the outgoing digit must still be drawn: it is its own ::before, and the glass edge's
-		// "hide the ::before while rolling" once matched it too, so every leaving digit vanished on the first frame.
 		const leaving = await p.eval(`(async () => {
 			await __advance(60000); // 14 min to 13: the 4 leaves
 			return [...document.querySelectorAll('.stage-time .g.ghost')].map((g) => ({ ch: g.dataset.ch, shown: getComputedStyle(g, '::before').display !== 'none', w: g.getBoundingClientRect().width }));
 		})()`);
 		check(
-			'in the glass look the outgoing digit is drawn while it leaves',
+			'on the plate the outgoing digit is drawn while it leaves',
 			leaving.length > 0 && leaving.every((/** @type {any} */ g) => g.shown && g.w > 20),
 			JSON.stringify(leaving)
 		);
 		await p.close();
 	}
 
-	// 2. the plate on a bright photo and on a busy one
-	for (const kind of ['bright', 'busy']) {
-		const p = await openPage({ time: WED, photo: kind });
+	// 2. a photo of ANY kind is the plate: ink on a Regular glass capsule. The ink holds its contrast against the capsule AS
+	// DRAWN (the pixels of a screenshot, read back in the page's own canvas), the digits and the label chip alike. The glass
+	// digits that a calm photo used to get read at 1.8:1 (dark) and 2.1:1 (light) on these same photos.
+	/**
+	 * The contrast of the plate's ink against its capsule, and the chip's against its chip, at the weakest pixel: the
+	 * capsule's fill is read beside the digits (the padding either side, at mid-height), the chip's beside its text.
+	 * @param {Awaited<ReturnType<typeof openPage>>} p
+	 */
+	async function plateContrast(p) {
+		const spots = await p.eval(`(() => {
+			const face = document.querySelector('.stage-time .clock-face').getBoundingClientRect();
+			const chip = document.querySelector('.stage-time .stage-clock-label').getBoundingClientRect();
+			const ink = (q) => getComputedStyle(document.querySelector(q)).color.match(/[\\d.]+/g).map(Number);
+			const pad = parseFloat(getComputedStyle(document.querySelector('.stage-time .clock-face')).paddingLeft);
+			const x0 = Math.max(0, Math.floor(Math.min(face.left, chip.left)) - 4), y0 = Math.max(0, Math.floor(Math.min(face.top, chip.top)) - 4);
+			const x1 = Math.ceil(Math.max(face.right, chip.right)) + 4, y1 = Math.ceil(Math.max(face.bottom, chip.bottom)) + 4;
+			return {
+				clip: { x: x0, y: y0 + scrollY, width: x1 - x0, height: y1 - y0 },
+				// a strip of capsule either side of the digits, at mid-height, well inside the capsule's round ends
+				face: [[face.left - x0 + 8, face.left - x0 + pad - 4], [face.right - x0 - pad + 4, face.right - x0 - 8]].map(([a, b]) => ({ x0: Math.round(a), x1: Math.round(b), y0: Math.round(face.top - y0 + face.height / 2 - 6), y1: Math.round(face.top - y0 + face.height / 2 + 6) })),
+				chip: [{ x0: Math.round(chip.left - x0 + 5), x1: Math.round(chip.left - x0 + 10), y0: Math.round(chip.top - y0 + chip.height / 2 - 3), y1: Math.round(chip.top - y0 + chip.height / 2 + 3) }],
+				faceInk: ink('.stage-time .stage-clock:not(.clock-probe) [data-part=main] .g'),
+				tailInk: ink('.stage-time .stage-clock:not(.clock-probe) [data-part=tail] .g'),
+				chipInk: ink('.stage-time .stage-clock-label span')
+			};
+		})()`);
+		const shot = (
+			await p.s('Page.captureScreenshot', {
+				format: 'png',
+				captureBeyondViewport: false,
+				clip: { ...spots.clip, scale: 1 }
+			})
+		).data;
+		return p.eval(`(async () => {
+			const i = new Image(); i.src = 'data:image/png;base64,' + ${JSON.stringify(shot)}; await i.decode();
+			const c = document.createElement('canvas'); c.width = i.width; c.height = i.height;
+			const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0);
+			const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+			const lum = (r, gg, b) => 0.2126 * lin(r) + 0.7152 * lin(gg) + 0.0722 * lin(b);
+			const sp = ${JSON.stringify(spots)};
+			// the ink over the pixel it sits on: its alpha composited, then the contrast of the two
+			const worst = (areas, ink) => {
+				let min = 99, n = 0;
+				for (const a of areas) {
+					const d = g.getImageData(a.x0, a.y0, Math.max(1, a.x1 - a.x0), Math.max(1, a.y1 - a.y0)).data;
+					for (let k = 0; k < d.length; k += 4) {
+						const al = ink.length > 3 ? ink[3] : 1;
+						const m = [0, 1, 2].map((q) => ink[q] * al + d[k + q] * (1 - al));
+						const a1 = lum(d[k], d[k + 1], d[k + 2]) + 0.05, b1 = lum(m[0], m[1], m[2]) + 0.05;
+						min = Math.min(min, Math.max(a1, b1) / Math.min(a1, b1)); n++;
+					}
+				}
+				return { min, n };
+			};
+			return { digits: worst(sp.face, sp.faceInk), tail: worst(sp.face, sp.tailInk), chip: worst(sp.chip, sp.chipInk), clip: sp.clip };
+		})()`);
+	}
+	for (const [kind, scheme, w, h] of /** @type {[string, 'light' | 'dark', number, number][]} */ ([
+		['calm-dark', 'light', 1440, 900],
+		['calm-dark', 'dark', 1440, 900],
+		['calm-light', 'light', 1440, 900],
+		['calm-light', 'dark', 1440, 900],
+		['calm-dark', 'dark', 390, 844],
+		['calm-light', 'light', 390, 844],
+		['bright', 'light', 1440, 900],
+		['bright', 'dark', 390, 844],
+		['busy', 'light', 1440, 900],
+		['busy', 'dark', 1440, 900]
+	])) {
+		const p = await openPage({ time: WED, photo: kind, scheme, width: w, height: h });
+		await sleep(500);
 		const plate = await p.eval(`!!document.querySelector('.stage-time .glass.plate-clock')`);
+		const chip = await p.eval(
+			`!!document.querySelector('.stage-time .stage-clock-label.glass.plate-chip')`
+		);
 		check(
-			`a ${kind} photo gets the plate`,
-			(await p.eval(STYLE)) === 'plate' && plate,
+			`a ${kind} photo gets the plate and its label chip (${scheme}, ${w}px)`,
+			(await p.eval(STYLE)) === 'plate' && (await p.eval(GROUND)) === 'photo' && plate && chip,
 			String(await p.eval(STYLE))
+		);
+		const c = await plateContrast(p);
+		check(
+			`${kind} photo, ${scheme}, ${w}px: the digits hold 6:1 against the capsule (the plate was solved for 6.2:1), the unit after them and the chip's text 4.5:1 (as drawn)`,
+			c.digits.n > 20 &&
+				c.digits.min >= 6 &&
+				c.tail.min >= 4.5 &&
+				c.chip.n > 5 &&
+				c.chip.min >= 4.5,
+			`digits ${c.digits.min.toFixed(2)}:1, tail ${c.tail.min.toFixed(2)}:1, chip ${c.chip.min.toFixed(2)}:1 over ${c.digits.n} + ${c.chip.n} px`
 		);
 		await p.close();
 	}
@@ -588,26 +638,29 @@ async function run() {
 		await p.close();
 	}
 
-	// 8. a trip to another page and back leaves the photo registered inside the digits
+	// 8. a trip to another page and back leaves the plate as it was: the same look, the same capsule, and still no photo
+	// machinery (it is not measured or copied on the way back either)
 	{
 		const p = await openPage({ time: WED, photo: 'calm-dark' });
-		const ground = `(() => { const z = document.querySelector('.stage-time'); return z.style.getPropertyValue('--ground-y'); })()`;
+		const state = `(() => { const z = document.querySelector('.stage-time'); const f = document.querySelector('.clock-face').getBoundingClientRect(); return { look: z.dataset.clockStyle + '/' + z.dataset.clockGround, plate: !!document.querySelector('.glass.plate-clock'), chip: !!document.querySelector('.stage-clock-label.glass.plate-chip'), w: Math.round(f.width), props: ['--ground-img', '--ground-y'].map((n) => z.style.getPropertyValue(n)).join(''), blobs: globalThis.__blobs.made }; })()`;
+		const first = await p.eval(state);
 		await p.eval(`document.querySelector('a[href="/calendar"]').click()`);
 		await waitFor(p, `location.pathname === '/calendar'`);
 		await sleep(600);
 		await p.eval(`document.querySelector('a[href="/"]').click()`);
 		await waitFor(p, `!!document.querySelector('.stage-clock')`);
 		await sleep(900); // the page's entrance slide is ~350 ms
-		const shown = await p.eval(ground);
-		// what a measurement at rest gives: scroll a pixel and back (the action re-reads on scroll)
-		await p.eval(
-			`(async () => { scrollTo(0, 1); await new Promise((r) => setTimeout(r, 120)); scrollTo(0, 0); await new Promise((r) => setTimeout(r, 200)); return true; })()`
-		);
-		const fresh = await p.eval(ground);
+		const back = await p.eval(state);
 		check(
-			'after Home > Calendar > Home the photo inside the digits is where a fresh measurement puts it',
-			shown === fresh,
-			`${shown} vs ${fresh}`
+			'after Home > Calendar > Home the plate is the same plate (same look, same capsule width), and no photo was copied',
+			first.look === 'plate/photo' &&
+				back.look === first.look &&
+				back.plate &&
+				back.chip &&
+				back.w === first.w &&
+				back.props === '' &&
+				back.blobs === 0,
+			`${JSON.stringify(first)} then ${JSON.stringify(back)}`
 		);
 		await p.close();
 	}
@@ -1070,7 +1123,7 @@ async function run() {
 			const hero = parseFloat(getComputedStyle(e).fontSize); e.remove();
 			const fs = (el) => parseFloat(getComputedStyle(el).fontSize);
 			const c = document.querySelector('.stage-clock:not(.clock-probe)');
-			return { look: z.dataset.clockStyle + '/' + z.dataset.clockGround, fs: fs(c), fit: parseFloat(z.style.getPropertyValue('--clock-fit-glass')), hero, main: fs(c.querySelector('[data-part=main] .g')), tail: fs(c.querySelector('[data-part=tail] .g')), over: document.documentElement.scrollWidth > innerWidth };
+			return { look: z.dataset.clockStyle + '/' + z.dataset.clockGround, fs: fs(c), fit: parseFloat(z.style.getPropertyValue('--clock-fit-ink')), hero, main: fs(c.querySelector('[data-part=main] .g')), tail: fs(c.querySelector('[data-part=tail] .g')), over: document.documentElement.scrollWidth > innerWidth };
 		})()`);
 		check(
 			`no wallpaper at ${w} wide: the numerals are min(${m.hero.toFixed(1)}px token, ${m.fit}px the column holds), both units the same size, no sideways scroll`,
@@ -1117,23 +1170,13 @@ async function run() {
 		await p.close();
 	}
 
-	// 11b2. THE ROLL HAS NO SEAMS. Nunito is a variable font, whose glyphs are built from overlapping contours, and a
-	// -webkit-text-stroke draws every contour: while a glyph rolled in or the old one left, the rim was such a stroke, and the
-	// 5 showed a triangle, the 9 a line inside it and the e a rectangle for the 350ms of the change (settled frames were
-	// clean, their rim being a stroked copy BEHIND the glyph). A rolling or leaving glyph has no rim now, and it fades in
-	// over 120ms when the glyph settles. The same holds with reduced motion, where nothing rolls but the new glyph
-	// cross-fades: an opacity animation makes the glyph a stacking context, which paints the stroked copy over the glyph's
-	// own fill (the same seams again, in 90 to 120ms of the 150), so the slot holds its rim back for the fade (data-fading).
-	// Proved as drawn: "1 min" to "59 sec" changes every glyph at once; the change is frozen at 60, 120, 200 and 300ms (30,
-	// 90 and 120ms of the 150 with reduced motion; every animation paused and seeked, at 2x), and each frame is taken
-	// twice, as it is and with every rim removed (the copies behind the glyphs hidden, every stroke 0). A rim is a bright
-	// line, so the two must not differ by more than rendering noise. The noise is edge jitter: the outline of a glyph
-	// that is moving is rasterised at a sub-pixel offset that depends on how the animation was seeked, and under load the
-	// two shots of one frame differed by 265 pixels (at most 23 of 255 in a channel) in a dotted line along the 'n'. So
-	// the comparison counts (n) every pixel that differs by more than 12 in a channel, which may be edge jitter (up to
-	// 1000; the old stroke differed over 3100 to 27000, in every frame), and (inner) those further than 3 device pixels
-	// from any edge of the rim-less picture, which is where a seam is (up to 60; jitter is 0 there, the old seams 190 and
-	// more).
+	// 11b2. THE ROLL HAS NO SEAMS, now that no digit has a rim. Nunito is a variable font, whose glyphs are built from
+	// overlapping contours, and a -webkit-text-stroke draws every contour: a rim on the digits showed as a triangle on the 5,
+	// a line inside the 9 and a rectangle on the e. The glass digits had one; no digit does now, so the proof is that nothing
+	// is stroked at any moment of a change and that the end of it is, pixel for pixel, a fresh page (11b1 below, on the flat
+	// ground AND on the plate over a photo). `differing` is how two screenshots of one clock are compared: the same size, a
+	// pixel counts when it differs by more than 12 in a channel (edge jitter: a moving outline is rasterised at a sub-pixel
+	// offset that depends on how the animation was seeked), and `inner` counts those more than 3 device pixels from any edge.
 	/**
 	 * How two screenshots of the same size (base64 PNG) differ: `n` pixels by more than 12 in some channel, `inner` of
 	 * those more than 3 device pixels away from any edge of the second picture (an edge: it changes by more than 10
@@ -1161,139 +1204,22 @@ async function run() {
 			}
 			return { n, inner };
 		})()`);
-	for (const reduce of [false, true])
-		for (const [w, h] of /** @type {[number, number][]} */ ([
-			[1440, 900],
-			[390, 844]
-		]))
-			for (const scheme of /** @type {const} */ (['light', 'dark']))
-				for (const ground of /** @type {const} */ (['photo'])) {
-					const where = `${w}px, ${ground} ground, ${scheme}${reduce ? ', reduced motion' : ''}`;
-					const p = await openPage({
-						width: w,
-						height: h,
-						scheme,
-						dpr: 2,
-						time: at('2026-11-18T10:13:00'),
-						photo: ground === 'photo' ? 'calm-dark' : null,
-						media: reduce ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : []
-					});
-					await sleep(1400);
-					const look = `${await p.eval(STYLE)}/${await p.eval(GROUND)}`;
-					await p.eval(`__advance(1000)`); // "1 min" to "59 sec": 5 9 s e c arrive, 1 m i n leave
-					await sleep(30);
-					await p.eval(`document.getAnimations().forEach((a) => { try { a.pause(); } catch {} })`);
-					const box = await p.eval(
-						`(() => { const r = document.querySelector('.stage-time').getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.left) - 30), y: Math.max(0, Math.floor(r.top + scrollY) - 30), width: Math.ceil(r.width) + 60, height: Math.ceil(r.height) + 60 }; })()`
-					);
-					const shot = async () =>
-						(await p.s('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } }))
-							.data;
-					/** @type {{ t: number, rolling: number, fading: number, ghosts: number, strokes: number, rims: number, n: number, inner: number }[]} */
-					const frames = [];
-					for (const t of reduce ? [30, 90, 120] : [60, 120, 200, 300]) {
-						await p.eval(
-							`document.getAnimations().forEach((a) => { try { a.currentTime = ${t}; } catch {} })`
-						);
-						await sleep(180);
-						const info = await p.eval(
-							`({ rolling: document.querySelectorAll('.stage-time [data-rolling]').length, fading: document.querySelectorAll('.stage-time [data-fading]').length, ghosts: document.querySelectorAll('.stage-time .g.ghost').length, strokes: [...document.querySelectorAll('.stage-time .g')].filter((g) => parseFloat(getComputedStyle(g).webkitTextStrokeWidth) > 0).length, rims: [...document.querySelectorAll('.stage-time .glyph:is([data-rolling], [data-fading]) .g:not(.ghost)')].filter((g) => getComputedStyle(g, '::before').opacity !== '0').length })`
-						);
-						const drawn = await shot();
-						await p.eval(`(() => {
-							const st = document.createElement('style'); st.id = 'smoke-norim';
-							st.textContent = '.stage-time .g:not(.ghost)::before { display: none !important; } .stage-time .g { -webkit-text-stroke: 0 !important; }';
-							document.head.append(st);
-						})()`);
-						await sleep(120);
-						const bare = await shot();
-						await p.eval(`document.getElementById('smoke-norim').remove()`);
-						frames.push({ t, ...info, ...(await differing(p, drawn, bare)) });
-					}
-					check(
-						`${where}: the change frozen at ${reduce ? '30, 90 and 120' : '60, 120, 200 and 300'}ms draws no rim on a ${reduce ? 'fading' : 'rolling'} or leaving glyph (the same pixels, within edge noise, with every rim removed, so no seam)`,
-						look === `glass/${ground}` &&
-							frames.every(
-								(f) =>
-									(reduce ? f.fading >= 4 && f.rolling === 0 : f.rolling >= 4 && f.fading === 0) &&
-									f.ghosts >= 3 &&
-									f.strokes === 0 &&
-									f.rims === 0 &&
-									f.n <= 1000 &&
-									f.inner <= 60
-							),
-						look + ' ' + JSON.stringify(frames)
-					);
-					await p.close();
-				}
-	// ... and, in a change that is not frozen, the rim is hidden while the glyphs roll, fades in over 120ms (not at once) when
-	// they settle, and with reduced motion is hidden for the 150ms cross-fade and then simply there (a transition of 0);
-	// afterwards nothing is left marked
-	for (const ground of /** @type {const} */ (['photo']))
-		for (const reduce of [false, true]) {
-			const p = await openPage({
-				time: at('2026-11-18T10:13:00'),
-				photo: ground === 'photo' ? 'calm-dark' : null,
-				media: reduce ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : []
-			});
-			await sleep(1400);
-			await p.eval(`__advance(1000)`);
-			// the rim of every settled-or-settling glyph, sampled through the 350ms roll and the 120ms fade
-			const samples = await p.eval(`(async () => {
-				const rim = () => [...document.querySelectorAll('.stage-clock:not(.clock-probe) [data-run] .g:not(.ghost)')].map((g) => +getComputedStyle(g, '::before').opacity);
-				const out = [];
-				const t0 = performance.now();
-				while (performance.now() - t0 < 900) { out.push({ t: Math.round(performance.now() - t0), min: Math.min(...rim()), max: Math.max(...rim()) }); await new Promise((r) => setTimeout(r, 12)); }
-				return out;
-			})()`);
-			const rest = await p.eval(
-				`({ rolling: document.querySelectorAll('.stage-time [data-rolling], .stage-time [data-fading]').length, ghosts: document.querySelectorAll('.stage-time .ghost, .stage-time [data-ghost]').length, text: ${TEXT} })`
-			);
-			const partial = samples.filter(
-				(/** @type {{ min: number, max: number }} */ x) => x.min > 0.02 && x.max < 0.98
-			);
-			// the first moments of the change: with motion every changed glyph has no rim; with reduced motion too
-			const heldAtFirst = samples[0].min === 0;
-			check(
-				reduce
-					? `${ground} ground, reduced motion: the rim is held back while the new glyphs cross-fade (no seams) and then appears at once, with no fade (a transition of 0)`
-					: `${ground} ground: the rim is hidden while the glyphs roll, partway for a moment as they settle, and full by the end`,
-				rest.rolling === 0 &&
-					rest.ghosts === 0 &&
-					rest.text === '59 sec' &&
-					heldAtFirst &&
-					(reduce
-						? partial.length === 0 && samples.at(-1).min === 1 && samples.at(-1).max === 1
-						: samples[0].max === 0 &&
-							partial.length >= 2 &&
-							samples.at(-1).min === 1 &&
-							samples.at(-1).max === 1),
-				JSON.stringify({
-					n: samples.length,
-					partial: partial.length,
-					first: samples[0],
-					last: samples.at(-1),
-					rest
-				})
-			);
-			await p.close();
-		}
-
-	// 11b1. THE FLAT ROLL LEAVES EXACTLY THE SETTLED PICTURE, AND DRAWS NO RIM. The numerals are plain ink, so there is no
-	// stroke to show a seam (that is the photo's glass digits' business, below): what has to hold is that no glyph or
-	// outgoing copy is stroked at any moment of the change, and that when it ends the clock is, pixel for pixel, what a page
-	// that has just loaded at the new time draws (no ghost, no blur, no offset left behind). "1 min" to "59 sec" changes
-	// every glyph at once.
-	for (const scheme of /** @type {const} */ (['light', 'dark']))
-		for (const [w, h] of /** @type {[number, number][]} */ ([
-			[1440, 900],
-			[390, 844]
-		])) {
-			const t0 = at('2026-11-18T10:13:00');
-			const p = await openPage({ width: w, height: h, scheme, dpr: 2, time: t0 });
-			await sleep(1400);
-			await p.eval(`__advance(1000)`);
-			const strokes = await p.eval(`(async () => {
+	// 11b1. THE ROLL LEAVES EXACTLY THE SETTLED PICTURE, AND DRAWS NO RIM, on the flat ground and on the plate over a photo.
+	// The numerals are plain ink, so there is no stroke to show a seam: what has to hold is that no glyph or outgoing copy is
+	// stroked at any moment of the change, and that when it ends the clock is, pixel for pixel, what a page that has just
+	// loaded at the new time draws (no ghost, no blur, no offset left behind). "1 min" to "59 sec" changes every glyph at once.
+	for (const ground of /** @type {const} */ (['flat', 'photo']))
+		for (const scheme of /** @type {const} */ (['light', 'dark']))
+			for (const [w, h] of /** @type {[number, number][]} */ ([
+				[1440, 900],
+				[390, 844]
+			])) {
+				const t0 = at('2026-11-18T10:13:00');
+				const photo = ground === 'photo' ? 'calm-dark' : null;
+				const p = await openPage({ width: w, height: h, scheme, dpr: 2, time: t0, photo });
+				await sleep(1400);
+				await p.eval(`__advance(1000)`);
+				const strokes = await p.eval(`(async () => {
 				let worst = 0, glyphs = 0;
 				const t = performance.now();
 				while (performance.now() - t < 500) {
@@ -1302,34 +1228,34 @@ async function run() {
 				}
 				return { worst, glyphs };
 			})()`);
-			await sleep(700);
-			// the tail breathes in the last minute (a 2.4s loop that began at load): both pages are held at the same point of it
-			const still = `document.getAnimations().forEach((a) => { if (a.animationName === 'stageBreathe') { a.pause(); a.currentTime = 0; } })`;
-			await p.eval(still);
-			await sleep(60);
-			const box = await p.eval(
-				`(() => { const r = document.querySelector('.stage-clock:not(.clock-probe)').getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.left) - 20), y: Math.max(0, Math.floor(r.top + scrollY) - 20), width: Math.ceil(r.width) + 40, height: Math.ceil(r.height) + 40 }; })()`
-			);
-			const settled = (
-				await p.s('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } })
-			).data;
-			const text = await p.eval(TEXT);
-			await p.close();
-			const q = await openPage({ width: w, height: h, scheme, dpr: 2, time: t0 + 1000 });
-			await sleep(1400);
-			await q.eval(still);
-			await sleep(60);
-			const fresh = (
-				await q.s('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } })
-			).data;
-			const d = await differing(q, settled, fresh);
-			await q.close();
-			check(
-				`${w}px ${scheme}, flat ink, "1 min" to "59 sec": nothing is stroked while it rolls, and afterwards the clock is what a fresh page draws (${d.n} differing pixels)`,
-				text === '59 sec' && strokes.glyphs > 0 && strokes.worst === 0 && d.n === 0,
-				JSON.stringify({ text, strokes, d })
-			);
-		}
+				await sleep(700);
+				// the tail breathes in the last minute (a 2.4s loop that began at load): both pages are held at the same point of it
+				const still = `document.getAnimations().forEach((a) => { if (a.animationName === 'stageBreathe') { a.pause(); a.currentTime = 0; } })`;
+				await p.eval(still);
+				await sleep(60);
+				const box = await p.eval(
+					`(() => { const r = document.querySelector('.stage-clock:not(.clock-probe)').getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.left) - 20), y: Math.max(0, Math.floor(r.top + scrollY) - 20), width: Math.ceil(r.width) + 40, height: Math.ceil(r.height) + 40 }; })()`
+				);
+				const settled = (
+					await p.s('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } })
+				).data;
+				const text = await p.eval(TEXT);
+				await p.close();
+				const q = await openPage({ width: w, height: h, scheme, dpr: 2, time: t0 + 1000, photo });
+				await sleep(1400);
+				await q.eval(still);
+				await sleep(60);
+				const fresh = (
+					await q.s('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } })
+				).data;
+				const d = await differing(q, settled, fresh);
+				await q.close();
+				check(
+					`${w}px ${scheme}, ${ground === 'photo' ? 'plate over a photo' : 'flat ink'}, "1 min" to "59 sec": nothing is stroked while it rolls, and afterwards the clock is what a fresh page draws (${d.n} differing pixels)`,
+					text === '59 sec' && strokes.glyphs > 0 && strokes.worst === 0 && d.n === 0,
+					JSON.stringify({ text, strokes, d })
+				);
+			}
 
 	// 11c. the plain ink fallbacks: reduced transparency, more contrast and forced colors are solid ink on the flat
 	// ground (as before), and a wallpaper under them is the plate (as before)

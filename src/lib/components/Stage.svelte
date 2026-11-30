@@ -208,6 +208,10 @@
 		font-weight: var(--fw-hero);
 		letter-spacing: var(--tracking-tighter);
 		line-height: var(--leading-tight);
+		/* A name a student typed can hold a word wider than the column ("Environmental" is 312px at 48px, a 320px phone's
+		   column 288px): it breaks inside the word instead of running out of the card and scrolling the page sideways. A word
+		   that fits is not touched, and the app's own titles never come near. */
+		overflow-wrap: anywhere;
 	}
 	.stage-title.enter {
 		animation: briefIn 0.35s var(--ease-spring);

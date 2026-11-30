@@ -407,103 +407,45 @@ describe('src/app.css', () => {
 		expect(Number(token('--fw-small'))).toBe(500);
 	});
 
-	it('gives the glass countdown 800, inside Nunito\u2019s range (it is the only face the clock uses)', () => {
-		expect(Number(token('--fw-clock-glass'))).toBe(800);
-		expect(Number(token('--fw-clock-glass'))).toBeLessThanOrEqual(1000);
+	it('measures the countdown at 800, inside Nunito\u2019s range, and draws it at the hero weight (no glass weight is left)', () => {
+		expect(Number(token('--fw-clock-probe'))).toBe(800);
+		expect(Number(token('--fw-clock-probe'))).toBeLessThanOrEqual(1000);
+		expect(token('--fw-clock-glass')).toBeUndefined();
 		const rule = (/** @type {string} */ sel) => rulesOf(css).find((r) => r.sel === sel);
-		expect(decl(rule(".stage-clock[data-clock-style='glass']")?.body ?? '', 'font-weight')).toBe(
-			'var(--fw-clock-glass)'
-		);
-		// the hidden measuring copy is set at the weight the glass digits have, or it would measure other widths
+		// the hidden measuring copy keeps the weight the sizes were fitted at, so they are what they were
 		expect(decl(rule('.stage-clock.clock-probe')?.body ?? '', 'font-weight')).toBe(
-			'var(--fw-clock-glass)'
+			'var(--fw-clock-probe)'
 		);
+		// and the numerals on the page, in every look, are the hero weight
 		expect(decl(rule('.stage-clock')?.body ?? '', 'font-weight')).toBe('var(--fw-hero)');
-	});
-
-	it('draws the glass edge behind the glyph, so the overlapping contours of a variable font never show', () => {
-		const rule = (/** @type {string} */ sel) => rulesOf(css).find((r) => r.sel === sel);
-		// the glyph itself carries no stroke over its fill ...
-		const glyph = rule(".stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .g");
-		expect(decl(glyph?.body ?? '', 'background-clip')).toBe('text');
-		expect(decl(glyph?.body ?? '', '-webkit-text-stroke')).toBeUndefined();
-		// ... its edge is a copy of the character behind it, stroked at twice the edge width ...
-		const edge = rule(
-			".stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .g:not(.ghost)::before"
-		);
-		expect(decl(edge?.body ?? '', 'content')).toBe('attr(data-ch)');
-		expect(decl(edge?.body ?? '', 'z-index')).toBe('-1');
-		expect(decl(edge?.body ?? '', '-webkit-text-stroke')).toBe(
-			'calc(2 * var(--clock-edge-w)) var(--clock-glass-edge)'
-		);
-		// ... which needs the character on the glyph
-		expect(read('src/lib/components/ClockDigits.svelte')).toContain('data-ch={c.ch}');
-	});
-
-	it("gives each glass digit's paint box room for ink past its advance, and takes the room back so nothing moves", () => {
-		// background-clip: text paints only inside the border box, and the box is the advance less the tightest tracking.
-		// Nunito's 4 passes it by 0.0193em at 800 (2.9px at 150px, measured in Chrome with measureText; every other
-		// glyph the clock sets fits), so its crossbar's fill ended in a cut while the edge went on round it.
-		const OVERSHOOT_OF_THE_4 = 0.0193;
-		const room = token('--clock-glass-room') ?? '';
-		expect(room).toMatch(/^[\d.]+em$/);
-		expect(parseFloat(room)).toBeGreaterThanOrEqual(2 * OVERSHOOT_OF_THE_4 - 0.001);
-		// the room is on the glass glyph (the ghost too, which is the same rule) and an equal negative margin takes it back
-		const glyph = rulesOf(css).find(
-			(r) => r.sel === ".stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .g"
-		);
-		expect(decl(glyph?.body ?? '', 'padding-inline-end')).toBe('var(--clock-glass-room)');
-		expect(decl(glyph?.body ?? '', 'margin-inline-end')).toBe('calc(-1 * var(--clock-glass-room))');
-		// and only the glass look has it: the solid and plate digits are painted as text and need none
 		for (const r of rulesOf(css))
-			if (!r.sel.includes("'glass'"))
-				expect(decl(r.body, 'padding-inline-end'), r.sel).not.toBe('var(--clock-glass-room)');
+			if (/data-clock-style='(solid|plate)'\]/.test(r.sel))
+				expect(decl(r.body, 'font-weight'), r.sel).toBeUndefined();
 	});
 
-	it('draws no rim on a rolling or leaving glyph (the overlapping contours would show as seams), and fades it in when the glyph settles', () => {
+	it('draws no edge, stroke or rim on any digit: the numerals are plain ink in every look', () => {
 		const rule = (/** @type {string} */ sel) =>
 			rulesOf(css).find((r) => r.sel.replace(/\s+/g, ' ') === sel);
-		// the outgoing copy has no text of its own: it is its ::before
+		// the outgoing copy has no text of its own: it is its ::before (the roll's, for the ink digits too)
 		expect(decl(rule('.stage-clock .g.ghost::before')?.body ?? '', 'content')).toBe(
 			'attr(data-ch)'
 		);
-		// (the glass look is for a photo only now: the flat ground's numerals are plain ink and have no rim at all)
-		for (const ground of ['photo']) {
-			const base = `.stage-clock[data-clock-style='glass'][data-clock-ground='${ground}']`;
-			// settled: the rim copy behind the glyph is there, and it comes in over --clock-rim-ms
-			const rim = rule(`${base} .g:not(.ghost)::before`);
-			expect(decl(rim?.body ?? '', 'opacity'), ground).toBe('1');
-			expect(decl(rim?.body ?? '', 'transition'), ground).toBe(
-				'opacity var(--clock-rim-ms) var(--ease)'
-			);
-			// rolling, or fading in under reduced motion (the cross-fade is an opacity animation, which makes the glyph a
-			// stacking context just as will-change does, and the copy would paint over the glyph's own fill): the copy is
-			// transparent (not display: none, which cannot be faded from) and takes no transition
-			const held = `${base} .glyph:is([data-rolling], [data-fading]) .g:not(.ghost)::before`;
-			const rolling = rule(held);
-			expect(rolling, ground).toBeDefined();
-			expect(decl(rolling?.body ?? '', 'opacity'), ground).toBe('0');
-			expect(decl(rolling?.body ?? '', 'transition'), ground).toBe('none');
-			expect(decl(rolling?.body ?? '', 'display'), ground).toBeUndefined();
-			// and the leaving digit (.ghost) is never matched by it: it is drawn by its own ::before
-			expect(held).toContain(':not(.ghost)');
-		}
+		// no rule strokes text, and none fills a digit by clipping a background to it
+		expect(rulesOf(css).filter((r) => decl(r.body, '-webkit-text-stroke') !== undefined)).toEqual(
+			[]
+		);
+		for (const r of rulesOf(css))
+			if (/\.stage-clock|\.stage-time/.test(r.sel))
+				expect(decl(r.body, 'background-clip'), r.sel).toBeUndefined();
+		expect(css).not.toMatch(/--clock-glass-|--clock-rim-ms/);
 		// the script marks a slot data-fading when reduced motion cross-fades it (nothing rolls, so it is not data-rolling),
-		// and takes both marks off at the end; without that the hold above would never apply to a reduced-motion change
+		// and takes both marks off at the end
 		const roll = read('src/lib/clock-roll.js');
 		expect(roll).toContain("el.setAttribute(reduced ? 'data-fading' : 'data-rolling', '')");
 		expect(roll).toMatch(
 			/removeAttribute\('data-rolling'\);\s*s\.removeAttribute\('data-fading'\)/
 		);
-		// no rule strokes the glyph itself: a text stroke is on the rim copies only, so the ghost and the rolling glyph,
-		// which used to carry a direct one, show no seams (measured frozen at 60, 120, 200 and 300ms: scripts/clock-smoke.mjs)
-		const stroked = rulesOf(css).filter((r) => decl(r.body, '-webkit-text-stroke') !== undefined);
-		// (the flat ground has none: its numerals are plain ink, so nothing there is stroked)
-		expect(stroked.map((r) => r.sel.replace(/\s+/g, ' ')).sort()).toEqual([
-			".stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .g:not(.ghost)::before"
-		]);
-		// the fade is a token of its own, 120ms, and the reduced-motion rule takes every transition off (so it just appears)
-		expect(token('--clock-rim-ms')).toBe('120ms');
+		// the reduced-motion rule takes every transition off, pseudo-elements too
 		const reduced = rulesOf(css).find(
 			(r) => r.sel.includes('*::before') && decl(r.body, 'transition')?.startsWith('none')
 		);
@@ -540,7 +482,7 @@ describe('every stylesheet', () => {
 				const v = decl(r.body, 'font-weight');
 				if (v === undefined || r.sel === '@font-face') continue;
 				expect(v, `${s.file}: ${r.sel}`).toMatch(
-					/^(var\(--fw-(read|small|tap|caps|title|hero|clock-glass)\)|inherit)$/
+					/^(var\(--fw-(read|small|tap|caps|title|hero|clock-probe)\)|inherit)$/
 				);
 			}
 	});
