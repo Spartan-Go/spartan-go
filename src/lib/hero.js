@@ -21,3 +21,21 @@ export function titleTier(title) {
 	const n = [...(title ?? '').trim()].length; // characters, not UTF-16 units: an emoji is one
 	return n <= 12 ? 's' : n <= TITLE_FULL_MAX ? 'm' : 'l';
 }
+
+/**
+ * The line under the title ("Regular schedule · 8:30 AM – 3:15 PM · 8 periods") with the words that belong together held
+ * together, so that where the line has to wrap (a 320px phone) it breaks between the parts, never inside a time
+ * ("8:30 | AM"), inside the range of two times, or between a number and what it counts ("8 | periods"). A no-break space
+ * holds a time and a count; the range is held through its dash by a word joiner as well, because an en dash is a place a
+ * line may break after even when a no-break space follows it (Unicode line breaking, rule LB12a). The text is otherwise
+ * the same: a no-break space looks, reads and copies as a space, and a word joiner has no width.
+ * @param {string} line
+ */
+export function holdTogether(line) {
+	const NB = '\u00a0';
+	const WJ = '\u2060';
+	return line
+		.replace(/(\d{1,2}:\d{2}) (AM|PM)\b/g, `$1${NB}$2`)
+		.replace(/(AM|PM) – (\d)/g, `$1${NB}–${WJ}${NB}$2`)
+		.replace(/(\d+) (periods?)\b/g, `$1${NB}$2`);
+}

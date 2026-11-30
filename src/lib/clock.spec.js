@@ -159,27 +159,17 @@ describe('sizes and style', () => {
 		expect(chooseClockStyle({ ...ok, noGlass: true })).toBe('plate'); // reduced transparency, contrast, forced colors
 		expect(chooseClockStyle({ ...ok, ready: false })).toBe('plate'); // not measured yet
 	});
-	it('with no wallpaper the digits are glass too: tinted glass on the flat ground', () => {
-		const flat = { hasWallpaper: false, ready: true, legible: false, glassPx: 150, noGlass: false };
-		expect(chooseClockStyle(flat)).toBe('glass');
-		expect(chooseClockStyle({ ...flat, glassPx: GLASS_MIN_PX })).toBe('glass');
-		// a flat ground has no photo to test: `legible` and the photo being measured never matter to it
-		expect(chooseClockStyle({ ...flat, legible: true })).toBe('glass');
-	});
-	it('with no wallpaper, under 96 px the digits sit on a plate', () => {
-		const flat = { hasWallpaper: false, ready: true, legible: false, glassPx: 150, noGlass: false };
-		expect(chooseClockStyle({ ...flat, glassPx: GLASS_MIN_PX - 1 })).toBe('plate');
-		expect(chooseClockStyle({ ...flat, glassPx: 60 })).toBe('plate');
-	});
-	it('with no wallpaper, reduced transparency, more contrast, forced colors or no background-clip is solid ink', () => {
-		const flat = { hasWallpaper: false, ready: true, legible: false, glassPx: 150, noGlass: false };
-		expect(chooseClockStyle({ ...flat, noGlass: true })).toBe('solid');
-		expect(chooseClockStyle({ ...flat, noGlass: true, glassPx: 40 })).toBe('solid'); // not a capsule either
-	});
-	it('with no wallpaper, before the digits are measured it is solid ink (never a capsule that turns to glass)', () => {
-		const flat = { hasWallpaper: false, ready: false, legible: false, glassPx: 0, noGlass: false };
-		expect(chooseClockStyle(flat)).toBe('solid');
-		expect(chooseClockStyle({ ...flat, noGlass: true })).toBe('solid');
+	it('with no wallpaper the digits are plain ink, whatever the size, the setting or the measuring (the tinted glass is gone)', () => {
+		// the owner called the tinted flat glass grey and broken and chose Nov 16's plain two-tone numerals: ONE look on the
+		// flat ground. Every input that used to pick glass or a plate now picks solid, and none of them can pick anything else.
+		for (const glassPx of [0, 40, GLASS_MIN_PX - 1, GLASS_MIN_PX, 120, GLASS_MAX_PX])
+			for (const noGlass of [false, true])
+				for (const ready of [false, true])
+					for (const legible of [false, true])
+						expect(
+							chooseClockStyle({ hasWallpaper: false, ready, legible, glassPx, noGlass }),
+							JSON.stringify({ glassPx, noGlass, ready, legible })
+						).toBe('solid');
 	});
 	it('the wallpaper path is exactly what it was: plate until ready, then by legibility and size', () => {
 		const photo = { hasWallpaper: true, ready: true, legible: true, glassPx: 120, noGlass: false };

@@ -7,7 +7,7 @@
 	import Facts from './Facts.svelte';
 	import StageClock from './StageClock.svelte';
 	import { wallpaper } from '#lib/state/wallpaper.svelte.js';
-	import { titleTier } from '#lib/hero.js';
+	import { titleTier, holdTogether } from '#lib/hero.js';
 
 	/** @type {{ M: import('#lib/schedule/home.js').StageModel, today: {y:number,m:number,d:number} }} */
 	let { M, today } = $props();
@@ -20,7 +20,8 @@
 		if (M.title !== firstTitle) titleChanged = true;
 	});
 
-	const meta = $derived(stageMeta(M));
+	// The line under the title, its times and counts held whole, so a narrow phone wraps it between parts (src/lib/hero.js).
+	const meta = $derived(holdTogether(stageMeta(M)));
 	const eyebrowDate = $derived(
 		fmtDate(M.p.y, M.p.m, M.p.d, { weekday: 'long', month: 'long', day: 'numeric' })
 	);
@@ -85,7 +86,7 @@
 
 {#snippet foot()}
 	{#if rail}
-		<div class="stage-dayrail">
+		<div>
 			<div class="stage-rail">
 				{#each rail.segs as s, i (i)}
 					<i class={s.cls} style:flex-basis="{s.basis}%" style:background={segColor(s.p)}></i>
@@ -100,23 +101,21 @@
 	<WeekStrip {today} />
 {/snippet}
 
-<div class="stage-main" class:stage-main--split={wallpaper.src && hasClock}>
-	<!-- With a wallpaper on, the hero is Regular glass cards: the glass cards of the design system, copy in
+<div class="stage-main">
+	<!-- The hero is ONE COLUMN at every width: the eyebrow, the state, the day's name, the schedule line, then the
+	     countdown on its own row under them, its caption directly under it, then the day bar and the week.
+	     With a wallpaper on, the hero is Regular glass cards: the glass cards of the design system, copy in
 	     --text-primary. The countdown sits BETWEEN two of them, straight on the photo, because glass digits
 	     cannot sit inside glass (and a nested backdrop-filter could not see the photo): a card above it
 	     (eyebrow, state, title, meta) and a card below it (day bar, week). Reading order is unchanged.
 	     Without a wallpaper it is not a card at all, just one column on the flat ground. With a wallpaper
-	     but no countdown (after the last bell) it is one card. Facts is a solid card and stays outside.
-	     In a column 640px wide or more (a container query on the stage's column, below) the same elements are a
-	     COMPOSITION, in the same DOM order: the head and the countdown side by side, the day bar and the week
-	     under both. With a wallpaper the head card and the bare countdown are side by side and the foot card is
-	     under them, so the glass digits still sit beside a glass card, never inside one. -->
+	     but no countdown (after the last bell) it is one card. Facts is a solid card and stays outside. -->
 	{#if wallpaper.src && hasClock}
-		<div class="stage-plate stage-plate--head plate glass">{@render head()}</div>
+		<div class="stage-plate plate glass">{@render head()}</div>
 		<StageClock {main} {tail} {urgent} label={M.label} {spoken} />
-		<div class="stage-plate stage-plate--foot plate glass">{@render foot()}</div>
+		<div class="stage-plate plate glass">{@render foot()}</div>
 	{:else}
-		<div class="stage-plate plate" class:glass={wallpaper.src} class:has-clock={hasClock}>
+		<div class="stage-plate plate" class:glass={wallpaper.src}>
 			{@render head()}
 			{#if hasClock}<StageClock {main} {tail} {urgent} label={M.label} {spoken} />{/if}
 			{@render foot()}
@@ -221,6 +220,8 @@
 		font-size: var(--type-hero-lead);
 		line-height: var(--leading-relaxed);
 		color: var(--text-secondary);
+		/* One line where it fits. Where it does not, two even lines, never a full line and one lone word. */
+		text-wrap: balance;
 	}
 	/* The day bar. Thick enough that the SHAPE of the day reads at a glance. */
 	.stage-rail {
@@ -269,13 +270,12 @@
 		font-variant-numeric: tabular-nums;
 	}
 
-	/* ===== A DESKTOP IS NOT A STRETCHED PHONE: the hero in a wide column ===== */
+	/* ===== A WIDE COLUMN: the title and the line under it are bounded ===== */
 	/* On a desktop, a tablet and a phone on its side the title is the page's own headline, so a name the student chose
 	   can never decide the height of the hero (src/lib/hero.js): the long tier is one rung smaller, and the title and
 	   the line under it stop at three and two lines. The descenders get room inside the clip. The gate is the window's
-	   width and not the pointer, because the head is a half-width column on an iPad as on a desktop (a 70-character name
-	   was ten lines tall and cut at the card's edge there); 651px is the first width a portrait phone never reaches (the
-	   phone column stays as it was). */
+	   width and not the pointer (a 70-character name was ten lines tall and cut at the card's edge on an iPad);
+	   651px is the first width a portrait phone never reaches (the phone column stays as it was). */
 	@media (min-width: 651px) {
 		.stage-title,
 		.stage-meta {
@@ -296,79 +296,6 @@
 		.stage-meta {
 			-webkit-line-clamp: 2;
 			line-clamp: 2;
-		}
-	}
-	/* The composition. The stage's column is a size container (container-name hero, src/routes/+page.svelte), so this
-	   is decided by the width the hero is given, not by the window: a sidebar takes 252px of it. 640px is room for a
-	   head of about 290px beside numerals of about 340 (115px digits, over the 96px glass floor), and it is the least
-	   that keeps the hero, the day bar and the week above the fold of a 1280x720 window with the sidebar on and a
-	   wallpaper (the stage's column is 664px there); at 720 the three glass blocks were stacked and the week was
-	   under the fold. Below it nothing changes: it is the one column above.
-	   The columns are fractions of the column and never the numerals' own width, so the zone the numerals are fitted
-	   to (StageClock.svelte measures it) does not depend on the size they end up at. */
-	@container hero (min-width: 640px) {
-		/* The head is half a column here, on a tablet as on a desktop: the roles of a desktop hero (the Page display rung,
-		   a Lead under it, Secondary text under the numerals), whatever the pointer. */
-		.stage-main {
-			--type-hero-title: var(--font-size-5xl);
-			--type-hero-lead: var(--font-size-lg);
-			--type-hero-label: var(--font-size-md);
-		}
-		/* Without a wallpaper (one plate): eyebrow over the head on the left, the countdown on the right across both, and
-		   the day bar and the week under them. The head sits on the numerals' baseline: its last line is level with the
-		   label. */
-		.stage-plate.has-clock:not(:global(.glass)) {
-			display: grid;
-			/* the same columns as the wallpaper's split below, so the numerals have the same cell on either ground */
-			grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-			grid-template-rows: auto 1fr;
-			grid-template-areas:
-				'eyebrow time'
-				'head time'
-				'rail rail'
-				'week week';
-			gap: var(--card-gap);
-		}
-		.stage-plate.has-clock:not(:global(.glass)) > .stage-eyebrow {
-			grid-area: eyebrow;
-		}
-		.stage-plate.has-clock:not(:global(.glass)) > .stage-head {
-			grid-area: head;
-			align-self: end;
-		}
-		.stage-plate.has-clock:not(:global(.glass)) > :global(.stage-time) {
-			grid-area: time;
-			align-self: end;
-		}
-		.stage-plate.has-clock:not(:global(.glass)) > .stage-dayrail {
-			grid-area: rail;
-		}
-		.stage-plate.has-clock:not(:global(.glass)) > :global(.stage-week) {
-			grid-area: week;
-		}
-		/* With a wallpaper: the head card and the bare countdown on one row (the head a little narrower, the numerals
-		   a little wider), the foot card and the facts under both. The countdown is centred on the card's height. */
-		.stage-main--split {
-			display: grid;
-			grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-			grid-template-areas:
-				'head time'
-				'foot foot'
-				'facts facts';
-			gap: var(--card-gap);
-		}
-		.stage-main--split > .stage-plate--head {
-			grid-area: head;
-		}
-		.stage-main--split > :global(.stage-time) {
-			grid-area: time;
-			justify-content: center;
-		}
-		.stage-main--split > .stage-plate--foot {
-			grid-area: foot;
-		}
-		.stage-main--split > :global(.facts-wrap) {
-			grid-area: facts;
 		}
 	}
 </style>

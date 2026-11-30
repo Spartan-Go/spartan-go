@@ -236,13 +236,17 @@ describe('one numeral cap: the countdown token and GLASS_MAX_PX are one number',
 			'var(--clock-fit-glass, var(--clock-glass-min))'
 		);
 	});
-	it('the ink digits are never wider than the composition gives them', () => {
-		const solid = rule(app, ".stage-clock[data-clock-style='solid']", [
-			'@container hero (min-width: 640px)'
-		]);
+	it('the ink numerals are the token, and never wider than their column, at EVERY width (not only in a container)', () => {
+		// the flat ground's only look: Nov 16's hero numeral, clamp(64px, 11vw, 136px), and what the column holds if less
+		const solid = rule(app, ".stage-clock[data-clock-style='solid']");
 		expect(solid.get('font-size')).toBe(
 			'min(var(--font-size-clock), var(--clock-fit-glass, var(--font-size-clock)))'
 		);
+		// ... and nowhere else is there a second size for them: no container, media or other rule resizes the solid look
+		expect(
+			app.filter((b) => b.sel.includes("data-clock-style='solid'") && b.body.includes('font-size'))
+		).toHaveLength(1);
+		expect(appCss).not.toMatch(/@container hero/);
 	});
 });
 
@@ -408,10 +412,11 @@ describe('layout follows the width the page is given: container queries, at docu
 		expect(rule(home, '.stage').get('gap')).toBe('var(--space-8)');
 		expect(rule(home, '.stage-side').get('gap')).toBe('var(--space-5)');
 	});
-	it("the Home stage is the hero's size container", () => {
+	it('the Home stage is no longer a size container: the hero is one column at every width, so nothing reads its width', () => {
 		const a = rule(home, '.area-main');
-		expect(a.get('container-type')).toBe('inline-size');
-		expect(a.get('container-name')).toBe('hero');
+		expect(a.has('container-type')).toBe(false);
+		expect(a.has('container-name')).toBe(false);
+		expect(read('src/routes/+page.svelte')).not.toMatch(/container-name:\s*hero/);
 	});
 	it('Calendar: two columns from a page 840px wide (a 64px cell at the least), and no viewport breakpoint', () => {
 		const src = read('src/routes/calendar/+page.svelte');
@@ -535,25 +540,31 @@ describe('layout follows the width the page is given: container queries, at docu
 });
 
 // =====================================================================================================================
-describe('the Home hero is a composition from 640px, in the same order', () => {
+describe('the Home hero is ONE COLUMN at every width, in the same order (the Nov 16 layout: eyebrow, head, numerals, caption, day bar)', () => {
 	const src = read('src/lib/components/Stage.svelte');
-	it('with no wallpaper the head and the countdown are side by side, the day bar and the week under both', () => {
-		const at = ['@container hero (min-width: 640px)'];
-		const g = rule(stage, '.stage-plate.has-clock:not(:global(.glass))', at);
-		expect(g.get('display')).toBe('grid');
-		expect(g.get('grid-template-columns')).toMatch(/^minmax\(0, 0\.9fr\) minmax\(0, 1\.1fr\)/);
-		expect(g.get('grid-template-areas')).toBe("'eyebrow time' 'head time' 'rail rail' 'week week'");
-		expect(g.get('gap')).toBe('var(--card-gap)');
+	const markup = src.slice(0, src.indexOf('<style>'));
+	it('there is no composition left: no grid, no areas, no split, no side-by-side modifier, no hero container', () => {
+		for (const b of stage) {
+			const d = decls(b.body);
+			expect(d.get('display'), b.sel).not.toBe('grid');
+			expect(d.has('grid-template-columns'), b.sel).toBe(false);
+			expect(d.has('grid-template-areas'), b.sel).toBe(false);
+			expect(d.has('grid-area'), b.sel).toBe(false);
+			// the stage is one flex column, as it was
+			if (b.sel === '.stage-main' || b.sel === '.stage-plate')
+				expect(d.get('flex-direction'), b.sel).toBe('column');
+		}
+		expect(markup).not.toMatch(/stage-main--split|stage-plate--(head|foot)|has-clock/);
+		expect(styleOf('src/lib/components/Stage.svelte')).not.toMatch(/@container/);
+		expect(read('src/lib/components/StageClock.svelte')).not.toMatch(/composition/i);
 	});
-	it('with a wallpaper the head card and the bare countdown are side by side and the foot card is under them', () => {
-		const at = ['@container hero (min-width: 640px)'];
-		const g = rule(stage, '.stage-main--split', at);
-		expect(g.get('display')).toBe('grid');
-		expect(g.get('grid-template-areas')).toBe("'head time' 'foot foot' 'facts facts'");
-		// the digits are never inside a glass card: the countdown is the grid's own cell, a sibling of both cards
-		expect(src).toMatch(
-			/<div class="stage-plate stage-plate--head plate glass">\{@render head\(\)\}<\/div>\s*<StageClock[^>]*\/>\s*<div class="stage-plate stage-plate--foot plate glass">\{@render foot\(\)\}<\/div>/
+	it('with a wallpaper the head card, the bare countdown and the foot card are three blocks in one column, the digits never inside a card', () => {
+		// the countdown is a sibling of both cards, never inside one (glass digits cannot sit inside glass)
+		expect(markup).toMatch(
+			/<div class="stage-plate plate glass">\{@render head\(\)\}<\/div>\s*<StageClock[^>]*\/>\s*<div class="stage-plate plate glass">\{@render foot\(\)\}<\/div>/
 		);
+		expect(rule(stage, '.stage-main').get('display')).toBe('flex');
+		expect(rule(stage, '.stage-main').get('flex-direction')).toBe('column');
 	});
 	it("the reading order is the phone's: eyebrow, state, title, meta, countdown, label, day bar, week, facts", () => {
 		const flat = src.indexOf('{#if wallpaper.src && hasClock}');
@@ -576,10 +587,11 @@ describe('the Home hero is a composition from 640px, in the same order', () => {
 		expect(head.indexOf('stage-state')).toBeLessThan(head.indexOf('<h1'));
 		expect(head.indexOf('<h1')).toBeLessThan(head.indexOf('stage-meta'));
 	});
-	it("the composition is the columns' own width: no track is the numerals' own size (they are fitted to the cell)", () => {
-		for (const b of stage)
-			for (const [k, v] of decls(b.body))
-				if (/^grid-template-columns$/.test(k)) expect(v, b.sel).not.toMatch(/max-content|auto/);
+	it('the schedule line is one line where it fits, and where it does not it breaks into even lines, never a lone last word', () => {
+		const meta = rule(stage, '.stage-meta');
+		expect(meta.get('text-wrap')).toBe('balance');
+		// nothing forces it onto several lines: no max-width, no width in ch
+		expect(meta.has('max-width')).toBe(false);
 	});
 	it('a long name is clamped to three lines and steps down a rung, from 651px on any pointer, and never on a portrait phone', () => {
 		const at = ['@media (min-width: 651px)'];
@@ -593,39 +605,40 @@ describe('the Home hero is a composition from 640px, in the same order', () => {
 			'var(--font-size-4xl)'
 		);
 		expect(rule(stage, '.stage-meta', at).get('line-clamp')).toBe('2');
-		// the phone's rule has none of it, and the gate is not the pointer: an iPad's head is half a column too
+		// the phone's rule has none of it, and the gate is not the pointer
 		expect(rule(stage, '.stage-title').has('-webkit-line-clamp')).toBe(false);
 		expect(rule(stage, '.stage-title', [DESKTOP]).has('-webkit-line-clamp')).toBe(false);
 		// 651 is the first width a portrait phone never reaches (the phone's widest test width is 650)
 		expect(651).toBeGreaterThan(650);
 	});
-	it("the composition's roles are the desktop hero's on any pointer: the head is half a column on a tablet as well", () => {
-		const g = rule(stage, '.stage-main', ['@container hero (min-width: 640px)']);
-		expect(g.get('--type-hero-title')).toBe('var(--font-size-5xl)');
-		expect(g.get('--type-hero-lead')).toBe('var(--font-size-lg)');
-		expect(g.get('--type-hero-label')).toBe('var(--font-size-md)');
-		// the same values as the desktop column's tokens, so a desktop and a tablet that compose look the same
+	it("the hero's roles are the phone's everywhere but a window with a fine pointer from 861px (a tablet is a bigger phone: one column)", () => {
+		// the stage does not set the roles any more (a half-column head on a tablet was the composition's)
+		for (const role of ['--type-hero-title', '--type-hero-lead', '--type-hero-label'])
+			expect(rule(stage, '.stage-main').has(role), role).toBe(false);
+		expect(rootTokens.get('--type-hero-title')).toBe('var(--font-size-6xl)');
+		expect(rootTokens.get('--type-hero-lead')).toBe('var(--type-secondary)');
+		expect(rootTokens.get('--type-hero-label')).toBe('var(--type-fine)');
 		const d = rule(app, ':root', [DESKTOP]);
-		for (const k of ['--type-hero-title', '--type-hero-lead', '--type-hero-label'])
-			expect(g.get(k), k).toBe(d.get(k));
+		expect(d.get('--type-hero-title')).toBe('var(--font-size-5xl)');
+		expect(d.get('--type-hero-lead')).toBe('var(--font-size-lg)');
+		expect(d.get('--type-hero-label')).toBe('var(--font-size-md)');
 	});
-	it('with and without a wallpaper the countdown has the same cell, so its size does not depend on the ground', () => {
-		const flat = rule(stage, '.stage-plate.has-clock:not(:global(.glass))', [
-			'@container hero (min-width: 640px)'
-		]).get('grid-template-columns');
-		const photo = rule(stage, '.stage-main--split', ['@container hero (min-width: 640px)']).get(
-			'grid-template-columns'
-		);
-		expect(flat).toBeTruthy();
-		expect(flat).toBe(photo);
-	});
-	it("the label is the numerals', not the day bar's: pulled up into their line box, on a desktop", () => {
+	it("the caption is one --space-2 under the numerals' line box on the flat ground, on a desktop as on a phone (as on Nov 16)", () => {
+		expect(rule(app, '.stage-clock-label').get('margin-top')).toBe('var(--space-2)');
+		// no flat-ground rule pulls it up, at any width
 		expect(
-			rule(app, ".stage-time[data-clock-ground='flat'] .stage-clock-label", [DESKTOP]).get(
-				'margin-top'
+			app.filter(
+				(b) => b.sel.includes("[data-clock-ground='flat']") && b.sel.includes('.stage-clock-label')
 			)
-		).toBe('calc(-1 * var(--space-1))');
-		expect(rule(app, '.stage-clock-label').get('margin-top')).toBe('var(--space-2)'); // the phone's
+		).toHaveLength(0);
+		// over a photo the glass digits' empty line box still takes the label up
+		expect(
+			rule(
+				app,
+				".stage-time[data-clock-ground='photo'][data-clock-style='glass'] .stage-clock-label",
+				[DESKTOP]
+			).get('margin-top')
+		).toBe('calc(-1 * var(--space-2))');
 	});
 });
 

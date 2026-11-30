@@ -21,8 +21,8 @@
      and Coming up are the taller side the page has no hole under the facts;
      the side column spans both rows. The layout follows the width the PAGE has
      (a container query on .page, src/app.css), not the window: a sidebar takes
-     252px of it. Under 800px it is one column, in order. The stage is itself a
-     size container, which is what the hero's own composition reads (Stage.svelte). -->
+     252px of it. Under 800px it is one column, in order. The hero in the left column
+     is one column at every width. -->
 <div class="stage">
 	<div class="area-main"><Stage {M} {today} /></div>
 	<div class="stage-side">
@@ -49,9 +49,6 @@
 	.area-main {
 		grid-area: main;
 		min-width: 0;
-		/* The hero reads the width of ITS column, not the page's: container-name hero. */
-		container-type: inline-size;
-		container-name: hero;
 	}
 	.area-ai {
 		grid-area: ai;

@@ -1,3 +1,19 @@
+# 0. WHAT THE HOME HERO IS NOW (2026-11-29, the SvelteKit app)
+
+This file is the design record of the Stage and its state table as first specified, for the single-file `lchs-go` app (ids such as `#stageClock`, the `1:26:04` clock, `.is-hero`). The SvelteKit app (`src/lib/components/Stage.svelte`, `StageClock.svelte`, `src/lib/schedule/home.js`) keeps the decision (A), the states (B) and the facts, and differs in the points below. Sections B to F are left as they were written; where they and this section disagree, this section is what the app does.
+
+**The countdown is words and numbers, never `h:mm:ss`.** One form per size of wait: `1d 19h` (a day or more), `12h 30m` (hours), `42 min` (under an hour, whole minutes, rounded up, so it never says 0 min before the bell), and `45 sec` in the last minute only (`clockParts` and `longCountdown` in `src/lib/schedule/time.js`). The spoken label ("1 day 17 hours until first bell on Monday, Nov 30") is the same words. After the last bell there is no countdown at all. The strings in the state table that read `1:26:04`, `38:12` and `10:15:47` are, rounded up to the minute, `1h 27m`, `39 min` and `10h 16m` in the app.
+
+**The hero is ONE COLUMN at every width, as on Nov 16 (c9c1260).** The date line (`GOOD AFTERNOON · SATURDAY, NOVEMBER 28`, then the day type), the state, the day's name, the schedule line (one line where it fits, even lines where it does not), the countdown on its own row, its caption (`until first bell on Monday, Nov 30`) directly under it, the day bar, the week. A desktop is not a stretched phone in its type (the title is the Page display rung, the line under it a Lead), but its hero is not a second layout: the head and the countdown never sit side by side. With a wallpaper the same order is the glass head card, the bare countdown, and the glass foot card.
+
+**With no wallpaper (the default) the countdown is plain two-tone ink.** The first unit (`1d`, `42`, `1h`) in `--text-primary`, the unit after it (`19h`, `min`, `05m`) in `--text-secondary`, both the same size, the hero weight (`--fw-hero`, Nunito, tabular). No gradient, glass, rim, shadow or capsule on the flat ground, at any size or setting, so reduced transparency, more contrast and forced colors change nothing (ink is what they ask for). The last minute turns the first unit to the accent colour and the tail breathes. The look used to be tinted glass (docs/design-deviations.md, D4, retired).
+
+**The size is Nov 16's:** `--font-size-clock`, 64px on a phone, 11vw between, 136px on a desktop and 150px from 1680px, and never wider than the column holds. The same size for every text of a width (`2 min` to `59 sec` does not change it).
+
+**With a wallpaper nothing about the countdown changed**: the glass digits cut from the photo when it is calm, a plate when it is bright or busy, in the glass head and foot cards.
+
+---
+
 # A. THE DECISION
 
 The Stage stops treating a no‑school day as an empty version of a school day and starts rendering **the day that is actually being answered** — today when school is on, the next instructional day the instant it is not (weekend, holiday, break, or after dismissal) — at the same density, through the same `buildPeriods()` renderer. The mode word ("No School", "Winter Break", "2 days off") is stated **exactly once, in the eyebrow**; the huge headline never restates it, it answers the mode's one urgent question (*what am I in* / *when am I back*), and exactly one element on screen ever holds hero type size. Everything added under the headline — the day bar, a 5‑cell week strip, a priority‑ranked fact row, and the next day's period list and events — is `buildPeriods` / `scheduleTypeFor` / `eventsFor` / `nextDayOff` called with a different date, marked as forward‑looking by a persistent left rule, a weekday cap, and an outlined (never filled) rail so it can never be misread as now.

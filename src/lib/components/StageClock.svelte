@@ -19,11 +19,10 @@
 
 	/**
 	 * The big countdown and its label. Three looks, chosen here and exposed as data-clock-style (see
-	 * src/lib/clock-style.js): glass (digits of 96 px or more: cut from the photo when there is a wallpaper and it
-	 * passes the legibility test, tinted glass on the flat ground when there is none), plate (ink on a
-	 * Regular glass capsule) and solid (ink digits: reduced transparency and the like, and the first frame of a flat
-	 * ground). What the digits sit on is data-clock-ground, photo or flat. All of the styling is in src/app.css,
-	 * keyed by those attributes.
+	 * src/lib/clock-style.js): solid (plain two-tone ink: the flat ground, which is every screen until a student picks
+	 * a wallpaper), glass (digits of 96 px or more cut from the photo, when there is a wallpaper and it passes the
+	 * legibility test) and plate (ink on a Regular glass capsule, when the photo is not calm enough). What the digits
+	 * sit on is data-clock-ground, photo or flat. All of the styling is in src/app.css, keyed by those attributes.
 	 * @type {{ main: string, tail: string, urgent: boolean, label: string, spoken: string }}
 	 */
 	let { main, tail, urgent, label, spoken } = $props();
@@ -185,8 +184,8 @@
 	const style = $derived(
 		chooseClockStyle({
 			hasWallpaper: !!wallpaper.src,
-			// On a photo: the photo has been measured. On the flat ground: the digits have been (their size is known).
-			ready: wallpaper.src ? photo !== undefined : sizes.glassPx > 0,
+			// On a photo: the photo has been measured. (The flat ground is always ink and has nothing to wait for.)
+			ready: photo !== undefined,
 			legible: !!verdict?.legible && !!photo?.url,
 			glassPx: sizes.glassPx,
 			noGlass
@@ -200,8 +199,7 @@
 	// while the digits are still sliding.
 	// Set straight on the element, not through state, so it is already in place when the change animation measures.
 	$effect(() => {
-		// sizes.platePx: the digits' size is the token or what the column fits, whichever is less (the Home composition's
-		// cell is a fraction of the column, so on a desktop the fit is the smaller). It is worked out from the digits
+		// sizes.platePx: the digits' size is the token or what the column fits, whichever is less. It is worked out from the digits
 		// that change, so for the length of one frame the page still holds the size of the frame before (the digit
 		// measured for the new count is not in yet), and a width taken from the page then is the wrong one. The widths are
 		// therefore taken at the size the digits WILL have: the measured width, scaled by wanted over actual.

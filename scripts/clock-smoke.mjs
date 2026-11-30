@@ -19,9 +19,11 @@
  * does not change width at 9 min, and a trip to another page and back leaves the photo inside the digits registered.
  * It also walks the last minute second by second (61 s, 60 s, 59 s, 30 s, 10 s, 9 s, 1 s: the text, the spoken label, the
  * urgent flag, one roll per step that leaves nothing behind, and no change of size or place at "2 min" to "59 sec"),
- * and checks the glass digits with NO wallpaper, light and dark: the look, the contrast of the digits against the ground
- * (read from the real pixels of a screenshot, in the page's own canvas), the roll on the flat ground, and the plain ink
- * fallbacks. Exit code 0 when all pass, 1 otherwise. Everything it starts, it stops.
+ * and checks the numerals with NO wallpaper (plain two-tone ink, as on Nov 16: the first unit in the primary ink, the next
+ * in the secondary ink, same size), light and dark: the look, the contrast of both inks against the ground (read from the
+ * real pixels of a screenshot, in the page's own canvas), that they are plain (no gradient, rim or shadow, as drawn),
+ * the size at every width, the one-column layout, the roll on the flat ground (and that it leaves exactly the settled
+ * picture), and the ink fallbacks. Exit code 0 when all pass, 1 otherwise. Everything it starts, it stops.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
@@ -408,19 +410,19 @@ async function run() {
 		await p.close();
 	}
 
-	// 3. no wallpaper: glass digits on the flat ground (ink or milky glass), and they still change
+	// 3. no wallpaper: plain two-tone ink on the flat ground, and it still changes
 	{
 		const p = await openPage({ time: WED });
 		check(
-			'no wallpaper: the glass look, on the flat ground',
-			(await p.eval(STYLE)) === 'glass' && (await p.eval(GROUND)) === 'flat',
+			'no wallpaper: the solid ink look, on the flat ground',
+			(await p.eval(STYLE)) === 'solid' && (await p.eval(GROUND)) === 'flat',
 			`${await p.eval(STYLE)} / ${await p.eval(GROUND)}`
 		);
 		const roll = await p.eval(
 			`(async () => { await new Promise((r) => setTimeout(r, 1300)); await __advance(60000); return __anims.slice(); })()`
 		);
 		check(
-			'flat glass digits animate too',
+			'flat ink numerals animate too',
 			roll.length > 0 && Math.max(...roll) >= 200 && Math.max(...roll) <= 400,
 			`longest ${Math.max(0, ...roll)} ms`
 		);
@@ -913,21 +915,26 @@ async function run() {
 		await p.close();
 	}
 
-	// 11. GLASS DIGITS WITH NO WALLPAPER. The look, the contrast of the digits as DRAWN (not as the tokens say: the real
-	// pixels of a screenshot, read back in the page's own canvas), the roll, and the plain ink fallbacks.
+	// 11. THE NUMERALS WITH NO WALLPAPER. The look, the contrast of both inks as DRAWN (not as the tokens say: the real
+	// pixels of a screenshot, read back in the page's own canvas), that they are plain, the size, the roll, and the fallbacks.
 	/**
 	 * The contrast of the main digits and of the tail against the ground, at their weakest point. Two screenshots of the
 	 * clock's zone: the real one, and the same layout with every digit drawn plain (main black, tail grey, no shadow, no
-	 * effect) on white, which is the mask of where the digits are. The mask is eroded by 3 px so the 1.5px edge, shade and
-	 * rim (drawn at the outline, by design not the digit's body) are not counted; what is left is the body of the glyph.
+	 * effect) on white, which is the mask of where the digits are. The mask is eroded by 3 px so the glyphs' anti-aliased
+	 * fringe is not counted; what is left is the body of the glyph.
 	 * @param {Awaited<ReturnType<typeof openPage>>} p
 	 */
 	async function digitContrast(p) {
 		const box = await p.eval(
-			`(() => { const r = document.querySelector('.stage-time').getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.left) - 40), y: Math.max(0, Math.floor(r.top + scrollY) - 40), width: Math.ceil(r.width) + 80, height: Math.ceil(r.height) + 80 }; })()`
+			`(() => { const r = document.querySelector('.stage-time').getBoundingClientRect(); const f = document.querySelector('.stage-clock:not(.clock-probe)').getBoundingClientRect(); const y = Math.max(0, Math.floor(r.top + scrollY) - 40), x = Math.max(0, Math.floor(r.left) - 40); return { x, y, width: Math.ceil(r.width) + 80, height: Math.ceil(r.height) + 80, faceTop: Math.floor(f.top + scrollY) - y, faceBottom: Math.ceil(f.bottom + scrollY) - y, zoneLeft: Math.floor(r.left) - x, zoneRight: Math.ceil(r.right) - x }; })()`
 		);
 		const shot = async () =>
-			(await p.s('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } })).data;
+			(
+				await p.s('Page.captureScreenshot', {
+					format: 'png',
+					clip: { x: box.x, y: box.y, width: box.width, height: box.height, scale: 1 }
+				})
+			).data;
 		// The ground is the page's --bg (the body itself is transparent; the colour is on <html>), read BEFORE the mask is
 		// applied: the ground fades with a transition, so a read right after the mask is taken off is still its white.
 		const ground = await p.eval(
@@ -953,7 +960,8 @@ async function run() {
 			const ratio = (l) => (Math.max(l, gl) + 0.05) / (Math.min(l, gl) + 0.05);
 			const R = 3; // erosion, px
 			const kind = (i) => { const v = M.data[i]; return v < 60 ? 1 : v > 100 && v < 160 ? 2 : 0; };
-			const out = { main: { n: 0, min: 99 }, tail: { n: 0, min: 99 }, edge: 99 };
+			// spread: the most a body pixel's channel differs from the glyph's other body pixels (0 for one flat colour)
+			const out = { main: { n: 0, min: 99, lo: [255, 255, 255], hi: [0, 0, 0], spread: 0 }, tail: { n: 0, min: 99, lo: [255, 255, 255], hi: [0, 0, 0], spread: 0 }, edge: 99, shadow: 0 };
 			for (let y = R; y < h - R; y++) for (let x = R; x < w - R; x++) {
 				const k = kind((y * w + x) * 4);
 				if (!k) continue;
@@ -962,8 +970,24 @@ async function run() {
 				const j = (y * w + x) * 4;
 				const r = ratio(lum(A.data[j], A.data[j + 1], A.data[j + 2]));
 				const o = k === 1 ? out.main : out.tail;
-				if (inner) { o.n++; if (r < o.min) o.min = r; }
+				if (inner) {
+					o.n++; if (r < o.min) o.min = r;
+					for (let c = 0; c < 3; c++) { if (A.data[j + c] < o.lo[c]) o.lo[c] = A.data[j + c]; if (A.data[j + c] > o.hi[c]) o.hi[c] = A.data[j + c]; }
+				}
 				else if (k === 1 && r < out.edge) out.edge = r;
+			}
+			for (const o of [out.main, out.tail]) o.spread = Math.max(0, ...[0, 1, 2].map((c) => o.hi[c] - o.lo[c]));
+			// a shadow: ink (anything that is not the ground) 4 or more px away from every glyph, inside the line box, where
+			// the mask is plain white (the mask has the caption hidden, so the label is not mistaken for it)
+			// (the margin of the shot belongs to the page's other cards, not to the clock: only the zone's own columns are read)
+			const B = ${JSON.stringify(box.faceTop)}, E = ${JSON.stringify(box.faceBottom)}, ZL = ${JSON.stringify(box.zoneLeft)}, ZR = ${JSON.stringify(box.zoneRight)};
+			for (let y = Math.max(B, 4); y < Math.min(E, h - 4); y++) for (let x = Math.max(ZL, 4); x < Math.min(ZR, w - 4); x++) {
+				const j = (y * w + x) * 4;
+				if (M.data[j] < 200) continue;
+				if (Math.max(Math.abs(A.data[j] - bg[0]), Math.abs(A.data[j + 1] - bg[1]), Math.abs(A.data[j + 2] - bg[2])) <= 2) continue;
+				let near = false;
+				for (let dy = -4; dy <= 4 && !near; dy++) for (let dx = -4; dx <= 4; dx++) if (M.data[((y + dy) * w + x + dx) * 4] < 200) { near = true; break; }
+				if (!near) out.shadow++;
 			}
 			out.ground = bg.slice(0, 3).join(',');
 			return out;
@@ -974,31 +998,35 @@ async function run() {
 		await sleep(600);
 		const look = `${await p.eval(STYLE)}/${await p.eval(GROUND)}`;
 		const c = await digitContrast(p);
-		check(`no wallpaper, ${scheme}: glass digits on the flat ground`, look === 'glass/flat', look);
+		check(`no wallpaper, ${scheme}: plain ink on the flat ground`, look === 'solid/flat', look);
 		check(
-			`no wallpaper, ${scheme}: the main digits hold at least 3:1 against the ground at their weakest point, where the sheen is brightest (as drawn)`,
-			c.main.n > 2000 && c.main.min >= 3,
+			`no wallpaper, ${scheme}: the first unit (the primary ink) holds at least 7:1 against the ground at its weakest point (as drawn)`,
+			c.main.n > 2000 && c.main.min >= 7,
 			`${c.main.min.toFixed(2)}:1 over ${c.main.n} px of body, ground rgb(${c.ground})`
 		);
 		check(
-			`no wallpaper, ${scheme}: the "min" tail holds at least 3:1 too`,
-			c.tail.n > 1000 && c.tail.min >= 3,
+			`no wallpaper, ${scheme}: the next unit (the secondary ink, "min") holds at least 4.5:1 too`,
+			c.tail.n > 1000 && c.tail.min >= 4.5,
 			`${c.tail.min.toFixed(2)}:1 over ${c.tail.n} px`
 		);
-		console.log(
-			`      (the 1.5px lit rim of the main digits is as low as ${c.edge.toFixed(2)}:1 against the ground: it is the glass's highlight, not the body)`
+		// plain: every glyph is one flat colour, so the drawn pixels of a digit's body are all (about) the same, whatever
+		// the position inside it; a gradient, a sheen or a rim would spread them
+		check(
+			`no wallpaper, ${scheme}: the digits are plain (one flat colour each: no gradient, no rim, no shadow, as drawn)`,
+			c.main.spread <= 3 && c.tail.spread <= 3 && c.shadow === 0,
+			`main spread ${c.main.spread}, tail spread ${c.tail.spread}, shadow pixels ${c.shadow}`
 		);
 		await p.close();
 	}
 
-	// 11a. THE LAST MINUTE ON THE FLAT GLASS. The tail is lighter than the digits, and a fade (the old breathing, 1 to
-	// 0.72) took it from 3.62:1 / 3.97:1 to 2.65:1 / 2.63:1 as drawn: under the 3:1 that large text needs (glass/text).
-	// Every breathing animation is frozen at its midpoint, the lowest it reaches, and the tail is measured THERE.
+	// 11a. THE LAST MINUTE ON THE FLAT GROUND. The digits turn to the accent, and the tail (the secondary ink) breathes, as it
+	// always did (stageBreathe, 1 to 0.82): the lightest ink at its faintest must still hold 3:1 (large text). Every
+	// breathing animation is frozen at its midpoint, the lowest it reaches, and the tail is measured THERE.
 	for (const scheme of /** @type {const} */ (['light', 'dark'])) {
 		const p = await openPage({ time: at('2026-11-18T10:13:30'), scheme }); // 30 s before the bell
 		await sleep(700);
 		const state = await p.eval(
-			`({ text: ${TEXT}, urgent: ${URGENT}, look: ${STYLE} + '/' + ${GROUND}, breathing: document.getAnimations().filter((a) => a.animationName === 'stageBreathe').length, tailAnim: getComputedStyle(document.querySelector('.stage-clock [data-part=tail]')).animationName })`
+			`({ text: ${TEXT}, urgent: ${URGENT}, look: ${STYLE} + '/' + ${GROUND}, breathing: document.getAnimations().filter((a) => a.animationName === 'stageBreathe').length })`
 		);
 		await p.eval(
 			`(() => { for (const a of document.getAnimations()) if (a.animationName === 'stageBreathe') { a.pause(); a.currentTime = a.effect.getTiming().duration / 2; } })()`
@@ -1006,30 +1034,33 @@ async function run() {
 		await sleep(100);
 		const c = await digitContrast(p);
 		check(
-			`flat glass, ${scheme}, last minute ("30 sec"): the digits are the glass look and urgent, and the tail does not breathe`,
-			state.text === '30 sec' &&
-				state.urgent &&
-				state.look === 'glass/flat' &&
-				state.breathing === 0 &&
-				state.tailAnim === 'none',
+			`flat ink, ${scheme}, last minute ("30 sec"): plain ink, urgent, and the "sec" tail breathes`,
+			state.text === '30 sec' && state.urgent && state.look === 'solid/flat' && state.breathing > 0,
 			JSON.stringify(state)
 		);
 		check(
-			`flat glass, ${scheme}, last minute: at the lowest point of anything that animates it, the "sec" tail and the digits hold at least 3:1 (as drawn)`,
+			`flat ink, ${scheme}, last minute: at the lowest point of the breathing, the "sec" tail and the accent digits hold at least 3:1 (as drawn)`,
 			c.tail.n > 1000 && c.tail.min >= 3 && c.main.n > 2000 && c.main.min >= 3,
 			`tail ${c.tail.min.toFixed(2)}:1 over ${c.tail.n} px, digits ${c.main.min.toFixed(2)}:1 over ${c.main.n} px`
 		);
 		await p.close();
 	}
 
-	// 11a2. THE SIZE ON THE FLAT GROUND: the size the solid digits had (the --font-size-clock hero), lifted to the
-	// design system's 96 px minimum for glass digits, never past what the column fits. A phone or a tablet with no
-	// wallpaper is not given the full-column hero a photo gets (115 px at 390 wide), and a desktop is what it was.
-	for (const [w, h, want] of /** @type {[number, number, number | null][]} */ ([
-		[390, 844, 96],
-		[768, 1024, 96],
-		[1440, 900, 136],
-		[360, 740, null]
+	// 11a2. THE SIZE ON THE FLAT GROUND: the token (clamp(64px, 11vw, 136px), 150px from 1680: the hero numeral of Nov 16), or
+	// what the column holds of the widest text, whichever is less, at every width from 320 to 2560. Both units are the same
+	// size, and one number serves every text of a width: the size of "1d 19h", "27 min" and "45 sec" is the same.
+	for (const [w, h] of /** @type {[number, number][]} */ ([
+		[320, 700],
+		[360, 740],
+		[390, 844],
+		[430, 932],
+		[768, 1024],
+		[1024, 768],
+		[1280, 720],
+		[1440, 900],
+		[1680, 1000],
+		[1920, 1080],
+		[2560, 1300]
 	])) {
 		const p = await openPage({ width: w, height: h, time: WED });
 		await sleep(600);
@@ -1037,24 +1068,24 @@ async function run() {
 			const z = document.querySelector('.stage-time');
 			const e = document.createElement('i'); e.style.fontSize = 'var(--font-size-clock)'; document.body.append(e);
 			const hero = parseFloat(getComputedStyle(e).fontSize); e.remove();
-			return { look: z.dataset.clockStyle + '/' + z.dataset.clockGround, fs: parseFloat(getComputedStyle(document.querySelector('.stage-clock')).fontSize), fit: parseFloat(z.style.getPropertyValue('--clock-fit-glass')), hero };
+			const fs = (el) => parseFloat(getComputedStyle(el).fontSize);
+			const c = document.querySelector('.stage-clock:not(.clock-probe)');
+			return { look: z.dataset.clockStyle + '/' + z.dataset.clockGround, fs: fs(c), fit: parseFloat(z.style.getPropertyValue('--clock-fit-glass')), hero, main: fs(c.querySelector('[data-part=main] .g')), tail: fs(c.querySelector('[data-part=tail] .g')), over: document.documentElement.scrollWidth > innerWidth };
 		})()`);
-		const glass = m.look === 'glass/flat';
 		check(
-			`no wallpaper at ${w} wide: glass digits are ${want ?? 'min(fit, max(96, hero))'} px (the hero was ${m.hero} px, the column fits ${m.fit} px)`,
-			glass
-				? Math.abs(m.fs - Math.min(m.fit, Math.max(96, m.hero))) < 0.01 &&
-						m.fs >= 96 &&
-						m.fs <= Math.max(96, m.hero) + 0.01 &&
-						(want === null || Math.abs(m.fs - want) < 0.01)
-				: want === null && m.look === 'plate/flat',
+			`no wallpaper at ${w} wide: the numerals are min(${m.hero.toFixed(1)}px token, ${m.fit}px the column holds), both units the same size, no sideways scroll`,
+			m.look === 'solid/flat' &&
+				Math.abs(m.fs - Math.min(m.hero, m.fit)) < 0.01 &&
+				m.main === m.fs &&
+				m.tail === m.fs &&
+				!m.over,
 			JSON.stringify(m)
 		);
 		await p.close();
 	}
 
-	// 11b. the roll on the flat ground, light and dark: it plays, melts only where the browser can, and cleans up, with
-	// none of the photo's registration running (no --ground-* properties, no blob: URL, no photo measured)
+	// 11b. the roll on the flat ground, light and dark: it plays and cleans up, with none of the photo's registration
+	// running (no --ground-* properties, no blob: URL, no photo measured)
 	for (const scheme of /** @type {const} */ (['light', 'dark'])) {
 		const p = await openPage({ time: WED, scheme });
 		await sleep(1400);
@@ -1066,7 +1097,7 @@ async function run() {
 			`({ left: ${LEFT}, label: ${LABEL}, zone: [...['--ground-img', '--ground-x', '--ground-y', '--ground-w', '--ground-h']].map((n) => document.querySelector('.stage-time').style.getPropertyValue(n)).join(''), blobs: globalThis.__blobs.made })`
 		);
 		check(
-			`flat glass, ${scheme}: the roll plays for a third of a second (a ghost and a rolling slot exist mid-change)`,
+			`flat ink, ${scheme}: the roll plays for a third of a second (a ghost and a rolling slot exist mid-change)`,
 			roll.mid.ghosts > 0 &&
 				roll.mid.rolling > 0 &&
 				Math.max(0, ...roll.anims) >= 200 &&
@@ -1074,7 +1105,7 @@ async function run() {
 			JSON.stringify({ mid: roll.mid, longest: Math.max(0, ...roll.anims) })
 		);
 		check(
-			`flat glass, ${scheme}: afterwards nothing is left behind, and the photo machinery never ran`,
+			`flat ink, ${scheme}: afterwards nothing is left behind, and the photo machinery never ran`,
 			end.left.ghosts === 0 &&
 				end.left.rolling === 0 &&
 				end.left.anims === 0 &&
@@ -1136,7 +1167,7 @@ async function run() {
 			[390, 844]
 		]))
 			for (const scheme of /** @type {const} */ (['light', 'dark']))
-				for (const ground of /** @type {const} */ (['flat', 'photo'])) {
+				for (const ground of /** @type {const} */ (['photo'])) {
 					const where = `${w}px, ${ground} ground, ${scheme}${reduce ? ', reduced motion' : ''}`;
 					const p = await openPage({
 						width: w,
@@ -1198,7 +1229,7 @@ async function run() {
 	// ... and, in a change that is not frozen, the rim is hidden while the glyphs roll, fades in over 120ms (not at once) when
 	// they settle, and with reduced motion is hidden for the 150ms cross-fade and then simply there (a transition of 0);
 	// afterwards nothing is left marked
-	for (const ground of /** @type {const} */ (['flat', 'photo']))
+	for (const ground of /** @type {const} */ (['photo']))
 		for (const reduce of [false, true]) {
 			const p = await openPage({
 				time: at('2026-11-18T10:13:00'),
@@ -1248,6 +1279,58 @@ async function run() {
 			await p.close();
 		}
 
+	// 11b1. THE FLAT ROLL LEAVES EXACTLY THE SETTLED PICTURE, AND DRAWS NO RIM. The numerals are plain ink, so there is no
+	// stroke to show a seam (that is the photo's glass digits' business, below): what has to hold is that no glyph or
+	// outgoing copy is stroked at any moment of the change, and that when it ends the clock is, pixel for pixel, what a page
+	// that has just loaded at the new time draws (no ghost, no blur, no offset left behind). "1 min" to "59 sec" changes
+	// every glyph at once.
+	for (const scheme of /** @type {const} */ (['light', 'dark']))
+		for (const [w, h] of /** @type {[number, number][]} */ ([
+			[1440, 900],
+			[390, 844]
+		])) {
+			const t0 = at('2026-11-18T10:13:00');
+			const p = await openPage({ width: w, height: h, scheme, dpr: 2, time: t0 });
+			await sleep(1400);
+			await p.eval(`__advance(1000)`);
+			const strokes = await p.eval(`(async () => {
+				let worst = 0, glyphs = 0;
+				const t = performance.now();
+				while (performance.now() - t < 500) {
+					for (const g of document.querySelectorAll('.stage-clock:not(.clock-probe) .g')) { glyphs++; worst = Math.max(worst, parseFloat(getComputedStyle(g).webkitTextStrokeWidth) || 0, parseFloat(getComputedStyle(g, '::before').webkitTextStrokeWidth) || 0); }
+					await new Promise((r) => setTimeout(r, 20));
+				}
+				return { worst, glyphs };
+			})()`);
+			await sleep(700);
+			// the tail breathes in the last minute (a 2.4s loop that began at load): both pages are held at the same point of it
+			const still = `document.getAnimations().forEach((a) => { if (a.animationName === 'stageBreathe') { a.pause(); a.currentTime = 0; } })`;
+			await p.eval(still);
+			await sleep(60);
+			const box = await p.eval(
+				`(() => { const r = document.querySelector('.stage-clock:not(.clock-probe)').getBoundingClientRect(); return { x: Math.max(0, Math.floor(r.left) - 20), y: Math.max(0, Math.floor(r.top + scrollY) - 20), width: Math.ceil(r.width) + 40, height: Math.ceil(r.height) + 40 }; })()`
+			);
+			const settled = (
+				await p.s('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } })
+			).data;
+			const text = await p.eval(TEXT);
+			await p.close();
+			const q = await openPage({ width: w, height: h, scheme, dpr: 2, time: t0 + 1000 });
+			await sleep(1400);
+			await q.eval(still);
+			await sleep(60);
+			const fresh = (
+				await q.s('Page.captureScreenshot', { format: 'png', clip: { ...box, scale: 1 } })
+			).data;
+			const d = await differing(q, settled, fresh);
+			await q.close();
+			check(
+				`${w}px ${scheme}, flat ink, "1 min" to "59 sec": nothing is stroked while it rolls, and afterwards the clock is what a fresh page draws (${d.n} differing pixels)`,
+				text === '59 sec' && strokes.glyphs > 0 && strokes.worst === 0 && d.n === 0,
+				JSON.stringify({ text, strokes, d })
+			);
+		}
+
 	// 11c. the plain ink fallbacks: reduced transparency, more contrast and forced colors are solid ink on the flat
 	// ground (as before), and a wallpaper under them is the plate (as before)
 	for (const [what, media] of /** @type {[string, { name: string, value: string }[]][]} */ ([
@@ -1268,18 +1351,57 @@ async function run() {
 		);
 	}
 
-	// 11d. the layout: no wallpaper is still one column with no glass cards, and the label is plain text, not a chip
-	{
-		const p = await openPage({ time: WED });
+	// 11d. the layout: the hero is ONE COLUMN at every width (as on Nov 16): the eyebrow, the state, the day's name, the
+	// schedule line, then the numerals on their own row under them, the caption directly under the numerals, then the day
+	// bar. No glass card, the label is plain text (not a chip), the numerals start on the column's left edge, and nothing
+	// is beside the head. The schedule line is one line where it fits, and where it does not it never ends in a lone word
+	// and never breaks inside a time.
+	for (const [w, h] of /** @type {[number, number][]} */ ([
+		[320, 700],
+		[340, 740],
+		[390, 844],
+		[768, 1024],
+		[1280, 720],
+		[1440, 900],
+		[1920, 1080],
+		[2560, 1300]
+	])) {
+		const p = await openPage({ width: w, height: h, time: at('2026-11-28T13:05:00') }); // a Saturday: the longest schedule line
+		await sleep(600);
 		const lay = await p.eval(`(() => {
 			const z = document.querySelector('.stage-time'), l = document.querySelector('.stage-clock-label');
-			const run = document.querySelector('.stage-clock [data-run]').getBoundingClientRect(), zr = z.getBoundingClientRect();
-			return { display: getComputedStyle(z).display, chip: l.classList.contains('glass'), cards: document.querySelectorAll('.stage-plate.glass').length, left: Math.round(run.left - zr.left) <= 24, ground: z.dataset.clockGround };
+			const run = document.querySelector('.stage-clock:not(.clock-probe) [data-run]').getBoundingClientRect(), zr = z.getBoundingClientRect();
+			const r = (q) => document.querySelector(q).getBoundingClientRect();
+			const head = r('.stage-head'), meta = document.querySelector('.stage-meta'), mr = meta.getBoundingClientRect(), rail = r('.stage-rail'), lr = l.getBoundingClientRect(), eb = r('.stage-eyebrow');
+			// the schedule line's words, each with the top of the line it is on (a no-break space is a space to \\S)
+			const words = [];
+			const tw = document.createTreeWalker(meta, NodeFilter.SHOW_TEXT);
+			for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+				const re = /\\S+/g; let m;
+				while ((m = re.exec(n.data))) { const rg = document.createRange(); rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length); const b = rg.getBoundingClientRect(); if (b.width) words.push({ w: m[0], t: Math.round(b.top) }); }
+			}
+			const tops = [...new Set(words.map((x) => x.t))].sort((a, b) => a - b);
+			const onLast = words.filter((x) => x.t === tops[tops.length - 1]).map((x) => x.w);
+			// a time split across two lines: "AM" or "PM" first on a line after a line that ended in the hour and minute
+			const split = words.some((x, i) => i > 0 && /^(AM|PM)$/.test(x.w) && words[i - 1].t !== x.t && /^\\d{1,2}:\\d{2}$/.test(words[i - 1].w)) || words.some((x, i) => i + 1 < words.length && x.w.startsWith('\u2013') && words[i + 1].t !== x.t);
+			return { chip: l.classList.contains('glass'), cards: document.querySelectorAll('.stage-plate.glass').length, ground: z.dataset.clockGround, left: Math.round(run.left - zr.left), edge: Math.round(zr.left - head.left), order: eb.bottom <= head.top + 1 && head.bottom <= zr.top + 1 && zr.bottom <= rail.top + 1 && mr.bottom <= zr.top + 1, caption: lr.top >= run.bottom - 40 && lr.top < rail.top, lines: tops.length, onLast, split, overflowX: document.documentElement.scrollWidth > innerWidth };
 		})()`);
 		check(
-			'no wallpaper: the countdown stays in the one column, left aligned, with no glass card and a plain-text label',
-			lay.display === 'block' && !lay.chip && lay.cards === 0 && lay.left && lay.ground === 'flat',
+			`no wallpaper at ${w}: one column in reading order (eyebrow, head, numerals, caption, day bar), no glass card, a plain-text label, the numerals on the column's left edge`,
+			!lay.chip &&
+				lay.cards === 0 &&
+				lay.ground === 'flat' &&
+				lay.order &&
+				lay.caption &&
+				lay.edge === 0 &&
+				lay.left <= 20 &&
+				!lay.overflowX,
 			JSON.stringify(lay)
+		);
+		check(
+			`no wallpaper at ${w}: the schedule line is ${lay.lines === 1 ? 'one line' : lay.lines + ' lines'}, never a lone last word and never a time (or a range of two) split in two`,
+			(lay.lines === 1 || lay.onLast.length >= 2) && !lay.split,
+			JSON.stringify({ lines: lay.lines, onLast: lay.onLast, split: lay.split })
 		);
 		await p.close();
 	}

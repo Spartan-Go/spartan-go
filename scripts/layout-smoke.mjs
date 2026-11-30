@@ -16,8 +16,9 @@
  *
  * It checks: the content box at each width tier and its centring (both navs, the Ask pill on its middle, the capsule's
  * edge on the page's, the nav band ending where the page begins); no horizontal scroll at any width from 320 to 2560 on
- * all three pages; the Home hero as a composition (head and countdown side by side, the day bar and the week under
- * them, with and without a wallpaper, the digits never inside a glass card, the reading order intact); the first
+ * all three pages; the Home hero as ONE COLUMN at every width (the eyebrow, the head, the numerals on their own row, the
+ * caption, the day bar and the week, with and without a wallpaper, the digits never inside a glass card, the reading
+ * order intact, the numerals plain ink on the flat ground and as big as Nov 16's); the first
  * viewport (at 1280x720 the hero, the day bar and the week above the fold and the facts at least partly; at 1440x900 the
  * briefing begins above it); the type step and the numeral cap; a long period name; the Calendar (cells, the month's
  * name on the middle of its grid, the window-height cell, no collisions at any width); Settings (the page's edge, two
@@ -329,11 +330,11 @@ const HOME = `(() => {
 	for (let i = 1; ordered && i < seq.length; i++) ordered = !!(seq[i - 1].compareDocumentPosition(seq[i]) & Node.DOCUMENT_POSITION_FOLLOWING);
 	const time = q('.stage-time');
 	const heroBlock = q('.stage-week') && q('.stage-week').closest('.stage-plate');
-	const split = !!q('.stage-main--split');
-	const head = split ? q('.stage-plate--head') : q('.stage-head');
+	const cards = document.querySelectorAll('.stage-plate.glass').length;
+	const head = q('.stage-head');
 	const stageCols = getComputedStyle(q('.stage')).gridTemplateColumns.split(' ').length;
 	return {
-		ordered, split, stageCols, areaMain: R(q('.area-main')), head: R(head), time: R(time), clock: R(q('.stage-clock')),
+		ordered, cards, stageCols, areaMain: R(q('.area-main')), head: R(head), headCard: R(q('.stage-plate')), time: R(time), clock: R(q('.stage-clock')),
 		label: R(q('.stage-clock-label')), rail: R(q('.stage-rail')), week: R(q('.stage-week')), foot: R(heroBlock), facts: R(q('.stage-facts')),
 		brief: R(q('.area-ai')), title: R(q('.stage-title')), side: R(q('.stage-side')),
 		digitsInGlass: !!(time && time.closest('.glass')), clockStyle: time && time.dataset.clockStyle, ground: time && time.dataset.clockGround,
@@ -448,18 +449,27 @@ async function run() {
 			check(`${tag}: no horizontal scroll on Home`, !c.hscroll, String(c.scrollW));
 
 			const hm = await p.eval(HOME);
-			const composed = hm.areaMain.w >= 640;
 			check(
-				`${tag}: the stage's column is ${Math.round(hm.areaMain.w)}px, so the hero is ${composed ? 'a composition' : 'one column'}`,
-				composed
-					? hm.head.r <= hm.time.l + 1 && hm.head.t < hm.time.b && hm.time.t < hm.head.b
-					: hm.title.b <= hm.clock.t + 1,
-				JSON.stringify({ head: hm.head, time: hm.time })
+				`${tag}: the stage's column is ${Math.round(hm.areaMain.w)}px and the hero is ONE column: the head, then the numerals on their own row under it, on the same left edge`,
+				hm.head.b <= hm.time.t + 1 &&
+					hm.title.b <= hm.clock.t + 1 &&
+					near(hm.head.l, hm.time.l, 1) &&
+					near(hm.time.w, hm.head.w, 1) &&
+					hm.cards === 0,
+				JSON.stringify({ head: hm.head, time: hm.time, cards: hm.cards })
 			);
 			check(
-				`${tag}: the day bar and the week are under the head and the countdown`,
-				hm.rail.t >= Math.max(hm.head.b, hm.time.b - 1) - 2 && hm.week.t >= hm.rail.b,
-				JSON.stringify({ rail: hm.rail.t, head: hm.head.b, time: hm.time.b })
+				`${tag}: the caption is directly under the numerals, then the day bar and the week`,
+				hm.label.t >= hm.clock.b - 40 &&
+					hm.label.t < hm.rail.t &&
+					hm.rail.t >= hm.time.b - 2 &&
+					hm.week.t >= hm.rail.b,
+				JSON.stringify({
+					label: hm.label.t,
+					clockBottom: hm.clock.b,
+					rail: hm.rail.t,
+					time: hm.time.b
+				})
 			);
 			check(
 				`${tag}: the reading order is eyebrow, state, title, meta, countdown, label, day bar, week, facts`,
@@ -476,8 +486,8 @@ async function run() {
 				`${hm.titleFs}/${hm.metaFs}/${hm.labelFs}`
 			);
 			check(
-				`${tag}: the numerals are ${w >= 1680 ? 150 : 136}px (the one cap) at the most, and the glass look is chosen`,
-				hm.numeralFs <= (w >= 1680 ? 150 : 136) && hm.numeralFs >= 96 && hm.clockStyle === 'glass',
+				`${tag}: the numerals are plain ink, ${w >= 1680 ? 150 : 136}px (the one cap, Nov 16's size) where the column holds it`,
+				hm.numeralFs === (w >= 1680 ? 150 : 136) && hm.clockStyle === 'solid',
 				`${hm.numeralFs} ${hm.clockStyle}`
 			);
 			if (hm.numeralInk)
@@ -488,7 +498,7 @@ async function run() {
 				);
 			if (h === 720)
 				check(
-					`${tag}: at 720 high the hero, the day bar and the week are above the fold and the facts at least partly`,
+					`${tag}: at 720 high the hero, the day bar and the week are above the fold and the facts at least partly (one column)`,
 					hm.foot.b <= h && hm.rail.b <= h && hm.facts.t < h - 24,
 					JSON.stringify({ footBottom: hm.foot.b, factsTop: hm.facts.t })
 				);
@@ -518,18 +528,17 @@ async function run() {
 			// the same, with a wallpaper: head card and bare countdown side by side, the foot card under them
 			const pw = await openPage({ width: w, height: h, nav, photo: 'calm-dark' });
 			const hw = await pw.eval(HOME);
-			const cw = hw.areaMain.w >= 640;
 			check(
-				`${tag} + wallpaper: ${cw ? 'the head card and the bare countdown are side by side' : 'three blocks, in one column'}, and the digits are never inside a glass card`,
+				`${tag} + wallpaper: three blocks in one column (the head card, the bare countdown, the foot card), and the digits are never inside a glass card`,
 				!hw.digitsInGlass &&
-					(cw
-						? hw.split &&
-							hw.head.r <= hw.time.l + 1 &&
-							hw.foot.t >= Math.max(hw.head.b, hw.time.b) - 2
-						: hw.time.t >= hw.head.b - 1),
+					hw.cards === 2 &&
+					hw.headCard.b <= hw.time.t + 1 &&
+					hw.foot.t >= hw.time.b - 2 &&
+					near(hw.headCard.l, hw.foot.l, 1) &&
+					near(hw.headCard.w, hw.foot.w, 1),
 				JSON.stringify({
-					split: hw.split,
-					head: hw.head,
+					cards: hw.cards,
+					head: hw.headCard,
 					time: hw.time,
 					foot: hw.foot,
 					inGlass: hw.digitsInGlass
@@ -537,10 +546,18 @@ async function run() {
 			);
 			check(`${tag} + wallpaper: the reading order is the same`, hw.ordered);
 			if (h === 720)
+				// one column over a photo is three blocks (two cards and the band between them): the day bar is in the first
+				// viewport and the week begins in it, and the facts are under the fold (the side-by-side hero that kept them
+				// above it is gone, by the owner's choice of Nov 16's layout)
 				check(
-					`${tag} + wallpaper: at 720 high the foot card (day bar, week) is above the fold and the facts at least partly`,
-					hw.foot.b <= h && hw.facts.t < h - 24,
-					JSON.stringify({ footBottom: hw.foot.b, factsTop: hw.facts.t })
+					`${tag} + wallpaper: at 720 high the day bar is above the fold and the week begins above it`,
+					hw.rail.b <= h && hw.week.t < h,
+					JSON.stringify({
+						railBottom: hw.rail.b,
+						weekTop: hw.week.t,
+						footBottom: hw.foot.b,
+						factsTop: hw.facts.t
+					})
 				);
 			if (h === 900)
 				check(
@@ -548,7 +565,7 @@ async function run() {
 					hw.facts.t < h,
 					`facts top ${hw.facts.t}`
 				);
-			// one numeral cap, one cell: the photo's digits and the flat ground's are the same size
+			// one numeral cap: the photo's digits and the flat ground's ink are the same size on a desktop
 			check(
 				`${tag}: a wallpaper does not change the countdown (${hm.numeralFs} flat, ${hw.numeralFs} photo, ${hw.clockStyle})`,
 				Math.abs(hm.numeralFs - hw.numeralFs) <= 1 && hw.clockStyle === 'glass'
@@ -799,18 +816,21 @@ async function run() {
 					`${hm.titleLines} lines, ${hm.titleFs}px, inside ${inside}`
 				);
 				check(
-					`${tag}: the head and the countdown are side by side once the stage is 640px wide (${Math.round(hm.areaMain.w)}px)`,
-					hm.areaMain.w >= 640 ? hm.head.r <= hm.time.l + 1 : hm.title.b <= hm.clock.t + 1,
-					JSON.stringify({ head: hm.head, time: hm.time })
+					`${tag}: the countdown is under the head, in one column, on a ${Math.round(hm.areaMain.w)}px stage`,
+					// (over a photo the head is a glass card with its own padding: the card is what stands on the column's edge)
+					(photo ? hm.headCard : hm.head).b <= hm.time.t + 1 &&
+						hm.title.b <= hm.clock.t + 1 &&
+						near((photo ? hm.headCard : hm.head).l, hm.time.l, 1),
+					JSON.stringify({ head: photo ? hm.headCard : hm.head, time: hm.time })
 				);
 				await p.close();
 			}
-		// and the normal names stay one line, in the roles of the desktop hero
+		// and the normal names stay one line, in a tablet's roles (a bigger phone's: one column)
 		const p = await openPage({ width: 1024, height: 768, touch: true });
 		const hm = await p.eval(HOME);
 		check(
-			'1024x768 touch: "Period 3" is one line of the Page display rung, the line under it a Lead (19), the label 15',
-			hm.titleLines === 1 && hm.titleFs > 48 && hm.metaFs === 19 && hm.labelFs === 15,
+			'1024x768 touch: "Period 3" is one line of the Hero display rung, the line under it Secondary text (15), the label 13 (a tablet is a bigger phone: one column, the phone\'s roles)',
+			hm.titleLines === 1 && hm.titleFs > 48 && hm.metaFs === 15 && hm.labelFs === 13,
 			JSON.stringify({
 				lines: hm.titleLines,
 				title: hm.titleFs,
@@ -970,7 +990,7 @@ async function run() {
 		await pl.close();
 	}
 
-	// 7. reduced transparency and more contrast: the composition and the digits hold without glass
+	// 7. reduced transparency and more contrast: the one column and the digits hold without glass
 	for (const media of [
 		[{ name: 'prefers-reduced-transparency', value: 'reduce' }],
 		[{ name: 'prefers-contrast', value: 'more' }]
@@ -978,9 +998,12 @@ async function run() {
 		const p = await openPage({ width: 1440, height: 900, media, photo: 'calm-dark' });
 		const hm = await p.eval(HOME);
 		check(
-			`${media[0].name}: the composition and the countdown hold (${hm.clockStyle})`,
-			hm.split && hm.head.r <= hm.time.l + 1 && hm.numeralInk && hm.numeralInk.r <= hm.time.r + 1,
-			JSON.stringify({ split: hm.split, style: hm.clockStyle })
+			`${media[0].name}: the one column and the countdown hold (${hm.clockStyle})`,
+			hm.cards === 2 &&
+				hm.headCard.b <= hm.time.t + 1 &&
+				hm.numeralInk &&
+				hm.numeralInk.r <= hm.time.r + 1,
+			JSON.stringify({ cards: hm.cards, style: hm.clockStyle })
 		);
 		await p.close();
 	}
@@ -1010,6 +1033,16 @@ async function run() {
 			hm.metaFs === 15 && hm.labelFs === 13,
 			`${hm.metaFs}/${hm.labelFs}`
 		);
+		const want = Math.min(136, Math.max(64, 0.11 * w)); // --font-size-clock: clamp(64px, 11vw, 136px)
+		check(
+			`${tag}: the numerals are plain ink at Nov 16's size (${want}px), under the head, on the column's left edge`,
+			hm.clockStyle === 'solid' &&
+				near(hm.numeralFs, want, 0.6) &&
+				hm.head.b <= hm.time.t + 1 &&
+				near(hm.head.l, hm.time.l, 1) &&
+				near(hm.numeralInk.l, hm.time.l, 1),
+			JSON.stringify({ numeralFs: hm.numeralFs, want, style: hm.clockStyle })
+		);
 		check(`${tag}: no horizontal scroll`, !c.hscroll, String(c.scrollW));
 		// the Ask chips scroll sideways: Tab to each one and all of it is inside the row (the browser's own scroll on
 		// focus left the fourth chip a quarter showing)
@@ -1034,8 +1067,8 @@ async function run() {
 		const hp = await pp.eval(HOME);
 		check(
 			`${tag} + wallpaper: three blocks in one column, the label chip is 12px`,
-			!hp.split ? false : hp.stageCols === 1 && hp.labelFs === 12 && hp.time.t >= hp.head.b - 1,
-			JSON.stringify({ split: hp.split, labelFs: hp.labelFs })
+			hp.cards === 2 && hp.stageCols === 1 && hp.labelFs === 12 && hp.time.t >= hp.headCard.b - 1,
+			JSON.stringify({ cards: hp.cards, labelFs: hp.labelFs })
 		);
 		await pp.close();
 		const ps = await openPage({ width: w, height: h, path: '/settings' });

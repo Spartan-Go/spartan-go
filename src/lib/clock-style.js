@@ -3,19 +3,17 @@
  *
  * Two grounds (data-clock-ground, see `clockGround`): the photo the owner chose, or the flat ground of the page.
  *
- *   solid  ink digits on the flat ground: the look under reduced transparency, more contrast, forced colors or no
- *          background-clip: text, and the one a flat ground starts with until the digits have been measured.
- *   glass  the digits can be at least 96 px and glass text is available. On a photo: the digits are cut out of a
- *          magnified copy of the photo under a light tint, as on the design system's "Glass text" page, when this
- *          photo passes the legibility test (src/lib/legibility.js). On the flat ground there is no photo to cut
- *          from and a light tint over a flat light ground is invisible, so the digits are tinted glass: ink
- *          glass (light theme) or milky glass (dark theme), with a sheen, a lit rim and a soft shadow (the
- *          --clock-flat-* tokens in src/app.css).
- *   plate  glass digits would not read or would be too small (a busy or bright photo behind the clock, or a
- *          screen too narrow for 96 px digits): the time in ink on a Regular glass capsule. Under reduced
+ *   solid  PLAIN INK, two tones: the flat ground's only look, at every size, in every text and under every setting
+ *          (reduced transparency, more contrast and forced colors ask for ink and get ink). The first unit is the
+ *          primary ink and the unit after it the secondary ink, both the same size, no glass, gradient, rim or shadow
+ *          (src/app.css, "THE HOME CLOCK"). It used to be tinted glass, which read as grey, broken glass.
+ *   glass  over a photo: the digits can be at least 96 px and glass text is available, and the photo passes the
+ *          legibility test (src/lib/legibility.js): the digits are cut out of a magnified copy of the photo under a
+ *          light tint, as on the design system's "Glass text" page.
+ *   plate  over a photo, when glass digits would not read or would be too small (a busy or bright photo behind the
+ *          clock, or a screen too narrow for 96 px digits): the time in ink on a Regular glass capsule. Under reduced
  *          transparency or more contrast the capsule is the solid 97% surface (the global solid-glass block in
- *          app.css does that to every .glass element), but those settings never get this far on a flat ground:
- *          they take solid.
+ *          app.css does that to every .glass element).
  *
  * The design system's rule for the digits: "use it at 96 px or larger, on a ground that is calm".
  */
@@ -25,7 +23,7 @@ export const GLASS_MIN_PX = 96;
 /**
  * The size the reference page draws them at, and the most they grow to. It is ONE number with the countdown's token:
  * the biggest cap of --font-size-clock is this, from 1680px (src/app.css, "WIDTH TIERS"), so every look (ink, glass on a
- * photo, glass on the flat ground, the plate) is never bigger than it, and src/lib/layout.spec.js fails if the two differ.
+ * photo, the plate) is never bigger than it, and src/lib/layout.spec.js fails if the two differ.
  */
 export const GLASS_MAX_PX = 150;
 
@@ -46,8 +44,8 @@ export function clockSizes({ zoneW, emW, platePad }) {
 
 /**
  * What the digits sit on: the owner's photo, or the flat ground of the page. The looks differ (glass digits cut from
- * the photo, or glass digits on a flat wash) and so does everything that only a photo needs (its registration inside
- * the digits, the label chip, the band between two cards).
+ * the photo, or plain ink) and so does everything that only a photo needs (its registration inside the digits, the
+ * label chip, the band between two cards).
  * @typedef {'photo' | 'flat'} ClockGround
  * @param {boolean} hasWallpaper
  * @returns {ClockGround}
@@ -57,18 +55,15 @@ export const clockGround = (hasWallpaper) => (hasWallpaper ? 'photo' : 'flat');
 /**
  * @typedef {'solid' | 'glass' | 'plate'} ClockStyle
  * @param {{ hasWallpaper: boolean, ready: boolean, legible: boolean, glassPx: number, noGlass: boolean }} q
- *   ready: on a photo, the photo has been measured; on the flat ground, the digits have (glassPx is known).
- *   legible: the photo passed the test where the clock sits (a flat ground needs no test: its recipe is tokens
- *   that were chosen to reach the contrast, and the smoke test measures them).
+ *   ready: on a photo, the photo has been measured (the flat ground has nothing to wait for: it is always ink).
+ *   legible: the photo passed the test where the clock sits.
  *   noGlass: reduced transparency, more contrast, forced colors, or no background-clip: text.
  * @returns {ClockStyle}
  */
 export function chooseClockStyle({ hasWallpaper, ready, legible, glassPx, noGlass }) {
-	if (!hasWallpaper) {
-		// Not measured yet: the plain ink digits, so the first frame is never a capsule that becomes glass a moment later.
-		if (!ready || noGlass) return 'solid';
-		return glassPx >= GLASS_MIN_PX ? 'glass' : 'plate';
-	}
+	// The flat ground: plain ink, whatever the size, the text and the setting. There is nothing behind the digits to be
+	// glass of, and a tinted imitation read as smudged chrome. One look, so the countdown never changes shape with its text.
+	if (!hasWallpaper) return 'solid';
 	if (!ready || noGlass || !legible || glassPx < GLASS_MIN_PX) return 'plate';
 	return 'glass';
 }

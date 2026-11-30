@@ -467,7 +467,8 @@ describe('src/app.css', () => {
 		expect(decl(rule('.stage-clock .g.ghost::before')?.body ?? '', 'content')).toBe(
 			'attr(data-ch)'
 		);
-		for (const ground of ['photo', 'flat']) {
+		// (the glass look is for a photo only now: the flat ground's numerals are plain ink and have no rim at all)
+		for (const ground of ['photo']) {
 			const base = `.stage-clock[data-clock-style='glass'][data-clock-ground='${ground}']`;
 			// settled: the rim copy behind the glyph is there, and it comes in over --clock-rim-ms
 			const rim = rule(`${base} .g:not(.ghost)::before`);
@@ -497,8 +498,8 @@ describe('src/app.css', () => {
 		// no rule strokes the glyph itself: a text stroke is on the rim copies only, so the ghost and the rolling glyph,
 		// which used to carry a direct one, show no seams (measured frozen at 60, 120, 200 and 300ms: scripts/clock-smoke.mjs)
 		const stroked = rulesOf(css).filter((r) => decl(r.body, '-webkit-text-stroke') !== undefined);
+		// (the flat ground has none: its numerals are plain ink, so nothing there is stroked)
 		expect(stroked.map((r) => r.sel.replace(/\s+/g, ' ')).sort()).toEqual([
-			".stage-clock[data-clock-style='glass'][data-clock-ground='flat'] .g:not(.ghost)::before",
 			".stage-clock[data-clock-style='glass'][data-clock-ground='photo'] .g:not(.ghost)::before"
 		]);
 		// the fade is a token of its own, 120ms, and the reduced-motion rule takes every transition off (so it just appears)

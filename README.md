@@ -108,8 +108,9 @@ static/             icons, manifest, and the service worker (offline support)
 2200px), shared by the capsule, `<main>` and every grid; with the sidebar the cap is on the box after the sidebar's
 offset, centred in the free area. A page is a size container (`@container page`), so every layout switch (Home's two
 columns at 800px, the Calendar's at 840px, Settings' two and three columns at 700px and 1360px) follows the width the page
-is given, not the window's; the Home hero is its own container (`hero`, a composition from 640px, on any pointer: a tablet
-too, with a long name clamped to three lines from a 651px window). The type roles
+is given, not the window's; the Home hero is ONE column at every width, as on Nov 16 (the eyebrow, the state, the day's
+name, the schedule line, the countdown on its own row, its caption, the day bar and the week; a long name is clamped to
+three lines from a 651px window). The type roles
 (`--type-body`, `--type-secondary`, `--type-fine`) are the desktop column on a fine pointer from 861px and step one rung up
 from 1680px. `src/lib/layout.spec.js` pins the stylesheets and `scripts/layout-smoke.mjs` measures the result.
 
@@ -214,7 +215,7 @@ a clock that moves by whole seconds: `2 min` from 120 s down to 61 s (rounded up
 no "60 sec"), then `59 sec` down to `1 sec` (rounded up, capped at 59, so 59.9 s is still `59 sec`), and the period changes
 at the bell; 0, a negative number, NaN and Infinity are `0 min`, and a huge one stops at `999d 23h`. The label spells it out
 ("59 seconds until the bell", "1 second until the bell"); the timer stays ONE `role="timer"` element and is not a live
-region, so a screen reader is not spoken to every second; the breathing tail (`urgent`) is on for the whole seconds phase, except on the flat glass look (see below).
+region, so a screen reader is not spoken to every second; the breathing tail (`urgent`) is on for the whole seconds phase.
 The digit change plays once a second there (350 ms plus the 49 ms lag, so it is over long before the next, and `before()`
 settles anything still in flight). The countdown is sized from the WIDER of the `min` and `sec` tails (`sizingTails` and
 `widestEm` in `src/lib/clock-glyphs.js`: both are measured on hidden probes), and a one-digit count is sized, and its plate
@@ -222,36 +223,24 @@ capsule held, as a two-digit one for `min` and `sec` alike (`isShortCount`), so 
 `2 min` to `59 sec` or `10 sec` to `9 sec`. It is one element (`role="timer"`, `aria-label` spelled out as "12 minutes until
 the bell", the painted glyphs hidden from assistive tech), shown in one of three looks on one of two grounds, chosen by
 `src/lib/clock-style.js`: `data-clock-ground` is `photo` (a wallpaper is on) or `flat` (none), and `data-clock-style` is
-`glass` (digits of 96 px or more: on a photo, the design system's glass digits, cut out of a 1.15x copy of the photo under a
-light tint, only where the photo behind the clock passes the legibility test in `src/lib/legibility.js`; on the flat ground,
-tinted glass: ink glass in the light theme and milky glass in the dark one, see below), `plate` (ink on a Regular glass capsule: a busy
-or bright photo, a screen too narrow for 96 px, and on a photo also reduced transparency, more contrast and forced colors) or
-`solid` (plain ink digits: reduced transparency, more contrast, forced colors or no `background-clip: text` with no
-wallpaper, and the first frame of a flat ground, before its digits have been measured). **Glass digits with no wallpaper**:
-the design system's Glass text page cuts the digits from a magnified copy of the ground under a light tint, and a light tint
-over a flat `#f5f5f7` or `#1c1c1e` is invisible, so with no photo the glass is TINTED: a body darker than the ground in the
-light theme (ink glass) and lighter than it in the dark theme (milky glass), lit from the upper left. It is built the way the
-photo's digits are: an opaque glyph cut to its shape with `background-clip: text` from two flat layers, a SHEEN (a diagonal
-white wash that fades out across the upper left of each digit, the glass's specular) over the BODY (a vertical gradient, thicker
-at the foot), the lit RIM as a stroked copy of the character behind the glyph (only its outer 1.5 px shows, so the variable
-font's overlapping contours leave no seams), and the Glass text page's soft shadow under the run. The tokens are
-`--clock-flat-top`, `--clock-flat-bottom`, their `-tail` pair for `min` / `sec` (one step lighter), `--clock-flat-sheen`,
-`--clock-flat-edge` and `--clock-flat-shadow`, in the light block and both dark blocks. Nothing here needs
-`src/lib/glass-ground.js` (it does not run on this ground). Contrast, from the tokens (`src/lib/clock-flat.spec.js` reads them
-out of `app.css`) and from the pixels as drawn (`scripts/clock-smoke.mjs`): every body colour holds 4.5:1 or more against the
-ground at rest, and 3:1 (the floor for large text) where the sheen is brightest. The tail does not breathe on this look: the
-breathing fades it to 72%, which would take its weakest point under that floor, so there it holds still and the last minute is
-told by the seconds ticking and the label's weight (the smoke test freezes every breathing animation at its midpoint and
-measures the tail there). The size on this ground is the size the solid digits had
-(`--font-size-clock`, 64 px to 136 px by width, and to 150 px from a 1680 px window: the one numeral cap, which is
-`GLASS_MAX_PX`), lifted to the design system's 96 px minimum for glass digits and never past what the column fits
-(`--clock-glass-min`, equal to `GLASS_MIN_PX`): 96 px on a phone or a tablet, 136 px on a desktop (150 from 1680 px), not
-the full-column 115 px a photo gets at 390 wide. On a desktop a photo's digits have the same cap, so a wallpaper does not
-change the size of the countdown. On this ground the label under the clock is
-plain text, not a chip. On a phone the layout is the one column it always was; in a hero column 640 px wide or more (a
-container query on the Home stage, so a sidebar's 252 px is already taken out) the head and the countdown sit side by
-side, with the day bar and the week under them (with a wallpaper: the glass head card and the bare countdown side by side,
-the glass foot card under them, and the digits never inside a glass card). Over a photo the label IS a Regular glass chip and
+`solid` (PLAIN INK, the flat ground's only look: see below), `glass` (a photo only: digits of 96 px or more, the design
+system's glass digits, cut out of a 1.15x copy of the photo under a light tint, only where the photo behind the clock passes the
+legibility test in `src/lib/legibility.js`) or `plate` (ink on a Regular glass capsule: a busy or bright photo, a screen too
+narrow for 96 px, and on a photo also reduced transparency, more contrast and forced colors). **The flat ground**: the
+countdown is plain two-tone ink, as it was on Nov 16 (c9c1260): the first unit (`1d`, `27`, `1h`) in `--text-primary` and the
+unit after it (`19h`, `min`, `05m`) in `--text-secondary`, both the same size, in the hero weight (`--fw-hero`, Nunito, tabular
+figures), with no glass, gradient, rim or shadow, whatever the size, the text or the setting (reduced transparency, more
+contrast and forced colors ask for ink and get ink). It used to be tinted glass, which read as grey, broken glass
+(`docs/design-deviations.md`, D4, retired). The size is the token (`--font-size-clock`: 64 px on a phone, 11vw between, 136 px
+on a desktop and 150 px from a 1680 px window: the one numeral cap, which is `GLASS_MAX_PX`) and never more than the column
+holds; the hidden probes measure the wider of `min` and `sec`, so `2 min` to `59 sec` does not change it. The last minute turns
+the first unit to the accent colour and the tail breathes (it holds 3:1, the floor for large text, at its faintest: pinned
+from the tokens by `src/lib/clock-ink.spec.js` and measured as drawn by `scripts/clock-smoke.mjs`). The label under the clock is
+plain text, not a chip, one `--space-2` under the numerals' line box. The hero is one column at every width: the head (the
+eyebrow, the state, the day's name, the schedule line, on ONE line where it fits and in even lines where it does not), then the
+numerals on their own row, the caption, the day bar and the week; with a wallpaper the same order is the glass head card, the
+bare countdown, and the glass foot card, and the digits are never inside a glass card. The glass digits and the plate are
+sized to the full column (up to the same cap on a desktop, so a wallpaper does not change the size of the countdown). Over a photo the label IS a Regular glass chip and
 follows glass/chips (padding 7px 14px, `--font-size-xs` on a phone and `--font-size-md` on a desktop, `--fw-tap`, no shadow of its own; the padding and the missing
 shadow are the shared `.glass.plate-chip` rule, so the Settings section captions, which are the same kind of chip, have them
 too, and keep their own eyebrow type); at the tap weight the last
