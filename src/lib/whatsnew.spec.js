@@ -7,6 +7,9 @@ import { parseVersion, compareVersions, hasCard, decideWhatsNew } from './whatsn
 import { APP_VERSION, CHANGELOG } from './changelog.js';
 import { GLYPHS } from './icons.js';
 
+/** The new web address, as plain text. It is the one thing a highlight sentence may hold dots for. */
+const ADDRESS = 'spartan-go.pages.dev';
+
 /** @param {string} v @param {'large'|'medium'|'small'} size @param {object} [extra] */
 const entry = (v, size, extra = {}) => ({
 	v,
@@ -182,8 +185,10 @@ describe('the real changelog', () => {
 		for (const e of CHANGELOG) expect(['large', 'medium', 'small']).toContain(e.size);
 	});
 
-	it('marks 2.2 large, and the older updates honestly', () => {
+	it('marks 2.4 medium, 2.3 small, 2.2 large, and the older updates honestly', () => {
 		const size = (/** @type {string} */ v) => CHANGELOG.find((e) => e.v === v)?.size;
+		expect(size('2.4')).toBe('medium');
+		expect(size('2.3')).toBe('small');
 		expect(size('2.2')).toBe('large');
 		expect(size('2.1')).toBe('large');
 		expect(size('2.0')).toBe('large');
@@ -209,8 +214,10 @@ describe('the real changelog', () => {
 				const words = h.title.trim().split(/\s+/).length;
 				expect(words, `${e.v} "${h.title}"`).toBeGreaterThanOrEqual(3);
 				expect(words, `${e.v} "${h.title}"`).toBeLessThanOrEqual(6);
-				// ONE short sentence: one full stop, at the end, and no markup.
-				expect(h.text, `${e.v} "${h.title}"`).toMatch(/^[^.!?<>]+[.!?]$/);
+				// ONE short sentence: one full stop, at the end, and no markup. The only dots allowed inside it are the ones
+				// in the app's own address, written as plain text because a highlight takes no markup (2.4's does this).
+				const sentence = h.text.replaceAll(ADDRESS, 'the address');
+				expect(sentence, `${e.v} "${h.title}"`).toMatch(/^[^.!?<>]+[.!?]$/);
 				expect(h.text.length, `${e.v} "${h.title}"`).toBeLessThanOrEqual(120);
 				titles.add(h.title);
 			}
@@ -227,14 +234,16 @@ describe('the real changelog', () => {
 		).toBe(true);
 	});
 
-	it('shows 2.2 to a phone that last saw 2.1 or nothing, and nothing to a new phone', () => {
+	it('shows 2.4 to a phone that last saw 2.1, 2.2 or nothing, and nothing to a new phone', () => {
 		const at = (/** @type {string | null} */ seen, hasData = true) =>
 			decideWhatsNew({ seen, hasData, current: APP_VERSION, changelog: CHANGELOG });
-		// 2.3 is small and never gets a card. A phone that skipped versions is still shown the newest medium or
-		// large update (2.2); a phone with data but no record is shown only the CURRENT update, which is small,
-		// so it gets no card and is simply recorded as up to date.
-		expect(at('2.1').entry?.v).toBe('2.2');
-		expect(at(null)).toEqual({ entry: null, record: APP_VERSION });
+		// 2.3 is small and never gets a card, 2.4 is medium and does. A phone that skipped versions is shown only the
+		// newest card (2.4); a phone with data but no record is shown the CURRENT update, which is 2.4; a brand-new phone
+		// is shown nothing and recorded as up to date.
+		expect(at('2.1').entry?.v).toBe('2.4');
+		expect(at('2.2').entry?.v).toBe('2.4');
+		expect(at('2.3').entry?.v).toBe('2.4');
+		expect(at(null)).toEqual({ entry: CHANGELOG[0], record: null });
 		expect(at(null, false)).toEqual({ entry: null, record: APP_VERSION });
 		expect(at(APP_VERSION)).toEqual({ entry: null, record: null });
 	});

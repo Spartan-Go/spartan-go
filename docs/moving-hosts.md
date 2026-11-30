@@ -1,9 +1,18 @@
 # Moving Spartan Go to a new address: the bridge
 
+> **Status, 29 November 2026: ON HOLD.** The owner chose to keep **both addresses up** for now: the new address
+> `https://spartan-go.pages.dev` and the old one `https://spartan-go.netlify.app`, and both will keep getting updates for the
+> next few months. So the bridge below is a **plan for later**, not what is happening. The old address still serves the full
+> app (version 2.3), and nothing here is switched on. Settings move only when a student uses the Share card's link on their own
+> (the 2.4 update log has the steps). Two things are not built yet: a Netlify build of the current code (this repo builds only
+> for Cloudflare now, because the Netlify adapter and `netlify.toml` were removed in the move, so updating the old address is
+> separate work), and any way to type or paste a share link into the app (a student has to change the start of the link by
+> hand). Use this guide only if the owner decides to move everyone to the new address.
+
 For the owner. Written in plain English. It explains what the bridge is, what students see, what comes along and what
 does not, why that is private, the exact steps to switch it on (in order), and how to undo it.
 
-## Move day: the one checklist
+## Move day: the one checklist (on hold: see the status above)
 
 Do these in this order. The old Netlify site is not touched until step 5. You type every command yourself: nothing here
 runs by itself, and the repo never deploys anything.

@@ -61,7 +61,10 @@ describe('wrangler.jsonc', () => {
 		// tests the wrong address.)
 		const readme = read('README.md');
 		expect(readme).not.toMatch(/--project-name\s+(?!"\$NAME")[^\s]/);
-		expect(readme).not.toContain(cfg.name + '.pages.dev');
+		// The prose may name the live address (the README's first paragraph says both addresses stay up, and the 2.4 release
+		// note links to it), but no command or code block may: a block holds `$NAME` or nothing.
+		for (const [, block] of readme.matchAll(/```[a-z]*\n([\s\S]*?)```/g))
+			expect(block).not.toContain(cfg.name + '.pages.dev');
 		expect(readme).not.toMatch(/project create (?!"\$NAME")\S/);
 	});
 

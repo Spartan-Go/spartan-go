@@ -48,9 +48,11 @@ the app defines, in both themes; the focus ring; the icon box; the toast; the sk
 - Contrast, from the tokens (`src/lib/clock-ink.spec.js`) and as drawn (`scripts/clock-smoke.mjs`): the first unit 17.0:1 in
   light and 17.0:1 in dark; the lighter grey 4.66:1 in light and 6.61:1 in dark at rest, and 3.32:1 and 4.89:1 at the lowest
   point of the last minute's breathing (the floor for large text is 3:1).
-- The shipped 2.3 release note (`src/lib/changelog.js`) still says the digits are "tinted glass on the plain page". It is a
-  record of what shipped on 2026-11-20 and is left as written; the next entry says what changed (it needs a version number,
-  which is the owner's call at deploy time, so none was added here). `docs/stage-spec.md` is the first design record of the
+- The shipped 2.3 release note (`src/lib/changelog.js`) still says the digits are "tinted glass on the plain page" and that the
+  Home title and the countdown sit side by side. It is a record of what shipped on 2026-11-20 and is left as written. The 2.4
+  entry (November 29, 2026) says what changed and that it replaces that look: plain black and grey numbers, one column, a
+  frosted capsule under the countdown over a wallpaper, and a long class name that no longer pushes the page sideways. `src/lib/release-2-4.spec.js` pins
+  that the 2.3 entry is untouched. `docs/stage-spec.md` is the first design record of the
   Stage for the single-file app; its section 0 says what the SvelteKit app does now.
 
 ## D3b. A dialog's links over a wallpaper are the primary ink

@@ -185,6 +185,20 @@
 		color: var(--text-primary);
 		font-weight: var(--fw-tap);
 	}
+	/* A list inside an item (the 2.4 note's "what comes over" and "what stays behind" and its steps): the same type as the
+	   item, set in under it, with the same gap between rows as the log's own. The links in an item are the app's .link. */
+	.log-items li :global(ul),
+	.log-items li :global(ol) {
+		margin: var(--space-2) 0;
+		padding-left: var(--space-5);
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+	/* A web address in an item stays on one line: it would otherwise break after its hyphen ("spartan-" and "go.pages.dev"). */
+	.log-items li :global(.addr) {
+		white-space: nowrap;
+	}
 	@media (max-width: 520px) {
 		.log-date {
 			display: none;

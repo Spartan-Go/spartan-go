@@ -8,9 +8,9 @@ import { APP_VERSION, CHANGELOG } from '#lib/changelog.js';
 import { hasCard } from '#lib/whatsnew.js';
 
 const SEEN = 'spartan.seen';
-// The newest update that HAS a card. The running version (2.3) is a small update: it is recorded silently and
-// shows no card, so the card-flow tests below run as of the version that does (the real changelog's 2.2).
-const CARD = '2.2';
+// The newest update that HAS a card, from the real changelog (2.4 today). The card-flow tests below run as of that
+// version, so they still mean the same thing on the day a later release is small and shows no card of its own.
+const CARD = /** @type {string} */ (CHANGELOG.find((e) => hasCard(e))?.v);
 const DATA_KEYS = [
 	'spartan.settings',
 	'spartan.names',

@@ -4,10 +4,15 @@ A bell-schedule app for La Cañada High School, inspired by LCHS Go. It syncs
 the school's live calendar so minimum days, assemblies and days off update
 themselves, and it has a daily AI briefing and an Ask box.
 
-Live: `https://<project-name>.pages.dev`, where the project name is `name` in `wrangler.jsonc` (it is `spartan-go`; the move
-guide, `docs/moving-hosts.md`, has the full address). It goes live with the first deploy below. Until move day the app is
-still served from its old address on Netlify, and then that address becomes a signpost to the new one (see "Moving to a new
-address (the bridge)").
+Live at **two addresses, and both stay up**: the new address, `https://spartan-go.pages.dev` (Cloudflare Pages: this repo, see
+"Deploy on Cloudflare Pages"; the project name is `name` in `wrangler.jsonc`), and the old address,
+`https://spartan-go.netlify.app` (Netlify, still the 2.3 app). The owner decided that both stay up and both keep getting
+updates for the next few months, and the 2.4 release note tells students so. A phone keeps its saved data apart for each
+address, so nothing moves by itself: a student uses Settings, Copy share link at the old address and opens that link at the new
+one (the 2.4 update log has the steps; what comes over and what stays behind is listed there and in `docs/privacy.md`). The
+bridge (see "Moving to a new address (the bridge)") is **on hold**, a plan for later. **Today this repo builds only for
+Cloudflare**: a Netlify build of this code does not exist (the Netlify adapter and `netlify.toml` are gone), so putting an
+update on the old address is separate work that is not done yet.
 
 ## Stack
 
@@ -522,7 +527,7 @@ Do these once, in order. You need a free Cloudflare account and a terminal in th
    ```
 
    Check that a secret is there: `npx wrangler pages secret list --project-name "$NAME"` lists the names, never the values.
-   **Turn counting on only after move day is done.** While it is on, your own test phones are counted too, and the only way to
+   **Turn counting on only after move day is done.** (Move day is on hold, see step 10, so until it happens: only after the checks pass.) While it is on, your own test phones are counted too, and the only way to
    clear the numbers again is to delete the rows (`npx wrangler d1 execute STATS_DB --remote --command "DELETE FROM stats_kv"`).
 
    The same thing in the dashboard: Workers & Pages → the project → Settings → Variables and Secrets → Add, and choose the
@@ -544,8 +549,10 @@ Do these once, in order. You need a free Cloudflare account and a terminal in th
 8. **Do not click anything that says Web Analytics.** In the project, Metrics → Web Analytics → "Enable" would make
    Cloudflare put a script in every page on the next deploy. It is off by default, and `docs/privacy.md` says it stays off.
 9. **Check it** (below). Keep the old site up, exactly as it is, until the checks pass.
-10. **Move the students over.** When the new site is live and the checks pass, the move-day checklist in `docs/moving-hosts.md`
-    continues from here: it replaces the old Netlify site with the signpost (the bridge) and checks that.
+10. **Move the students over: on hold.** The owner chose to keep both addresses up, so this step is not being done. When the
+    new site is live and the checks pass, the move-day checklist in `docs/moving-hosts.md` would continue from here: it replaces
+    the old Netlify site with the signpost (the bridge) and checks that. Students bring their settings over with the Share
+    card's link instead (see the top of this file).
 
 ### After every deploy: the checklist
 
@@ -668,6 +675,10 @@ exception that matters for privacy:
   that is only true while those checks pass.
 
 ## Moving to a new address (the bridge)
+
+**Status: on hold.** The owner chose to keep both addresses up for now (the old one and the new one, both getting updates for the
+next few months), so the bridge below is a plan for later and nothing in this section is in use. `docs/moving-hosts.md` says the
+same in its first lines. The text below describes what the bridge would do if the owner switches it on.
 
 The app used to be served by Netlify (the **old address**, `spartan-go.netlify.app`, with `@sveltejs/adapter-netlify`, usage
 counters in Netlify Blobs and a `netlify.toml`). All three are gone from this repo; the history still has them (`git log`

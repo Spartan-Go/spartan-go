@@ -6,9 +6,51 @@
  * `highlights`: an `icon` (a name in icons.js), a 3 to 6 word `title`, and ONE short `text` sentence a
  * 12 year old understands, no jargon and no markup. whatsnew.spec.js fails if one is missing.
  */
-export const APP_VERSION = '2.3';
+export const APP_VERSION = '2.4';
 /** @type {import('./whatsnew.js').ChangelogEntry[]} */
 export const CHANGELOG = [
+	{
+		v: '2.4',
+		date: 'November 29, 2026',
+		title: 'A second address, and a plain countdown again',
+		size: 'medium',
+		headline: 'Spartan Go 2.4',
+		highlights: [
+			{
+				icon: 'pin',
+				title: 'A second address',
+				text: 'spartan-go.pages.dev is the new address for Spartan Go.'
+			},
+			{
+				icon: 'check',
+				title: 'Both addresses stay up',
+				text: 'The old and the new address will both stay up and keep getting updates for the next few months.'
+			},
+			{
+				icon: 'copy',
+				title: 'Bring your classes along',
+				text: 'A share link from Settings brings your settings, class names, rooms and teachers over.'
+			},
+			{
+				icon: 'clock',
+				title: 'A plain countdown again',
+				text: 'The big countdown is plain black and grey numbers again, and Home is one column.'
+			}
+		],
+		items: [
+			'<b>A second address.</b> Spartan Go is now also at <a class="link addr" href="https://spartan-go.pages.dev" target="_blank" rel="noopener">spartan-go.pages.dev</a>. It is the same Spartan Go, under a new address.',
+			'<b>Both addresses stay up.</b> The old address and the new address will both stay up and both keep getting updates for the next few months.',
+			'<b>Your things do not move by themselves.</b> Your settings, class names, rooms and teachers are saved in your browser, one address at a time. The new address starts empty, even on the same phone.',
+			'<b>What comes over with a share link:</b><ul><li>Your settings, such as grade level, lunch, Period 0, 24-hour time, navigation, theme and accent color.</li><li>Your class names.</li><li>Your rooms and teachers.</li></ul>',
+			'<b>What stays behind, so set it up again at the new address:</b><ul><li>Your wallpaper. A photo is too big to fit in a web address.</li><li>The saved copy of the school calendar and of today’s briefing. The new address makes its own by itself.</li><li>Your privacy choices. A link never carries them, so the new address starts with the usual ones. Check them in Settings, under Privacy.</li><li>The permission for Class reminders. Your browser asks again when you turn them on. If the switch already looks on, turn it off and on again.</li><li>The record of which What’s new cards you have seen, so you may see one twice.</li></ul>',
+			'<b>How to bring your things over:</b><ol><li>On the old address, open Settings and press Copy share link.</li><li>Paste the link where you can edit it, such as a note to yourself.</li><li>Change the start of the link, <b class="addr">spartan-go.netlify.app</b>, to <b class="addr">spartan-go.pages.dev</b>. Leave everything from the # on just as it is.</li><li>Open that link in your browser. Nothing pops up when it works, so look in Settings.</li></ol>Do this before you type anything in at the new address, because the link replaces the settings, class names, rooms and teachers saved there.',
+			'<b>The link stays private.</b> The code in a share link comes after the #, and your browser never sends that part to a website. So no website sees your class names, and the two websites do not send anything to each other. Anyone who has the link can read what is in it.',
+			'<b>A plain countdown again.</b> The big countdown is plain: the first number is black and the next one is grey, both the same size, with no glass. With a wallpaper on, the numbers sit on a frosted capsule, so you can read them on any photo.',
+			'<b>Home is one column again.</b> On a big screen the title, the countdown and the day bar stack in one column, as in the older version, instead of the title and the countdown sitting side by side. A phone was one column already.',
+			'<b>This replaces the 2.3 look.</b> The 2.3 note below talks about tinted glass digits and a title with the countdown beside it. Both are gone. That note stays as it is, as the record of that day.',
+			'<b>A long class name no longer pushes the page sideways.</b> A class name with one very long word could make the page wider than a small phone. The word now breaks onto the next line.'
+		]
+	},
 	{
 		v: '2.3',
 		date: 'November 20, 2026',
