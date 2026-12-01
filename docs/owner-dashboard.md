@@ -8,7 +8,9 @@ Open `/admin` on the live site, type the `STATS_KEY`, and the page shows what `G
 returns, for complete days only (never "today so far"): devices that have opened the app, daily users (the
 latest school day, the 7-day average, the best day and a 30-day chart), the grade split, every setting people chose, app version adoption, how Ask questions ended, the
 classes and teachers at least 5 students share, and an **Impact** card with three to five headline sentences
-(and a "Copy summary" button) made from those numbers. The copied text says "devices", not "students", and ends with the
+(and a "Copy summary" button) made from those numbers.
+
+The copied text says "devices", not "students", and ends with the
 line that these are devices with counts switched on and one student on two devices counts twice. It has empty, loading, error and "counting is off"
 states. Nothing is invented: the page draws only what the server returned, and drops a class name with fewer
 than 5 students again even if one arrived.

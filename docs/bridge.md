@@ -7,7 +7,9 @@ Live at **two addresses, and both stay up**: the new address, `https://spartan-g
 `https://spartan-go.netlify.app` (Netlify, still the 2.3 app). The owner decided that both stay up and both keep getting
 updates for the next few months, and the 2.4 release note tells students so. A phone keeps its saved data apart for each
 address, so nothing moves by itself: a student uses Settings, Copy share link at the old address and opens that link at the new
-one (the 2.4 update log has the steps; what comes over and what stays behind is listed there and in `docs/privacy.md`). The
+one (the 2.4 update log has the steps; what comes over and what stays behind is listed there and in `docs/privacy.md`).
+
+The
 bridge (see "Moving to a new address (the bridge)") is **on hold**, a plan for later. **Today this repo builds only for
 Cloudflare**: a Netlify build of this code does not exist (the Netlify adapter and `netlify.toml` are gone), so putting an
 update on the old address is separate work that is not done yet.

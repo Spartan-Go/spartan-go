@@ -27,7 +27,9 @@ so do not commit that file unless you changed a dependency on purpose. Node.js 2
 odd-numbered Node such as 23 is not supported by some of the tools):
 `@sveltejs/kit` needs 22.17, and `.npmrc` sets `engine-strict`, so an older Node stops the install with `EBADENGINE Unsupported engine`.
 At the end of `npm ci`, npm says "moderate severity vulnerabilities" and suggests `npm audit fix`: those notes are about development tools, and
-`npm audit fix` would rewrite `package-lock.json`, so leave it alone. `npm test` prints a warning that SQLite is an experimental
+`npm audit fix` would rewrite `package-lock.json`, so leave it alone.
+
+`npm test` prints a warning that SQLite is an experimental
 feature: that is normal too.
 `npm test` always reports **1 skipped**: that is `src/lib/schedule/parity.spec.js`, which needs a copy of the old single-file app (the end
 of [contracts.md](contracts.md) says how to make one and run it). Some tests are CPU-heavy, so on a busy computer one can time out while nothing is wrong:
@@ -50,6 +52,7 @@ run it again.
 **Settings on this computer.** Copy `.dev.vars.example` to `.dev.vars` (git-ignored) and put made-up or your own values in it:
 `npm run cf:dev` and `npm run dev` both read it (the Cloudflare adapter copies it into the server's environment; a variable
 that is already set in your shell wins). `node dev-with-keys.js` loads your keys from the file named by `AI_KEYS_FILE` (or from a `.env` in the project root) instead. `npm run preview` (`vite preview`) does **not** read `.dev.vars`: give it variables on the command line.
+
 `npm run cf:dev` is the closest to the real thing: the Worker really runs in `workerd`, the counters really go to a (local)
 D1, and `/api/calendar` uses the real cache. `npm run dev` and `npm run preview` keep the counters in files under
 `.stats-dev/` and use no cache, so they behave as they did before the move. The tests need no Cloudflare at all.
