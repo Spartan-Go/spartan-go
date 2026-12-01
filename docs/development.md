@@ -1,26 +1,36 @@
 # Development: run it, scripts, tests
 
-> For: people building on it. Moved here from the README without changing what it says (only paths, links and "above/below" pointers were updated).
+> For: people building on it.
 
 ## Run it
 
 ```bash
-npm install
-node dev-with-keys.js
+npm ci
 npm run dev
 ```
 
 What each line should print or do:
 
-- `npm install`: Node 24 (the tests use node:sqlite, built into Node 22.13 and later)
-- `node dev-with-keys.js`: Http://localhost:4180, with AI keys loaded
-- `npm run dev`: Http://localhost:5173, without AI (local answers only)
+- `npm ci`: installs exactly what `package-lock.json` lists (Node 22.17 or newer; the tests use node:sqlite, built into Node 22.13 and later)
+- `npm run dev`: http://localhost:5173, without AI (local answers only)
 
-**A fresh checkout.** Use `npm ci` instead of `npm install`: it installs exactly what `package-lock.json` lists and never rewrites it,
-so do not commit that file unless you changed a dependency on purpose. Node.js 22.17 or newer is enough (the maker uses 24):
+**With the online AI (optional).** `npm run dev` needs no key. Without one, the terminal prints `503 POST /api/summary` on every page load: that only means "no AI key", and Ask and the briefing use the app's own answers. To try the online AI as well, give the dev server a key in a git-ignored file. Either copy `.dev.vars.example` to `.dev.vars`, put `ZHIPU_API_KEY=your-key` in it and run `npm run dev` as above, or keep the same line in a file of your own and start the server with the line below (it reads the file named by `AI_KEYS_FILE`, or a `.env` in the project root).
+
+```bash
+AI_KEYS_FILE=/path/to/your/keys-file node dev-with-keys.js
+```
+
+- `node dev-with-keys.js`: http://localhost:4180, with AI keys loaded
+
+**A fresh checkout.** Use `npm ci`, not `npm install`: it never rewrites `package-lock.json`,
+so do not commit that file unless you changed a dependency on purpose. Node.js 22.17 or newer is enough (the maker uses 24; an
+odd-numbered Node such as 23 is not supported by some of the tools):
 `@sveltejs/kit` needs 22.17, and `.npmrc` sets `engine-strict`, so an older Node stops the install with `EBADENGINE Unsupported engine`.
+At the end of `npm ci`, npm says "moderate severity vulnerabilities" and suggests `npm audit fix`: those notes are about development tools, and
+`npm audit fix` would rewrite `package-lock.json`, so leave it alone. `npm test` prints a warning that SQLite is an experimental
+feature: that is normal too.
 `npm test` always reports **1 skipped**: that is `src/lib/schedule/parity.spec.js`, which needs a copy of the old single-file app (the end
-of [contracts.md](contracts.md) says how to run it). Some tests are CPU-heavy, so on a busy computer one can time out while nothing is wrong:
+of [contracts.md](contracts.md) says how to make one and run it). Some tests are CPU-heavy, so on a busy computer one can time out while nothing is wrong:
 run it again.
 
 | Script                     | What it does                                                                                                                              |
@@ -48,3 +58,5 @@ D1, and `/api/calendar` uses the real cache. `npm run dev` and `npm run preview`
 
 **Changing bell times:** edit `SCHEDULE` in `src/lib/schedule/data.js`, then run
 `npm test`.
+
+The tests pin today's bell times on purpose, so a real change makes some of them fail: expect `src/lib/schedule/answers.spec.js` (the answers the Ask box gives, such as "when is lunch?") and `src/lib/schedule/engine.spec.js` to name the old time. Update the expected times there in the same change, and check each one against the school's published bell schedule.

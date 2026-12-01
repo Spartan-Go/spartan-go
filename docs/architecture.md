@@ -1,6 +1,6 @@
 # Architecture: the stack and where things live
 
-> For: people building on it. Moved here from the README. Only paths, links and "above/below" pointers were updated, except the folder map under "Where things live", which was rewritten for the new folders.
+> For: people building on it.
 
 ## Stack
 
@@ -61,7 +61,10 @@ src/lib/guards/     tests that read the code, the CSS and the docs and fail when
                     chrome.spec.js (the design system's tokens and chrome; ds-tokens-v19.json is its
                     fixture), fonts.spec.js, layout.spec.js, sizes.spec.js, forms-ui.spec.js,
                     adminShell.spec.js (what keeps /admin private), cfConfig.spec.js (the Cloudflare
-                    settings), serviceWorker.spec.js
+                    settings), serviceWorker.spec.js; and the three that guard the repo's public
+                    face: publicDocs.spec.js (links, the README's shape, the folder maps, the credits),
+                    publicSafety.spec.js (no home paths, e-mail addresses or keys in any file) and
+                    docs.js (the file lists they share)
 src/lib/bridge/     tests for the signpost site in bridge/ (the plan to move to one address)
 src/routes/         Home, /calendar, /settings, /api/{calendar,summary,ask}, /api/stats/{config,ping,summary},
                     and /admin (the owner's dashboard, not linked from the app)

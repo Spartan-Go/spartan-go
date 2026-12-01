@@ -1,6 +1,6 @@
 # Things that must not change
 
-> For: everyone who changes code. Moved here from the README without changing what it says (only paths, links and "above/below" pointers were updated).
+> For: everyone who changes code.
 
 ## Things that must not change
 
@@ -42,3 +42,4 @@ Students already have data saved and the app installed, so these stay fixed:
 `docs/archive/port-acceptance-checklist.md` lists every behavior the app must keep.
 To check the engine against the pre-SvelteKit version:
 `LEGACY_HTML=/path/to/old/index.html npx vitest run parity`.
+The old app is the file `index.html` at the git tag `v1.4`. In a clone that has the project's full history and its tags, `git show v1.4:index.html > old.html` makes the copy, and then `LEGACY_HTML=old.html npx vitest run src/lib/schedule/parity.spec.js` runs the one test that `npm test` skips. A clone made without that history has no `v1.4` tag: the test then simply stays skipped.
