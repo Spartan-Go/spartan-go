@@ -7,7 +7,7 @@
 	import Facts from './Facts.svelte';
 	import StageClock from './StageClock.svelte';
 	import { wallpaper } from '#lib/state/wallpaper.svelte.js';
-	import { titleTier, holdTogether } from '#lib/hero.js';
+	import { titleTier, holdTogether } from '#lib/ui/hero.js';
 
 	/** @type {{ M: import('#lib/schedule/home.js').StageModel, today: {y:number,m:number,d:number} }} */
 	let { M, today } = $props();
@@ -20,7 +20,7 @@
 		if (M.title !== firstTitle) titleChanged = true;
 	});
 
-	// The line under the title, its times and counts held whole, so a narrow phone wraps it between parts (src/lib/hero.js).
+	// The line under the title, its times and counts held whole, so a narrow phone wraps it between parts (src/lib/ui/hero.js).
 	const meta = $derived(holdTogether(stageMeta(M)));
 	const eyebrowDate = $derived(
 		fmtDate(M.p.y, M.p.m, M.p.d, { weekday: 'long', month: 'long', day: 'numeric' })
@@ -276,7 +276,7 @@
 
 	/* ===== A WIDE COLUMN: the title and the line under it are bounded ===== */
 	/* On a desktop, a tablet and a phone on its side the title is the page's own headline, so a name the student chose
-	   can never decide the height of the hero (src/lib/hero.js): the long tier is one rung smaller, and the title and
+	   can never decide the height of the hero (src/lib/ui/hero.js): the long tier is one rung smaller, and the title and
 	   the line under it stop at three and two lines. The descenders get room inside the clip. The gate is the window's
 	   width and not the pointer (a 70-character name was ten lines tall and cut at the card's edge on an iPad);
 	   651px is the first width a portrait phone never reaches (the phone column stays as it was). */

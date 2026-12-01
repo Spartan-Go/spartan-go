@@ -17,14 +17,14 @@
 	import { ondevice, checkOnDevice, downloadOnDevice } from '#lib/state/ondevice.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { wallpaper, setWallpaperFromFile, clearWallpaper } from '#lib/state/wallpaper.svelte.js';
-	import { APP_VERSION } from '#lib/changelog.js';
-	import { PRIVACY } from '#lib/privacy.js';
+	import { APP_VERSION } from '#lib/updates/changelog.js';
+	import { PRIVACY } from '#lib/stats/privacy.js';
 	import { statsUi, checkCollecting, clearAskCounts } from '#lib/state/stats.svelte.js';
 	import Icon from '#lib/components/Icon.svelte';
 	import Switch from '#lib/components/Switch.svelte';
-	import { ICON_SM } from '#lib/icons.js';
-	import { radioGroup, tabStop } from '#lib/radio-group.js';
-	import { showToast } from '#lib/toast.svelte.js';
+	import { ICON_SM } from '#lib/ui/icons.js';
+	import { radioGroup, tabStop } from '#lib/ui/radio-group.js';
+	import { showToast } from '#lib/ui/toast.svelte.js';
 
 	/** @typedef {import('#lib/state/settings.svelte.js').Settings} Settings */
 	/** @type {{key: keyof Settings, label: string, desc: string, opts: [string,string][]}[]} */
@@ -169,7 +169,7 @@
 <svelte:head><title>Settings · Spartan Go</title></svelte:head>
 
 <!-- One option is always selected, so a segmented control here is a radiogroup (components/segmented): one Tab
-     stop, the arrow keys move and select (src/lib/radio-group.js). -->
+     stop, the arrow keys move and select (src/lib/ui/radio-group.js). -->
 {#snippet seg(
 	/** @type {keyof Settings} */ key,
 	/** @type {[string,string][]} */ opts,

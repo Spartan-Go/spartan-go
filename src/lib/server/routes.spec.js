@@ -9,7 +9,7 @@ import { createD1Fake } from './d1Fake.js';
 import { mkdtemp, rm, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { MAX_BODY_BYTES } from '#lib/stats-shared.js';
+import { MAX_BODY_BYTES } from '#lib/stats/stats-shared.js';
 
 /** @type {string[]} */
 const dirs = [];

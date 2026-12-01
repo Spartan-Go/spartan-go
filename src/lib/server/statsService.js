@@ -11,7 +11,7 @@
  * total are each split into SHARDS parts and a ping adds itself to one chosen at random, so pings that land
  * together (the bell) rarely write the same file; readers add the parts up.
  */
-import { laDate, shiftDate } from '#lib/stats-shared.js';
+import { laDate, shiftDate } from '#lib/stats/stats-shared.js';
 import {
 	applyPing,
 	addNames,

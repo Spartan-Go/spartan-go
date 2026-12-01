@@ -15,7 +15,7 @@
  *   teachers shown:                      mrs patel (7), ms garcia (6), mr lopez (5)
  *   teachers hidden:                     mr chen (4), ms reed (3), mr okafor (1)
  */
-import { ENUMS, ASK_KEYS, laDate, shiftDate } from '#lib/stats-shared.js';
+import { ENUMS, ASK_KEYS, laDate, shiftDate } from '#lib/stats/stats-shared.js';
 import { validatePing, applyPing, addNames, bumpInstalls } from '#lib/server/stats.js';
 
 /** How many students share each class name, among the devices that chose to share names. */

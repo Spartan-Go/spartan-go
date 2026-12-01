@@ -1,6 +1,6 @@
 <script>
 	import Icon from './Icon.svelte';
-	import { ICON_SM, ICON_TOOLBAR } from '#lib/icons.js';
+	import { ICON_SM, ICON_TOOLBAR } from '#lib/ui/icons.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { fmtDate } from '#lib/schedule/time.js';
 

@@ -19,7 +19,7 @@ import {
 import { createFileStore } from './statsFileStore.js';
 import { loadSummary } from './statsService.js';
 import { coerceDaily, topNames } from './stats.js';
-import { ENUMS, K_THRESHOLD } from '#lib/stats-shared.js';
+import { ENUMS, K_THRESHOLD } from '#lib/stats/stats-shared.js';
 
 const TODAY = '2026-11-14';
 

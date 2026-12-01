@@ -20,14 +20,14 @@
 		hasCounts,
 		fmtInt,
 		fmtDate
-	} from '#lib/adminView.js';
+	} from '#lib/stats/adminView.js';
 	import { ACCENTS, ACCENTS_DARK } from '#lib/schedule/data.js';
-	import { lens } from '#lib/glass-lens.js';
-	import { radioGroup } from '#lib/radio-group.js';
-	import { showToast } from '#lib/toast.svelte.js';
-	import { leadAndRest } from '#lib/callout.js';
+	import { lens } from '#lib/ui/glass-lens.js';
+	import { radioGroup } from '#lib/ui/radio-group.js';
+	import { showToast } from '#lib/ui/toast.svelte.js';
+	import { leadAndRest } from '#lib/ui/callout.js';
 	import Icon from '#lib/components/Icon.svelte';
-	import { ICON_SM } from '#lib/icons.js';
+	import { ICON_SM } from '#lib/ui/icons.js';
 	import ColumnChart from '#lib/components/admin/ColumnChart.svelte';
 	import SplitFigure from '#lib/components/admin/SplitFigure.svelte';
 	import MeterRows from '#lib/components/admin/MeterRows.svelte';

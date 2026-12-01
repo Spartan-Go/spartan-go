@@ -5,7 +5,7 @@
 	 * numbers. A part at zero draws nothing on the bar but still has its row. The rows are the plain-text
 	 * alternative: name, count, and whole percentages that add up to 100.
 	 */
-	import { fmtInt } from '#lib/adminView.js';
+	import { fmtInt } from '#lib/stats/adminView.js';
 
 	/**
 	 * @type {{

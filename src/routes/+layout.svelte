@@ -1,22 +1,22 @@
 <script>
 	import '../app.css';
 	// After app.css: the press-glass rules must follow the .btn and .glass rules.
-	import '#lib/glass-interact.css';
+	import '#lib/ui/glass-interact.css';
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Icon from '#lib/components/Icon.svelte';
-	import { ICON_SM } from '#lib/icons.js';
-	import { attach } from '#lib/glass-interact.js';
-	import { lens } from '#lib/glass-lens.js';
+	import { ICON_SM } from '#lib/ui/icons.js';
+	import { attach } from '#lib/ui/glass-interact.js';
+	import { lens } from '#lib/ui/glass-lens.js';
 	import EventModal from '#lib/components/EventModal.svelte';
 	import LogModal from '#lib/components/LogModal.svelte';
 	import PrivacyModal from '#lib/components/PrivacyModal.svelte';
 	import WhatsNew from '#lib/components/WhatsNew.svelte';
 	import Toast from '#lib/components/Toast.svelte';
 	import Wallpaper from '#lib/components/Wallpaper.svelte';
-	import { toast, dismissToast, showToast } from '#lib/toast.svelte.js';
+	import { toast, dismissToast, showToast } from '#lib/ui/toast.svelte.js';
 	import { ACCENTS, ACCENTS_DARK } from '#lib/schedule/data.js';
 	import {
 		settings,
@@ -32,7 +32,7 @@
 	import { ui, closeOverlays } from '#lib/state/ui.svelte.js';
 	import { whatsNew, planWhatsNew } from '#lib/state/whatsnew.svelte.js';
 	import { startStats } from '#lib/state/stats.svelte.js';
-	import { APP_VERSION } from '#lib/changelog.js';
+	import { APP_VERSION } from '#lib/updates/changelog.js';
 
 	/** @type {{ children: import('svelte').Snippet }} */
 	let { children } = $props();

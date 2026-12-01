@@ -1,15 +1,15 @@
 /**
  * The "What's new" card's state and its one storage key, spartan.seen (the last version this phone has been
- * through, as a plain string). The rules are pure and live in #lib/whatsnew.js; this file only reads and
+ * through, as a plain string). The rules are pure and live in #lib/updates/whatsnew.js; this file only reads and
  * writes through the guarded helpers in storage.js, so private mode or blocked site data never throws and
  * simply means no card.
  */
 import { KEYS, DATA_KEYS, loadText, saveText, hasAnyStored } from './storage.js';
-import { APP_VERSION, CHANGELOG } from '#lib/changelog.js';
-import { decideWhatsNew, compareVersions } from '#lib/whatsnew.js';
+import { APP_VERSION, CHANGELOG } from '#lib/updates/changelog.js';
+import { decideWhatsNew, compareVersions } from '#lib/updates/whatsnew.js';
 
 export const whatsNew = $state({
-	/** @type {import('#lib/whatsnew.js').ChangelogEntry | null} the update waiting to be shown */
+	/** @type {import('#lib/updates/whatsnew.js').ChangelogEntry | null} the update waiting to be shown */
 	entry: null,
 	/** the card is on screen right now */
 	open: false
@@ -20,7 +20,7 @@ export const whatsNew = $state({
  * link import saves settings, and the first calendar sync saves spartan.live, and either would make a
  * brand-new phone look like one that has used the app before. A new phone (or a small update) is recorded
  * as seen here; a phone that is due a card keeps its old record until the card is dismissed.
- * @param {string} [current] @param {readonly import('#lib/whatsnew.js').ChangelogEntry[]} [changelog]
+ * @param {string} [current] @param {readonly import('#lib/updates/whatsnew.js').ChangelogEntry[]} [changelog]
  */
 export function planWhatsNew(current = APP_VERSION, changelog = CHANGELOG) {
 	const d = decideWhatsNew({

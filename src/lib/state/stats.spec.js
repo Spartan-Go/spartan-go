@@ -6,8 +6,8 @@
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { validatePing } from '#lib/server/stats.js';
-import { APP_VERSION } from '#lib/changelog.js';
-import { ENUMS } from '#lib/stats-shared.js';
+import { APP_VERSION } from '#lib/updates/changelog.js';
+import { ENUMS } from '#lib/stats/stats-shared.js';
 
 const STATS = 'spartan.stats';
 
@@ -891,7 +891,7 @@ describe('a phone that has never been counted (the one-time notice)', () => {
 	});
 
 	it('shows the words the Settings screen explains, with a way to turn it off', async () => {
-		const { PRIVACY } = await import('#lib/privacy.js');
+		const { PRIVACY } = await import('#lib/stats/privacy.js');
 		expect(PRIVACY.firstOpen).toBe(
 			'Anonymous usage counts are on. You can turn them off in Settings, under Privacy.'
 		);

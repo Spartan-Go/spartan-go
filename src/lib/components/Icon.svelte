@@ -1,7 +1,7 @@
 <script>
-	import { GLYPHS, ICON_SM } from '#lib/icons.js';
+	import { GLYPHS, ICON_SM } from '#lib/ui/icons.js';
 
-	/** @type {{ name: string, size?: import('#lib/icons.js').IconSize }} */
+	/** @type {{ name: string, size?: import('#lib/ui/icons.js').IconSize }} */
 	let { name, size = ICON_SM } = $props();
 </script>
 

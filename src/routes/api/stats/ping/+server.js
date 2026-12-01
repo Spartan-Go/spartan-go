@@ -1,4 +1,4 @@
-import { MAX_BODY_BYTES } from '#lib/stats-shared.js';
+import { MAX_BODY_BYTES } from '#lib/stats/stats-shared.js';
 import { validatePing } from '#lib/server/stats.js';
 import { isEnabled, recordPing } from '#lib/server/statsService.js';
 import { getStatsStore, StatsStoreUnavailable } from '#lib/server/statsStore.js';

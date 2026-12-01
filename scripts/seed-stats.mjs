@@ -27,7 +27,7 @@ import {
 	CLASS_PLAN,
 	TEACHER_PLAN
 } from '#lib/server/statsSeed.js';
-import { laDate, K_THRESHOLD } from '#lib/stats-shared.js';
+import { laDate, K_THRESHOLD } from '#lib/stats/stats-shared.js';
 
 const MARKER = '.seeded-by-stats-seed';
 

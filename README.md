@@ -117,7 +117,7 @@ is given, not the window's; the Home hero is ONE column at every width, as on No
 name, the schedule line, the countdown on its own row, its caption, the day bar and the week; a long name is clamped to
 three lines from a 651px window). The type roles
 (`--type-body`, `--type-secondary`, `--type-fine`) are the desktop column on a fine pointer from 861px and step one rung up
-from 1680px. `src/lib/layout.spec.js` pins the stylesheets and `scripts/layout-smoke.mjs` measures the result.
+from 1680px. `src/lib/guards/layout.spec.js` pins the stylesheets and `scripts/layout-smoke.mjs` measures the result.
 
 **Changing bell times:** edit `SCHEDULE` in `src/lib/schedule/data.js`, then run
 `npm test`.
@@ -125,7 +125,7 @@ from 1680px. `src/lib/layout.spec.js` pins the stylesheets and `scripts/layout-s
 **Glass:** glass is only the functional layer: the top bar, sidebar, Ask button, dialogs and
 toasts. Cards, rows and fields are solid, the Home Ask field (a text-field capsule inside its card) included. Every glass surface is `.glass` in `src/app.css` (blur on
 `::before`, highlight on `::after`) and `data-material` picks Clear (blur 3: the top bar, the Ask button), the default Regular (blur 8: sidebar, dialogs, toasts) or Opaque (blur 22). Buttons are
-grey glass pills; pressing one runs `src/lib/glass-interact.js`, vendored from the design system's
+grey glass pills; pressing one runs `src/lib/ui/glass-interact.js`, vendored from the design system's
 hand-off (do not edit its logic, re-copy it). The production minifier must keep both
 `-webkit-backdrop-filter` (written first) and `backdrop-filter` in every rule, so after a CSS change
 check the built CSS (`.svelte-kit/cloudflare/_app/immutable/assets/*.css`), not just the dev server: the counts of
@@ -133,7 +133,7 @@ check the built CSS (`.svelte-kit/cloudflare/_app/immutable/assets/*.css`), not 
 
 **Sizes are tokens:** a touch target is `--target-touch` (44px), a pointer target `--target-pointer` (28px), a button, an icon
 button and a nav link with a pointer `--control-h` (36px, compact buttons included: `docs/design-deviations.md`), an event dot
-`--dot-size`, and the system's control padding `--pad-control` (10px) and `--field-pad-x` (14px). `src/lib/sizes.spec.js` reads every
+`--dot-size`, and the system's control padding `--pad-control` (10px) and `--field-pad-x` (14px). `src/lib/guards/sizes.spec.js` reads every
 stylesheet and fails if a literal `44px` or `28px` comes back, or a listed declaration takes a raw size again.
 Under reduced transparency or more contrast every glass surface becomes the 97% `--modal-bg`.
 
@@ -142,7 +142,7 @@ Quicksand (wght 300 to 700) sets the text through `--font-body`; Nunito (wght 20
 `--font-display` and every number that ticks or lines up in a column through `--font-numeric` (the display face
 under a role name, not a third family). The reason is in the files: Quicksand's ten digits are ten different widths
 (0.363 to 0.614 em) and neither font has a `tnum` feature, so a ticking number in Quicksand jitters, while Nunito's
-ten digits are exactly 0.600 em wide at every weight (`src/lib/fonts.spec.js` reads that from the font bytes). So every
+ten digits are exactly 0.600 em wide at every weight (`src/lib/guards/fonts.spec.js` reads that from the font bytes). So every
 `font-variant-numeric: tabular-nums` rule also sets `font-family: var(--font-numeric)`, and a test fails if one does
 not; set a new number that changes in place or sits in a column the same way (a figure inside a label, such as the count in
 "Show all 50 events", is `<span class="digits">`). `--font-rounded` keeps the system stack for anything that wants it (nothing
@@ -170,12 +170,12 @@ outside-only edge, a paint room for the 4's crossbar and a rim that was held bac
 photos they read at 1.8:1 (dark) and 2.1:1 (light), the grey, broken look the owner had hated on the flat ground, so a
 wallpaper gets the plate, and the code that made them (`glass-ground.js`, `legibility.js`, the photo decoding) and their
 tokens (`--clock-glass-*`, `--clock-rim-ms`) are gone. No rule strokes a digit or clips a background to it (pinned by
-`src/lib/fonts.spec.js` and `src/lib/clock-ink.spec.js`), which also means no rolling digit can show the variable font's
+`src/lib/guards/fonts.spec.js` and `src/lib/clock/clock-ink.spec.js`), which also means no rolling digit can show the variable font's
 overlapping contours as seams. **Text at phone widths:**
 Quicksand is wider than the face the labels were fitted to, so short labels that wrap use `text-wrap: balance` (the
 Home eyebrow, the facts' second lines, Settings labels and footer, the calendar status chip, update-log titles, which
 are two lines and then an ellipsis), the briefing paragraph uses `pretty`, the facts' second lines break only between
-their parts (`keepParts` in `src/lib/wrap.js`), the glass week strip's columns are never narrower than their widest word
+their parts (`keepParts` in `src/lib/ui/wrap.js`), the glass week strip's columns are never narrower than their widest word
 from 360 px up and break a word at a hyphen below it, the admin split figure's percent column is 5ch so "100%" fits, and
 the licence in the Settings footer is a link to `/licenses/OFL.txt`, in ink (the blue link is 2.8:1 on a plate over a
 dark photo). Neither face has an italic: `font-synthesis: none`,
@@ -209,11 +209,11 @@ at the bell; 0, a negative number, NaN and Infinity are `0 min`, and a huge one 
 region, so a screen reader is not spoken to every second; the breathing tail (`urgent`) is on for the whole seconds phase.
 The digit change plays once a second there (350 ms plus the 49 ms lag, so it is over long before the next, and `before()`
 settles anything still in flight). The countdown is sized from the WIDER of the `min` and `sec` tails (`sizingTails` and
-`widestEm` in `src/lib/clock-glyphs.js`: both are measured on hidden probes), and a one-digit count is sized, and its plate
+`widestEm` in `src/lib/clock/clock-glyphs.js`: both are measured on hidden probes), and a one-digit count is sized, and its plate
 capsule held, as a two-digit one for `min` and `sec` alike (`isShortCount`), so the numerals never change size or place at
 `2 min` to `59 sec` or `10 sec` to `9 sec`. It is one element (`role="timer"`, `aria-label` spelled out as "12 minutes until
 the bell", the painted glyphs hidden from assistive tech), shown in one of two looks on one of two grounds, chosen by
-`src/lib/clock-style.js` from one fact (is a wallpaper on?): `data-clock-ground` is `photo` or `flat`, and `data-clock-style` is
+`src/lib/clock/clock-style.js` from one fact (is a wallpaper on?): `data-clock-ground` is `photo` or `flat`, and `data-clock-style` is
 `solid` (PLAIN INK, the flat ground's look: see below) or `plate` (the same ink on a Regular glass capsule, over ANY wallpaper,
 calm or busy, whatever the size and the setting: the photo is never decoded or measured). **The flat ground**: the
 countdown is plain two-tone ink, as it was on Nov 16 (c9c1260): the first unit (`1d`, `27`, `1h`) in `--text-primary` and the
@@ -224,7 +224,7 @@ contrast and forced colors ask for ink and get ink). It used to be tinted glass,
 on a desktop and 150 px from a 1680 px window: the one numeral cap, which is `CLOCK_MAX_PX`) and never more than the column
 holds; the hidden probes measure the wider of `min` and `sec`, so `2 min` to `59 sec` does not change it. The last minute turns
 the first unit to the accent colour and the tail breathes (it holds 3:1, the floor for large text, at its faintest: pinned
-from the tokens by `src/lib/clock-ink.spec.js` and measured as drawn by `scripts/clock-smoke.mjs`). The label under the clock is
+from the tokens by `src/lib/clock/clock-ink.spec.js` and measured as drawn by `scripts/clock-smoke.mjs`). The label under the clock is
 plain text, not a chip, one `--space-2` under the numerals' line box. The hero is one column at every width: the head (the
 eyebrow, the state, the day's name, the schedule line, on ONE line where it fits and in even lines where it does not), then the
 numerals on their own row, the caption, the day bar and the week; with a wallpaper the same order is the glass head card, the
@@ -243,12 +243,12 @@ Calendar, by sampling the real pixels behind every text box: no text sits bare o
 5:1, except the small label chip under the clock, which measures 4.46:1 at its worst (a near-black photo in the light theme; 4.5:1
 is the target).
 **Tokens are never read back as text.** The production build respells them (`rgba(...)` becomes `#rrggbbaa`, `780ms`
-becomes `.78s`), so script resolves a colour or a length through the browser (`src/lib/tokens.js`) and parses a time in
+becomes `.78s`), so script resolves a colour or a length through the browser (`src/lib/ui/tokens.js`) and parses a time in
 either unit; `scripts/clock-smoke.mjs` is the check that runs a real Chrome against the BUILT app
 (`npm run build && npx vite preview --port 4173`, then `node scripts/clock-smoke.mjs http://localhost:4173`); it also walks the
 last minute second by second and measures the digits' contrast from a screenshot, on the flat ground and on the plate, light and dark.
-**The countdown's change animation** (`src/lib/clock-roll.js`, the numbers in `src/lib/clock-motion.js`, whether it plays
-in `src/lib/clock-gate.js`): it stays inside the design system's motion rule, `--ease-spring`, no overshoot, no highlight, one
+**The countdown's change animation** (`src/lib/clock/clock-roll.js`, the numbers in `src/lib/clock/clock-motion.js`, whether it plays
+in `src/lib/clock/clock-gate.js`): it stays inside the design system's motion rule, `--ease-spring`, no overshoot, no highlight, one
 glyph in 0.35 s (`--clock-roll-ms`). When the text changes only the glyphs that changed move (the old one drops and
 melts, the new one arrives; the ink digits get a small stretch). Several glyphs at once, or
 a new frame (a new size or look: "1h 00m" to "59 min" on a phone), dissolve as a group instead, so two readable numbers are
@@ -257,18 +257,18 @@ holds a melt filter and a Chromium-only path for glass digits; no look is glass 
 were so the roll the ink digits use stays exactly what was verified, and can go in a change of their own.) A page that has just loaded, a hidden tab and a tab
 just woken never animate, and reduced motion is a 150 ms cross-fade. It is all Web Animations, so to scrub it, pause and
 seek in DevTools: `document.getAnimations().forEach((a) => { a.pause(); a.currentTime = 200; })` (0 to about 400 ms).
-The lens (`src/lib/glass-lens.js`, ported from the design system's Lens page) bends the page at the rim
+The lens (`src/lib/ui/glass-lens.js`, ported from the design system's Lens page) bends the page at the rim
 of the floating capsules only (the top bar, the Ask button; height 16, amount 34 from the
 `--glass-lens-*` tokens): Chromium only, off under reduced transparency or more contrast, and every other
 browser keeps the plain blur, because Safari and Firefox drop the whole `backdrop-filter` if it holds `url()`.
 
 **What's new card:** the first time a phone opens the app after a medium or large update, a glass dialog
 (`src/lib/components/WhatsNew.svelte`, same recipe as `EventModal` and `LogModal`) introduces it in plain
-words. To add one for a release, give its `CHANGELOG` entry in `src/lib/changelog.js` a `size` (`'large'`,
+words. To add one for a release, give its `CHANGELOG` entry in `src/lib/updates/changelog.js` a `size` (`'large'`,
 `'medium'` or `'small'`; a small one never shows a card) and, for medium and large, a `headline` and 2 to 4
 `highlights` (`icon` from `icons.js`, a 3 to 6 word `title`, ONE short `text` sentence a 12 year old
 understands); `whatsnew.spec.js` fails if one is missing. Which update a phone is shown is
-`decideWhatsNew` in `src/lib/whatsnew.js` (pure, tested): a brand-new phone gets nothing and is recorded as
+`decideWhatsNew` in `src/lib/updates/whatsnew.js` (pure, tested): a brand-new phone gets nothing and is recorded as
 up to date, a phone with data but no record gets the current update (when that is a small one it gets no card and is
 recorded as up to date, so a phone last opened before 2.2 never sees 2.2's card: a known edge), a phone that skipped versions gets only
 the newest medium or large one, and the same version is never shown twice. The decision is made in
@@ -285,7 +285,7 @@ Dismissing it any way (Got it, See everything, Escape, the scrim, the close butt
 The maker can count how many phones use the app, which grade group they are in and which settings they chose,
 with **no accounts and no per-student records**. Everything about it is written for the school's IT team and
 parents in [`docs/privacy.md`](docs/privacy.md): what is collected field by field, what never is, where it is
-stored, how long, who can see it, and the honest limits. A test (`src/lib/privacy.spec.js`) fails if that page
+stored, how long, who can see it, and the honest limits. A test (`src/lib/stats/privacy.spec.js`) fails if that page
 and the words on the Settings screen stop matching, so change them together.
 
 **It ships OFF.** The server collects nothing, and phones send nothing, until both of these are set as Cloudflare Pages
@@ -329,7 +329,7 @@ How it works, in short:
   the parts up; `statsService.js`), `classes` and `teachers`. Daily parts are deleted after 400 days, lazily. The
   address, user agent, headers and body are never stored or logged.
 - A second switch, **Share my class names** (off by default), adds the student's class and teacher names to
-  that daily ping, each counted once per phone, never rooms. `normaliseName` in `src/lib/stats-shared.js` is an
+  that daily ping, each counted once per phone, never rooms. `normaliseName` in `src/lib/stats/stats-shared.js` is an
   **allowlist**: a class is kept only if every word is a school word, a modifier such as "ap", a connector or a
   level (at least one subject word, at most 6 words; "spanish 3" yes, "emma johnson" and "emma.johnson" no), a
   teacher only as a title and one to three plain words or one plain word that is not a common first name. The
@@ -375,7 +375,7 @@ than 5 students again even if one arrived.
 - **Private.** Not linked from anywhere in the app, `noindex` in the page and (in `_headers`) in the host's
   headers for the `/admin` page (a path under it, such as `/admin/x`, is not a file, so the Worker answers it with a
   plain 404 page that holds no data), not in the service worker's page list, and the worker skips it, so a visit
-  is never copied into the offline cache (`src/lib/adminShell.spec.js` fails if any of that is undone). It
+  is never copied into the offline cache (`src/lib/guards/adminShell.spec.js` fails if any of that is undone). It
   has none of the app's chrome and makes none of the app's calls (no calendar sync, no briefing).
 - **The key** is a password field. After the server accepts it, it is kept in `sessionStorage`
   (`spartan.adminKey`, this tab only; not one of the students' keys) and sent only as the `x-stats-key` header.

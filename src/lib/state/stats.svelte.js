@@ -1,7 +1,7 @@
 /**
  * Anonymous usage counts, from this phone's side. Once a day, if the student has the switch on AND the server
  * says collection is on, the phone sends ONE small ping: which grade group and settings it uses, and how many
- * questions Ask answered. docs/privacy.md says exactly what, and src/lib/privacy.js has the same words the
+ * questions Ask answered. docs/privacy.md says exactly what, and src/lib/stats/privacy.js has the same words the
  * Settings screen shows.
  *
  * What makes it safe, in code form:
@@ -19,13 +19,20 @@
  *  - every failure (offline, blocked storage, server down) is swallowed, and none of it waits on the screen.
  */
 import { KEYS, loadJSON, saveJSON, loadText } from './storage.js';
-import { showToast, dialogOpen } from '#lib/toast.svelte.js';
-import { PRIVACY } from '#lib/privacy.js';
+import { showToast, dialogOpen } from '#lib/ui/toast.svelte.js';
+import { PRIVACY } from '#lib/stats/privacy.js';
 import { settings, customNames, customMeta } from './settings.svelte.js';
 import { wallpaper } from './wallpaper.svelte.js';
 import { ondevice, checkOnDevice } from './ondevice.svelte.js';
-import { APP_VERSION } from '#lib/changelog.js';
-import { ASK_KEYS, ENUMS, MAX_ASK, MAX_NAMES, laDate, normaliseName } from '#lib/stats-shared.js';
+import { APP_VERSION } from '#lib/updates/changelog.js';
+import {
+	ASK_KEYS,
+	ENUMS,
+	MAX_ASK,
+	MAX_NAMES,
+	laDate,
+	normaliseName
+} from '#lib/stats/stats-shared.js';
 
 /** The phone waits this long after the app opens before it does anything, so the app is never slowed down. */
 export const IDLE_MS = 5000;

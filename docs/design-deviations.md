@@ -1,7 +1,7 @@
 # Named deviations from the design system (the maker's design system v19, General layer)
 
 Where Spartan Go knowingly does not follow the system, with the numbers, so each one is a decision and not a drift.
-Everything else in the chrome and the foundations follows the system; `src/lib/chrome.spec.js` pins it (every v19 token
+Everything else in the chrome and the foundations follows the system; `src/lib/guards/chrome.spec.js` pins it (every v19 token
 the app defines, in both themes; the focus ring; the icon box; the toast; the skip link; the callout).
 
 ## D2. Phone navigation is the top capsule at every width (owner decision)
@@ -45,13 +45,13 @@ the app defines, in both themes; the focus ring; the icon box; the toast; the sk
   decoding and the legibility test that chose them (`glass-ground.js`, `legibility.js`, `wallpaper-photo.js`). The plate holds
   6.2:1 or better for ink in the worst case the tint was solved for (D3) and is read back from screenshot pixels by the clock
   smoke on calm dark, calm light, bright and busy photos in both themes.
-- Contrast, from the tokens (`src/lib/clock-ink.spec.js`) and as drawn (`scripts/clock-smoke.mjs`): the first unit 17.0:1 in
+- Contrast, from the tokens (`src/lib/clock/clock-ink.spec.js`) and as drawn (`scripts/clock-smoke.mjs`): the first unit 17.0:1 in
   light and 17.0:1 in dark; the lighter grey 4.66:1 in light and 6.61:1 in dark at rest, and 3.32:1 and 4.89:1 at the lowest
   point of the last minute's breathing (the floor for large text is 3:1).
-- The shipped 2.3 release note (`src/lib/changelog.js`) still says the digits are "tinted glass on the plain page" and that the
+- The shipped 2.3 release note (`src/lib/updates/changelog.js`) still says the digits are "tinted glass on the plain page" and that the
   Home title and the countdown sit side by side. It is a record of what shipped on 2026-11-20 and is left as written. The 2.4
   entry (November 30, 2026) says what changed and that it replaces that look: plain two-tone numbers (black and grey in the light theme, white and grey in the dark one), the title, countdown and day bar in
-  one column at the top of Home, a frosted capsule under the countdown over a wallpaper, and a long class name that no longer pushes the page sideways. `src/lib/release-2-4.spec.js` pins
+  one column at the top of Home, a frosted capsule under the countdown over a wallpaper, and a long class name that no longer pushes the page sideways. `src/lib/updates/release-2-4.spec.js` pins
   that the 2.3 entry is untouched. `docs/stage-spec.md` is the first design record of the
   Stage for the single-file app; its section 0 says what the SvelteKit app does now.
 
@@ -71,7 +71,7 @@ the app defines, in both themes; the focus ring; the icon box; the toast; the sk
 | `--fw-small` | 400 (General) | 500 | Quicksand at 400 is about 27% lighter than the system face it replaced; the system's own weight map for Quicksand has 500 |
 | Toast length | about 3 s, up to 9 s | 3 s at least, scaled by length, 9 s at most | the web app's call, accepted 2026-11-07; hover or focus still pauses it and it stays 2.5 s more |
 | Toast position | bottom of the screen | 84px up (24 + the 48px Ask pill + 12) | it must not sit on the Ask pill |
-| Toast while a modal dialog is open | n/a | a toast sent while a dialog is open (the on-device AI's "ready", a calendar refresh) is held until the dialog closes, only the latest is kept, and it then shows for its full time; it was shown above the dialog, over its Done button, and the live region behind a modal is inert, so it was never announced. A toast already on screen when a dialog opens goes at once (a watcher on the dialogs' `open` attribute, running only while a toast is showing), because it is above the dialog in the top layer and would cover Done | the platform makes everything outside a modal inert; the one-time privacy notice was already held back the same way (`src/lib/toast.svelte.js`, `dialogOpen`) |
+| Toast while a modal dialog is open | n/a | a toast sent while a dialog is open (the on-device AI's "ready", a calendar refresh) is held until the dialog closes, only the latest is kept, and it then shows for its full time; it was shown above the dialog, over its Done button, and the live region behind a modal is inert, so it was never announced. A toast already on screen when a dialog opens goes at once (a watcher on the dialogs' `open` attribute, running only while a toast is showing), because it is above the dialog in the top layer and would cover Done | the platform makes everything outside a modal inert; the one-time privacy notice was already held back the same way (`src/lib/ui/toast.svelte.js`, `dialogOpen`) |
 | Current nav link | the capsule's links change colour only | the current link is a neutral selected-fill pill | the capsule is `.site-header--media` (all links are full ink), so the pill is the only cue that is not colour |
 | `aria-current` | `"true"` | `"page"` | the more specific valid token |
 | Sidebar | 200px, a solid drawer at 900px and under | 220px glass from 901px, 200px at 900px and under (the system's number), glass from 861px | the drawer is a phone idiom; the app has no menu button (D2), so the sidebar stays docked and glass from 861px |
@@ -96,7 +96,7 @@ the app defines, in both themes; the focus ring; the icon box; the toast; the sk
 (older names of `--glass-btn-film` and `--glass-btn-filter`) had no reader and are removed; the system names are the
 only names now. Also removed because nothing read them: `--glass-edge`, `--on-accent`, `--text`, `--text-2`, `--text-3`.
 `--font-rounded` is kept although no rule reads it: the system's own `tokens.css` declares it (the system stack), so the
-app declares it too and `src/lib/fonts.spec.js` pins it. After merging branches, `chrome.spec.js` fails if any `var(--x)`
+app declares it too and `src/lib/guards/fonts.spec.js` pins it. After merging branches, `chrome.spec.js` fails if any `var(--x)`
 in the app has no definition, or if a token named above comes back.
 
 ## Tokens the system defines that the app leaves out on purpose

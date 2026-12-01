@@ -9,7 +9,7 @@
 	 * keys (the same numbers as the hover card, announced politely), and "View as table" is a plain table of every
 	 * value. All the text comes from the rows it is given; it adds none.
 	 */
-	import { niceScale, fmtInt } from '#lib/adminView.js';
+	import { niceScale, fmtInt } from '#lib/stats/adminView.js';
 
 	/**
 	 * @type {{

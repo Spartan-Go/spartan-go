@@ -1,8 +1,8 @@
 <script>
 	import Icon from './Icon.svelte';
-	import { ICON_TOOLBAR } from '#lib/icons.js';
+	import { ICON_TOOLBAR } from '#lib/ui/icons.js';
 	import { ui } from '#lib/state/ui.svelte.js';
-	import { PRIVACY } from '#lib/privacy.js';
+	import { PRIVACY } from '#lib/stats/privacy.js';
 
 	const close = () => (ui.privacyOpen = false);
 

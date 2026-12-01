@@ -9,7 +9,7 @@
  *
  * Why it exists: the layout decides itself from the width the page is given (container queries on .page, the stage and
  * the month card), from the window's width and height, and from the pointer, and none of that is visible to a unit
- * test. src/lib/layout.spec.js reads the stylesheets; this measures what a real Chrome draws, in the built app, at
+ * test. src/lib/guards/layout.spec.js reads the stylesheets; this measures what a real Chrome draws, in the built app, at
  * 1280x720, 1440x900, 1920x1080 and 2560x1440, in both navigations, with and without a wallpaper, and at the phone
  * sizes (which must not have moved: the phone's own sizes are measured here, and the page-by-page picture diff against
  * the previous build is in the verifier's hands).

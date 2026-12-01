@@ -1,15 +1,20 @@
 <script>
 	import { wallpaper } from '#lib/state/wallpaper.svelte.js';
 	import { clockName } from '#lib/schedule/home.js';
-	import { chooseClockStyle, clockGround, clockSizes, plateMinWidth } from '#lib/clock-style.js';
-	import { mainDigits, isShortCount, sizingTails, widestEm } from '#lib/clock-glyphs.js';
-	import { computedTokens, parsePx } from '#lib/tokens.js';
+	import {
+		chooseClockStyle,
+		clockGround,
+		clockSizes,
+		plateMinWidth
+	} from '#lib/clock/clock-style.js';
+	import { mainDigits, isShortCount, sizingTails, widestEm } from '#lib/clock/clock-glyphs.js';
+	import { computedTokens, parsePx } from '#lib/ui/tokens.js';
 	import { fontsEpoch } from '#lib/state/fonts.svelte.js';
 	import ClockDigits from './ClockDigits.svelte';
 
 	/**
 	 * The big countdown and its label. Two looks, chosen here and exposed as data-clock-style (see
-	 * src/lib/clock-style.js): solid (plain two-tone ink: the flat ground, which is every screen until a student picks
+	 * src/lib/clock/clock-style.js): solid (plain two-tone ink: the flat ground, which is every screen until a student picks
 	 * a wallpaper) and plate (ink on a Regular glass capsule: any wallpaper). What the digits sit on is
 	 * data-clock-ground, photo or flat. All of the styling is in src/app.css, keyed by those attributes.
 	 * @type {{ main: string, tail: string, urgent: boolean, label: string, spoken: string }}
@@ -60,7 +65,7 @@
 
 	const platePad = $derived.by(() => {
 		void theme;
-		// Resolved by the browser (src/lib/tokens.js): the text of a token is respelled by the production minifier.
+		// Resolved by the browser (src/lib/ui/tokens.js): the text of a token is respelled by the production minifier.
 		return zone
 			? (parsePx(computedTokens(zone, { pad: ['padding-left', '--clock-plate-pad'] }).pad) ?? 0)
 			: 0;
@@ -80,7 +85,7 @@
 	const style = $derived(chooseClockStyle({ hasWallpaper: !!wallpaper.src }));
 
 	// The plate keeps the width of a two-digit minute at 9 min, and of a two-digit second at 9 sec (plateMinWidth,
-	// src/lib/clock-style.js): without it the capsule would snap narrower in the first frame of "10 min" to "9 min",
+	// src/lib/clock/clock-style.js): without it the capsule would snap narrower in the first frame of "10 min" to "9 min",
 	// while the digits are still sliding.
 	// Set straight on the element, not through state, so it is already in place when the change animation measures.
 	$effect(() => {

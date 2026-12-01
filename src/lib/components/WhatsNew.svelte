@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import Icon from './Icon.svelte';
-	import { ICON_TOOLBAR } from '#lib/icons.js';
+	import { ICON_TOOLBAR } from '#lib/ui/icons.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { whatsNew, markWhatsNewSeen, isWhatsNewDue } from '#lib/state/whatsnew.svelte.js';
 

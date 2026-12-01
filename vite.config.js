@@ -5,7 +5,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 // A prerendered page is also a file (calendar.html), and Pages answers a request for that file by sending the browser
 // to the page's own address (/calendar). Only a request that does not reach the Worker gets that: the adapter keeps
 // the pages' own addresses out of the Worker, and these file names have to be kept out by hand (the old host answered
-// them with the page). A test (src/lib/cfConfig.spec.js) checks that this list has every page.
+// them with the page). A test (src/lib/guards/cfConfig.spec.js) checks that this list has every page.
 const PAGE_FILES = ['/index.html', '/admin.html', '/calendar.html', '/settings.html'];
 
 export default defineConfig({

@@ -1,5 +1,5 @@
 <script>
-	import { createSwitch } from '#lib/switch.svelte.js';
+	import { createSwitch } from '#lib/ui/switch.svelte.js';
 
 	/**
 	 * The design system's Switch (components/switch): a 52 by 32 pill, <button role="switch" aria-checked>. Space

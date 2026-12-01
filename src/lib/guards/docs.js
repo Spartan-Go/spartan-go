@@ -1,0 +1,48 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '../../..');
+
+/** One file of the repo, as text. @param {string} rel */
+export const readRepo = (rel) => readFileSync(path.join(root, rel), 'utf8');
+
+/**
+ * The README and every guide that used to be part of it (the README was split: docs/README.md says where each part went).
+ * A pin that says "this sentence is in the docs" names the one file that holds it. A pin that says "this is never said" reads
+ * all of them, so moving a paragraph can never make a negative check pass by accident.
+ */
+export const README_FAMILY = [
+	'README.md',
+	'docs/architecture.md',
+	'docs/ask-and-ai.md',
+	'docs/bridge.md',
+	'docs/contracts.md',
+	'docs/deploying-cloudflare.md',
+	'docs/design-notes.md',
+	'docs/development.md',
+	'docs/home-countdown.md',
+	'docs/owner-dashboard.md',
+	'docs/release-notes.md',
+	'docs/usage-counts.md'
+];
+
+/** Other hand-written pages a visitor can read. They are read by the "never says" pins as soon as they exist. */
+const ALSO_READ = [
+	'CONTRIBUTING.md',
+	'SECURITY.md',
+	'docs/README.md',
+	'docs/using-it.md',
+	'docs/deploying-netlify.md',
+	'docs/images/README.md',
+	'scripts/README.md',
+	'src/lib/README.md'
+];
+
+/** Every file of the family, one string. For checks of structure ("more than 5 code blocks") and of where a sentence is. */
+export const familyText = () => README_FAMILY.map(readRepo).join('\n');
+
+/** The family plus every page in ALSO_READ that exists. Only for "never says X" checks: a phrase must not creep in anywhere. */
+export const allDocsText = () =>
+	[...README_FAMILY, ...ALSO_READ.filter((f) => existsSync(path.join(root, f)))]
+		.map(readRepo)
+		.join('\n');

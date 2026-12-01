@@ -1,6 +1,6 @@
 <script>
-	import { glyphCells } from '#lib/clock-glyphs.js';
-	import { createRoller } from '#lib/clock-roll.js';
+	import { glyphCells } from '#lib/clock/clock-glyphs.js';
+	import { createRoller } from '#lib/clock/clock-roll.js';
 
 	/** @type {{ main: string, tail: string, still?: boolean }} */
 	let { main, tail, still = false } = $props();
@@ -10,7 +10,7 @@
 	// assistive tech: the timer around it carries the name.
 	const cells = $derived(glyphCells(main, tail));
 
-	// The change animation (src/lib/clock-roll.js). The text is already final when it plays: it only decorates.
+	// The change animation (src/lib/clock/clock-roll.js). The text is already final when it plays: it only decorates.
 	// It reads the layout just before the DOM changes and plays just after, and a `still` clock (the hidden
 	// measuring copy) never animates.
 	/** @type {HTMLElement | undefined} */

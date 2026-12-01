@@ -12,7 +12,7 @@
  * The page never shows anything the server did not return (readSummary in adminView.js forces the answer into
  * shape and invents nothing). A failed refresh keeps the last good numbers and marks them stale.
  */
-import { readSummary } from '#lib/adminView.js';
+import { readSummary } from '#lib/stats/adminView.js';
 
 /** The one sessionStorage slot. Not part of the localStorage contract with students' phones. */
 export const SESSION_SLOT = 'spartan.adminKey';
@@ -28,7 +28,7 @@ const TIMEOUT_MS = 25000;
 export const admin = $state({
 	/** signedout: the key form. loading: a stored key is being tried. ready: the dashboard. error: a stored key, but no answer. */
 	/** @type {Status} */ status: 'signedout',
-	/** @type {import('#lib/adminView.js').Summary | null} */ summary: null,
+	/** @type {import('#lib/stats/adminView.js').Summary | null} */ summary: null,
 	/** What went wrong, for one calm line. With a summary on screen it means "this is out of date". */
 	/** @type {Problem} */ problem: '',
 	/** A request is in flight. */
@@ -69,7 +69,7 @@ function clearSession() {
 /**
  * Ask the server for the summary with this key.
  * @param {string} key
- * @returns {Promise<{ ok: true, summary: import('#lib/adminView.js').Summary } | { ok: false, problem: Problem }>}
+ * @returns {Promise<{ ok: true, summary: import('#lib/stats/adminView.js').Summary } | { ok: false, problem: Problem }>}
  */
 async function request(key) {
 	inflight?.abort();
@@ -176,7 +176,7 @@ export function stop() {
 	inflight?.abort();
 }
 
-/** @param {import('#lib/adminView.js').Summary} summary */
+/** @param {import('#lib/stats/adminView.js').Summary} summary */
 function show(summary) {
 	admin.summary = summary;
 	admin.fetchedAt = Date.now();

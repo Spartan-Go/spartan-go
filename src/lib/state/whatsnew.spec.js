@@ -1,11 +1,11 @@
 /**
  * The "What's new" card's storage: spartan.seen, read and written through the guarded helpers. The rules
- * themselves are in ../whatsnew.spec.js; this checks the glue against a stubbed localStorage, like
+ * themselves are in ../updates/whatsnew.spec.js; this checks the glue against a stubbed localStorage, like
  * live.spec.js: a brand-new phone, a returning one, dismissal, and blocked site data.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { APP_VERSION, CHANGELOG } from '#lib/changelog.js';
-import { hasCard } from '#lib/whatsnew.js';
+import { APP_VERSION, CHANGELOG } from '#lib/updates/changelog.js';
+import { hasCard } from '#lib/updates/whatsnew.js';
 
 const SEEN = 'spartan.seen';
 // The newest update that HAS a card, from the real changelog (2.4 today). The card-flow tests below run as of that

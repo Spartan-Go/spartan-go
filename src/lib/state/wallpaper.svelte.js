@@ -11,7 +11,7 @@
  * the student picks or removes a photo. Nothing else in the app touches it, and the service worker cannot.
  */
 import { KEYS } from './storage.js';
-import { showToast } from '#lib/toast.svelte.js';
+import { showToast } from '#lib/ui/toast.svelte.js';
 
 /** The old pipeline's numbers. */
 const MAX_SIDE = 1600;

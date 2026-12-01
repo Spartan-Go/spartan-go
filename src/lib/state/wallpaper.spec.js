@@ -10,7 +10,7 @@ const KEY = 'spartan.wallpaper';
 const OLD =
 	'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/';
 
-vi.mock('#lib/toast.svelte.js', () => ({ showToast: vi.fn() }));
+vi.mock('#lib/ui/toast.svelte.js', () => ({ showToast: vi.fn() }));
 
 /** In-memory localStorage; `fail` makes every call throw, like blocked site data. */
 function memoryStorage(seed = {}, fail = false) {

@@ -7,7 +7,7 @@
  *   node scripts/clock-smoke.mjs http://localhost:4173
  *   CHROME="/path/to/chrome" CDP_PORT=9333 node scripts/clock-smoke.mjs http://localhost:5173   # the dev server works too
  *
- * Why it exists: the clock reads design tokens back into script (src/lib/tokens.js), and the production minifier
+ * Why it exists: the clock reads design tokens back into script (src/lib/ui/tokens.js), and the production minifier
  * respells them (`rgba(...)` becomes `#rrggbbaa`, `780ms` becomes `.78s`). A reader written for the source text
  * passed every unit test and the dev server and still broke the built app: every wallpaper took the plate and every
  * digit change lasted under a millisecond. Nothing in vitest runs a real browser against a real build, so this does.

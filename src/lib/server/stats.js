@@ -21,7 +21,7 @@ import {
 	normaliseName,
 	shiftDate,
 	isDateKey
-} from '#lib/stats-shared.js';
+} from '#lib/stats/stats-shared.js';
 
 /** One day can hold at most this many different app versions; an extra one is counted as "other". */
 export const MAX_VERSIONS = 30;

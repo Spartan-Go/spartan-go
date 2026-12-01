@@ -34,7 +34,7 @@ import {
 	MAX_ASK,
 	K_THRESHOLD,
 	RETENTION_DAYS
-} from '#lib/stats-shared.js';
+} from '#lib/stats/stats-shared.js';
 import { ACCENTS } from '#lib/schedule/data.js';
 
 /** A ping a real phone could send. */

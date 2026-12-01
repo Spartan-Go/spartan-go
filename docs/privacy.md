@@ -142,7 +142,7 @@ They are an allowlist: when in doubt, a name is dropped, and a lost class name c
   "ap" or "period"), a short connector (such as "and" or "of") or a level (such as "2" or "1a"), with at least one
   subject word and at most 6 words. "Spanish 3" and "AP Computer Science Principles" are kept. "Emma Johnson",
   "emma.johnson", "emmajohnson" and "mia rodriguez period 3" are dropped, because a person's name is not a school word.
-  The list of school words is in `src/lib/stats-shared.js`; a real class that uses a word that is not on it is dropped.
+  The list of school words is in `src/lib/stats/stats-shared.js`; a real class that uses a word that is not on it is dropped.
 - **A teacher** is kept only as a title and one to three plain words ("Mr. Smith", "Mrs. de la Cruz"), or as one plain
   word that is not a common first name ("Smith"). Two or more words with no title look like a student's full name and
   are dropped, and so are digits, "tbd" and "none".

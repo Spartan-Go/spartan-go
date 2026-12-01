@@ -1,7 +1,7 @@
 <script>
 	import { tick } from 'svelte';
 	import Icon from './Icon.svelte';
-	import { ICON_SM, ICON_TOOLBAR } from '#lib/icons.js';
+	import { ICON_SM, ICON_TOOLBAR } from '#lib/ui/icons.js';
 	import { brief, loadBrief } from '#lib/state/brief.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { nowParts } from '#lib/state/clock.svelte.js';
@@ -9,7 +9,7 @@
 	import { askOnDevice } from '#lib/state/ondevice.svelte.js';
 	import { countAsk } from '#lib/state/stats.svelte.js';
 	import { modelLabel } from '#lib/ai/model-label.js';
-	import { revealOnKeyFocus } from '#lib/focus-reveal.js';
+	import { revealOnKeyFocus } from '#lib/ui/focus-reveal.js';
 
 	/** @type {{ M: import('#lib/schedule/home.js').StageModel, today: {y:number,m:number,d:number} }} */
 	let { M, today } = $props();

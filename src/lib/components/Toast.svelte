@@ -1,7 +1,7 @@
 <script>
 	import Icon from './Icon.svelte';
-	import { ICON_SM } from '#lib/icons.js';
-	import { toast, pauseToast, resumeToast, presentToast } from '#lib/toast.svelte.js';
+	import { ICON_SM } from '#lib/ui/icons.js';
+	import { toast, pauseToast, resumeToast, presentToast } from '#lib/ui/toast.svelte.js';
 
 	/** @type {HTMLDivElement | undefined} */
 	let capsule = $state();

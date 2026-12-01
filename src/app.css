@@ -118,7 +118,7 @@
 		0.8
 	); /* light dialog over a photo: 70% reads lower there */
 
-	/* ===== THE HOME CLOCK OVER A PHOTO (src/lib/clock-style.js) =====
+	/* ===== THE HOME CLOCK OVER A PHOTO (src/lib/clock/clock-style.js) =====
 	   The plate is a Regular glass capsule, this much padding either side (src/lib/components/StageClock.svelte reads it
 	   to size the digits). --clock-edge-w is the 1.5px ring of the design system's chosen state, which the "last minute"
 	   label chip draws. */
@@ -131,7 +131,7 @@
 	/* A Regular glass label chip's padding: the design system's 7px 14px (glass/chips), which is not on the spacing
 	   ladder. The "until the bell" chip and the Settings section captions are both such chips (.glass.plate-chip). */
 	--glass-chip-pad: 7px 14px;
-	/* The change animation (src/lib/clock-roll.js), inside the design system's motion rule (--ease-spring, no
+	/* The change animation (src/lib/clock/clock-roll.js), inside the design system's motion rule (--ease-spring, no
 	   overshoot, 0.35s at most for one glyph). Time for one glyph to roll and settle; the window a glyph rolls
 	   through (this much past its line box on each side, taken back by a negative margin so nothing moves) and
 	   the soft edge of that window (a mask, like the blur bands': it clips, it paints nothing); how far the
@@ -174,14 +174,14 @@
 	--glass-press-grow: 4px;
 	--glass-press-reduced-scale: 1.02;
 	/* The lens (refraction at a floating capsule's rim, Chromium): how deep the bend
-	   reaches from the rim, and how far the ground shifts at it. Read by src/lib/glass-lens.js. */
+	   reaches from the rim, and how far the ground shifts at it. Read by src/lib/ui/glass-lens.js. */
 	--glass-lens-height: 16px;
 	--glass-lens-amount: 34px;
 	--glass-glow-peak: 0.15;
 	--glass-glow-flat: 0.08;
 	--glass-glow-peak-reduced: 0.1;
 	--glass-glow-flat-reduced: 0.06;
-	/* The press script's own names (src/lib/glass-interact.css reads these). */
+	/* The press script's own names (src/lib/ui/glass-interact.css reads these). */
 	--gi-grow: var(
 		--glass-press-grow
 	); /* read per element with parseFloat: "4px" and "3" both work */
@@ -285,7 +285,7 @@
 	--font-display: 'Nunito', 'Quicksand', ui-rounded, system-ui, sans-serif;
 	/* Figures that change in place or line up in a column. Quicksand's digits are different widths and neither
 	   face has a tnum feature, so a number on Quicksand jitters as it ticks: these are set in Nunito, whose ten
-	   digits share one advance at every weight (checked in src/lib/fonts.spec.js). It is a role, not a third
+	   digits share one advance at every weight (checked in src/lib/guards/fonts.spec.js). It is a role, not a third
 	   family: it is the display face. Every font-variant-numeric: tabular-nums rule also sets this. */
 	--font-numeric: var(--font-display);
 	--font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
@@ -580,7 +580,7 @@
    capsule's edge and the content's edge stay one line. 1240 up to 1679 (the capsule's own cap in the system), 1400
    from 1680 (the system's hero and showcase cap), 1560 from 2200 (a dashboard or app screen is 100% wide with 24 to
    40px of side padding, layout-and-spacing). The numeral grows with it: 150 is the most the countdown ever is, and
-   it is CLOCK_MAX_PX in src/lib/clock-style.js (src/lib/layout.spec.js keeps the two equal). Phones and tablets
+   it is CLOCK_MAX_PX in src/lib/clock/clock-style.js (src/lib/guards/layout.spec.js keeps the two equal). Phones and tablets
    never reach 1680. Declared after the base tokens it overrides. ===== */
 @media (min-width: 1680px) {
 	:root {
@@ -868,7 +868,7 @@ textarea {
 		--g-edge: var(--glass-border-dark-strong);
 	}
 }
-/* THE LENS, floating capsules only (the header, the Ask pill, the composer): src/lib/glass-lens.js
+/* THE LENS, floating capsules only (the header, the Ask pill, the composer): src/lib/ui/glass-lens.js
    sets data-lens="on" and --g-lens: url(#its-filter) once the element's displacement map is ready.
    The material's own blur stays in front of it, so Clear keeps blur(3px) and any other material would
    keep its own. Chromium only; every other browser, a solid surface (the reduced-transparency block
@@ -1154,7 +1154,7 @@ textarea {
 
 /* ===== SEGMENTED CONTROL — a flat tint track with a pill thumb on the selected
    option (class is-active, with aria-pressed, or role=radio and aria-checked when one option must always stay
-   selected: components/segmented, src/lib/radio-group.js). No filter, so the labels stay sharp
+   selected: components/segmented, src/lib/ui/radio-group.js). No filter, so the labels stay sharp
    and there is nothing to nest. On a white card it already is the solid version. ===== */
 .seg {
 	display: inline-flex;
@@ -1863,7 +1863,7 @@ main.bare,
 	padding: 0 var(--space-1);
 }
 /* No-script fallback for the press; the script takes over while it is driving
-   (src/lib/glass-interact.css sets transform: none under [data-gi-down]). */
+   (src/lib/ui/glass-interact.css sets transform: none under [data-gi-down]). */
 .ask-fab:active {
 	transform: scale(0.97);
 }
@@ -2157,7 +2157,7 @@ body:has(dialog[open]) {
 	margin-inline: auto;
 }
 /* ===== THE HOME CLOCK (Stage > StageClock): plain two-tone numerals, on the flat ground and, on a capsule, over a photo. All
-   styled here, keyed by data-clock-style and data-clock-ground (src/lib/clock-style.js chooses them):
+   styled here, keyed by data-clock-style and data-clock-ground (src/lib/clock/clock-style.js chooses them):
      ground  photo (a wallpaper is on) or flat (the page's own ground).
      solid   THE FLAT GROUND'S LOOK, at every size and under every setting: big ink numerals, nothing else (no glass, no
              gradient, no rim, no shadow). The first unit ("1d", "42", "1h") is --text-primary and the unit after it
@@ -2186,7 +2186,7 @@ body:has(dialog[open]) {
 .stage-clock .glyph {
 	flex: none;
 	position: relative;
-	/* The window a glyph rolls through while it changes (src/lib/clock-roll.js): a little past the line box on every
+	/* The window a glyph rolls through while it changes (src/lib/clock/clock-roll.js): a little past the line box on every
 	   side, as padding that the same negative margin takes back, so the layout is exactly what it was without it. */
 	padding: var(--clock-win-y) var(--clock-win-x);
 	margin: calc(-1 * var(--clock-win-y)) calc(-1 * var(--clock-win-x));
@@ -2300,7 +2300,7 @@ body:has(dialog[open]) {
 
 /* PLATE: the capsule the time sits on. A glass element on the photo, so the plate tint and the ink come
    from .plate above (secondary and accent text read as --text-primary on it). The digits size to the column
-   (src/lib/clock-style.js) but never past the token. Reduced transparency makes it the solid 97% surface
+   (src/lib/clock/clock-style.js) but never past the token. Reduced transparency makes it the solid 97% surface
    like every other .glass. */
 .glass.plate-clock {
 	width: fit-content;
@@ -2326,7 +2326,7 @@ body:has(dialog[open]) {
 	font-size: min(var(--font-size-clock), var(--clock-fit-ink, var(--font-size-clock)));
 }
 
-/* ---- THE CHANGE ANIMATION (src/lib/clock-roll.js; the numbers are in src/lib/clock-motion.js).
+/* ---- THE CHANGE ANIMATION (src/lib/clock/clock-roll.js; the numbers are in src/lib/clock/clock-motion.js).
    Everything below exists only while a glyph is changing: the script sets data-rolling on the slots that
    move and removes it at the end. Animations are Web Animations on the glyph elements, so
    document.getAnimations() can pause them and seek to any frame. The melt (a filter on the slot) and the

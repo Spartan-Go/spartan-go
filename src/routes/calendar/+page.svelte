@@ -7,8 +7,8 @@
 	import { live, syncCalendar } from '#lib/state/live.svelte.js';
 	import { settings } from '#lib/state/settings.svelte.js';
 	import { ui, openEvent } from '#lib/state/ui.svelte.js';
-	import { ICON_SM, ICON_TOOLBAR } from '#lib/icons.js';
-	import { showToast } from '#lib/toast.svelte.js';
+	import { ICON_SM, ICON_TOOLBAR } from '#lib/ui/icons.js';
+	import { showToast } from '#lib/ui/toast.svelte.js';
 
 	const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 

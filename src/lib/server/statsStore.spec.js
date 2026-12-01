@@ -39,7 +39,7 @@ import {
 	buildSummary,
 	DETAIL_DAYS
 } from './stats.js';
-import { shiftDate, RETENTION_DAYS } from '#lib/stats-shared.js';
+import { shiftDate, RETENTION_DAYS } from '#lib/stats/stats-shared.js';
 
 /** @type {string[]} */
 const dirs = [];
