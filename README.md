@@ -54,8 +54,7 @@ What each line should print or do:
 
 **Settings on this computer.** Copy `.dev.vars.example` to `.dev.vars` (git-ignored) and put made-up or your own values in it:
 `npm run cf:dev` and `npm run dev` both read it (the Cloudflare adapter copies it into the server's environment; a variable
-that is already set in your shell wins). `node dev-with-keys.js` loads your keys from `~/ai-server/start.sh` instead, the same
-way as before. `npm run preview` (`vite preview`) does **not** read `.dev.vars`: give it variables on the command line.
+that is already set in your shell wins). `node dev-with-keys.js` loads your keys from the file named by `AI_KEYS_FILE` (or from a `.env` in the project root) instead. `npm run preview` (`vite preview`) does **not** read `.dev.vars`: give it variables on the command line.
 `npm run cf:dev` is the closest to the real thing: the Worker really runs in `workerd`, the counters really go to a (local)
 D1, and `/api/calendar` uses the real cache. `npm run dev` and `npm run preview` keep the counters in files under
 `.stats-dev/` and use no cache, so they behave as they did before the move. The tests need no Cloudflare at all.

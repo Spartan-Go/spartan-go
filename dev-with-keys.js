@@ -1,6 +1,7 @@
-// Local dev: loads your AI keys from ~/ai-server/start.sh into the
-// environment, then starts the SvelteKit dev server, so the calendar sync,
-// daily briefing and Ask all work on localhost as they do when deployed.
+// Local dev: loads your AI keys from a file of your own (the file named by
+// AI_KEYS_FILE, then a .env in the project root) into the environment, then
+// starts the SvelteKit dev server, so the calendar sync, daily briefing and
+// Ask all work on localhost as they do when deployed.
 //
 //   node dev-with-keys.js      ->  http://localhost:4180
 //
@@ -9,16 +10,12 @@
 // also works for `npm run dev` (the Cloudflare adapter reads it); variables
 // already in the environment, like the ones loaded here, win over it.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
 // Gemini was removed from the chain on 2026-11-14, so GOOGLE_* / GEMINI_* are not loaded.
 const KEY_NAMES = /^(ZHIPU|GLM|XIAOMI|MOONSHOT|KIMI|DASHSCOPE|QWEN|LLM)_/;
-const SOURCES = [
-	path.join(os.homedir(), 'ai-server/start.sh'),
-	path.join(import.meta.dirname, '.env')
-];
+const SOURCES = [process.env.AI_KEYS_FILE, path.join(import.meta.dirname, '.env')].filter(Boolean);
 
 const loaded = [];
 for (const file of SOURCES) {
