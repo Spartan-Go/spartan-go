@@ -1,9 +1,14 @@
 /**
  * Nothing private goes public. Every file the repo holds (the files git tracks, and new ones not yet added) is read as
  * text, and none may carry: a path inside someone's home folder, an e-mail address that is not an obvious fake, the name
- * of a private project, the id of the old Netlify site, a key-shaped secret, a sentence that says a key was exposed, or the
- * old example dashboard key. It is a guard for people who add files later: a pasted terminal line, a screenshot note or a
+ * of a private project, the id of the old Netlify site, a key-shaped secret or a 32-character hex id (the shape of a
+ * Cloudflare account id), a sentence that says a key got out, a statement of someone's age or school grade, or the old
+ * example dashboard key. It is a guard for people who add files later: a pasted terminal line, a screenshot note or a
  * test fixture with a real address is the usual way this happens.
+ *
+ * It reads every file in the project folder that git does not ignore, so it also fails for a loose notes file that was
+ * never committed (a copied terminal line is enough). Keep such notes outside the project folder, or list the file in
+ * .gitignore. A copy of the project made without git (a downloaded ZIP) is read the same way.
  *
  * The forbidden strings are built from pieces (and the site id is held only as a hash), so this file does not contain what
  * it forbids and does not have to be left out of its own scan. A change that adds a name or an address to an allow list below
@@ -66,9 +71,10 @@ describe('no machine-specific or private path', () => {
 	it('names no folder in anyone’s home directory', () => {
 		const homePaths = [
 			rx('\\/Us', 'ers\\/[^\\s/]'),
-			rx('\\/ho', 'me\\/[a-z][^\\s/]*\\/'),
+			rx('\\/ho', 'me\\/[a-z]'),
 			rx('[A-Z]:\\\\Us', 'ers\\\\'),
-			rx('~\\/(Downloads|Desktop|Documents|IDK|', 'ai', '-server)')
+			// a tilde, a slash and a name: nothing in the repo has a reason to name a folder in a home directory
+			rx('~\\/[A-Za-z.]')
 		];
 		for (const re of homePaths) expect(find(re), String(re)).toEqual([]);
 	});
@@ -78,7 +84,11 @@ describe('no machine-specific or private path', () => {
 			rx('star', 'nexus'),
 			rx('\\bai', '-server'),
 			rx('glasslab', '-src'),
-			rx('star', 'wisp')
+			rx('star', 'wisp'),
+			rx('aqua', 'panel'),
+			rx('\\bb', 'ys\\b'),
+			rx('hel', 'ix'),
+			rx('infinite', '-ai')
 		];
 		for (const re of names) expect(find(re), String(re)).toEqual([]);
 	});
@@ -86,12 +96,9 @@ describe('no machine-specific or private path', () => {
 
 describe('no personal e-mail address', () => {
 	// Fake addresses used by tests and the docs. Each is on a domain that exists only for examples, or is the sign-off line a
-	// coding assistant adds to a commit.
-	const FAKE = [
-		/@(example\.org|example\.com|school\.org|x\.org)$/i,
-		/^noreply@anthropic\.com$/i,
-		/@users\.noreply\.github\.com$/i
-	];
+	// coding assistant adds to a commit. GitHub's own noreply form (the one with a numeric id and a login) is NOT allowed here
+	// on purpose: it identifies a person's account, so it belongs in commit metadata only, never in a file.
+	const FAKE = [/@(example\.org|example\.com|school\.org|x\.org)$/i, /^noreply@anthropic\.com$/i];
 	/** Not addresses: a type name in an old spec, and `user:pw@host` in a URL test. */
 	const NOT_ADDRESS = [['docs/archive/stage-spec.md', join('next.days@', 'next.type')]];
 
@@ -113,8 +120,8 @@ describe('no secret and no identifier of the old hosting', () => {
 	const OLD_NETLIFY_SITE_SHA256 =
 		'278cb6fb90369d2196b0d2851948730601f5203b5683f1adccd0f2c58acee2f3';
 	const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
-	// An id the code needs, or a dummy: the Cloudflare D1 database id (an account-specific id, not a secret: wrangler.jsonc
-	// says so), and a dummy id in the config check's own test.
+	// An id the code needs, or a dummy: the Cloudflare D1 database id (an account-specific id, not a secret: the deploy guide
+	// says so, docs/deploying-cloudflare.md), and a dummy id in the config check's own test.
 	const UUID_OK = new Set(['wrangler.jsonc', 'src/lib/guards/cfConfig.spec.js']);
 
 	it('never holds the id of the old Netlify site, in any file', () => {
@@ -139,7 +146,9 @@ describe('no secret and no identifier of the old hosting', () => {
 			/\bxox[abprs]-[0-9A-Za-z-]{10,}/,
 			/\bAIza[0-9A-Za-z_-]{30,}/,
 			/\b[0-9a-f]{32}\.[A-Za-z0-9]{12,}\b/,
-			/-----BEGIN [A-Z ]*PRIVATE KEY-----/
+			/-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+			// a bare 32-character hex id: the shape of a Cloudflare account id (a hash or a version stamp has no reason to be here)
+			/\b[0-9a-f]{32}\b/i
 		];
 		for (const re of shapes) expect(find(re), String(re)).toEqual([]);
 	});
@@ -150,12 +159,52 @@ describe('no secret and no identifier of the old hosting', () => {
 		expect(example).toContain('openssl rand -hex 24');
 	});
 
-	it('never says a key was exposed (the old Google key is simply deleted)', () => {
-		const said = new RegExp(
-			join('treat the[^.]{0,60}\\bkey\\b[^.]{0,60}\\bas ', '(exposed|compromised|leaked)'),
-			'i'
+	it('never says that a key got out (the old Google key is simply deleted)', () => {
+		const said = [
+			// the advice to "treat" the old key as something that got out
+			new RegExp(
+				join('treat the[^.]{0,60}\\bkey\\b[^.]{0,60}\\bas ', '(exposed|compromised|leaked)'),
+				'i'
+			),
+			// a key said to be in the past tense of "leak", "expose" or "compromise"
+			new RegExp(
+				join(
+					'\\bkey\\b[^.]{0,40}\\b(was|were|is|are|been|got|gets) ',
+					'(exposed|compromised|leaked)'
+				),
+				'i'
+			),
+			// the same words used as a describing word in front of "key"
+			new RegExp(
+				join('\\b(exposed|compromised|leaked) (a |an |the |our |its )?([a-z]+ ){0,2}key\\b'),
+				'i'
+			)
+		];
+		const hits = FILES.filter((f) => said.some((re) => re.test(f.text.replace(/\s+/g, ' ')))).map(
+			(f) => f.rel
 		);
-		const hits = FILES.filter((f) => said.test(f.text.replace(/\s+/g, ' '))).map((f) => f.rel);
+		expect(hits).toEqual([]);
+	});
+});
+
+describe('nothing says how old the maker is', () => {
+	// The reading level the app's own sentences are written for ("a twelve-year-old would follow it", with digits) is not a
+	// statement about a person. It is written from pieces here, so that this file does not hold what it looks for.
+	const READING_LEVEL = new Set([
+		'docs/release-notes.md',
+		'src/lib/stats/privacy.js',
+		'src/lib/stats/privacy.spec.js',
+		'src/lib/updates/changelog.js',
+		'src/lib/updates/release-2-4.spec.js'
+	]);
+
+	it('has no age and no school grade given for a person, in any file', () => {
+		const age =
+			/\b\d{1,2}[- ]years?[- ]old\b|\b(6th|7th|8th|sixth|seventh|eighth)[- ]?graders?\b|\bI(?:'|’)?m \d{1,2}\b|\bI am \d{1,2}\b/gi;
+		const hits = find(
+			age,
+			(hit, file) => hit === join('12 year', ' old') && READING_LEVEL.has(file)
+		);
 		expect(hits).toEqual([]);
 	});
 });

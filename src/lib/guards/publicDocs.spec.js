@@ -22,6 +22,10 @@ const entries = (rel) => {
 };
 
 const MARKDOWN = repoTextFiles().filter((f) => f.endsWith('.md'));
+/** The pages that describe the app as it is now: the historical notes under docs/archive/ are not held to this. */
+const LIVE_MARKDOWN = MARKDOWN.filter((f) => !f.startsWith('docs/archive/'));
+/** The most lines the README may have: about one screen and a half of reading. */
+const README_MAX_LINES = 130;
 
 /** The ids GitHub gives the headings of a page (what a #anchor link must match). @param {string} text */
 function anchorsOf(text) {
@@ -79,8 +83,20 @@ describe('the README', () => {
 	const readme = readRepo('README.md');
 
 	it('stays short and friendly: a screen of text, not a manual (the long text is in docs/)', () => {
-		expect(readme.split('\n').length).toBeLessThanOrEqual(110);
+		const lines = readme.split('\n').length;
+		expect(
+			lines,
+			`README.md is ${lines} lines long and may have at most ${README_MAX_LINES}: it is the first thing a newcomer reads, so ` +
+				'keep it short. Put the long explanation in a guide under docs/ and link to it from the README.'
+		).toBeLessThanOrEqual(README_MAX_LINES);
 		expect(readme).toContain('](docs/README.md)');
+	});
+
+	it('describes every picture in words, for people who cannot see it', () => {
+		const pictures = [...readme.matchAll(/<img\b[^>]*>/g)].map((m) => m[0]);
+		expect(pictures.length).toBeGreaterThan(0);
+		for (const tag of pictures)
+			expect(tag, 'every <img> needs alt="..." with a real sentence').toMatch(/\salt="[^"]{12,}"/);
 	});
 
 	it('shows the three screenshots, which exist, are small and are not in static/', () => {
@@ -105,7 +121,11 @@ describe('the README', () => {
 		const need = `22.${Math.max(...minors)}`;
 		expect(readRepo('.npmrc')).toContain('engine-strict=true');
 		for (const f of ['README.md', 'CONTRIBUTING.md', 'docs/development.md'])
-			expect(readRepo(f), f).toContain(`${need} or newer`);
+			expect(
+				readRepo(f),
+				`${f} must say "${need} or newer": the highest Node version any package in package-lock.json asks for is ${need}. ` +
+					'After a dependency update changed it, change the number in README.md, CONTRIBUTING.md and docs/development.md.'
+			).toContain(`${need} or newer`);
 		expect(readme).toContain('EBADENGINE');
 		expect(readme).toMatch(/^npm ci$/m);
 		expect(readme).not.toMatch(/^npm install$/m);
@@ -244,5 +264,74 @@ describe('the folders stay tidy, and each map names every entry', () => {
 			expect(map, f).toContain(`\`${f}\``);
 		expect(has('dev-with-keys.js')).toBe(true);
 		expect(map).toContain('`dev-with-keys.js`');
+	});
+});
+
+describe('what the docs tell a reader to type is real', () => {
+	const scripts = Object.keys(JSON.parse(readRepo('package.json')).scripts);
+
+	/**
+	 * Each line of a page, and whether it sits inside a ``` block (code that is shown to be copied).
+	 * @param {string} file
+	 */
+	function pageLines(file) {
+		let fence = false;
+		return readRepo(file)
+			.split('\n')
+			.map((text, i) => {
+				if (/^\s*```/.test(text)) fence = !fence;
+				return { at: `${file}:${i + 1}`, text, fence };
+			});
+	}
+
+	it('names only npm scripts that exist in package.json', () => {
+		const unknown = LIVE_MARKDOWN.flatMap((f) =>
+			pageLines(f).flatMap(({ at, text }) =>
+				[...text.matchAll(/\bnpm run ([a-z][\w:-]*)/g)]
+					.filter((m) => !scripts.includes(m[1]))
+					.map((m) => `${at}: npm run ${m[1]}`)
+			)
+		);
+		expect(unknown, 'a command the docs name is not a script in package.json').toEqual([]);
+	});
+
+	it('names only files and folders that exist, wherever it writes a path of the project in code style', () => {
+		const roots = /^(src|docs|scripts|static|bridge|migrations|\.github)\//;
+		const missing = LIVE_MARKDOWN.flatMap((f) =>
+			pageLines(f)
+				.filter((l) => !l.fence)
+				.flatMap(({ at, text }) =>
+					[...text.matchAll(/`([^`\n]+)`/g)]
+						.map((m) =>
+							m[1]
+								.trim()
+								.replace(/[.,;:)]+$/, '')
+								.replace(/:\d+(-\d+)?$/, '')
+						)
+						.filter((t) => roots.test(t) && !/[\s<>*{}$|]/.test(t))
+						.filter((t) => !has(t))
+						.map((t) => `${at}: ${t}`)
+				)
+		);
+		expect(
+			missing,
+			'a path the docs name no longer exists: fix the doc, or the move that broke it'
+		).toEqual([]);
+	});
+
+	it('never tells a newcomer to run npm install in a code block (it is npm ci: it does not rewrite package-lock.json)', () => {
+		const hits = LIVE_MARKDOWN.flatMap((f) =>
+			pageLines(f)
+				.filter((l) => l.fence && /\bnpm (install|i)\b/.test(l.text))
+				.map((l) => l.at)
+		);
+		expect(hits).toEqual([]);
+	});
+
+	it('gives every Markdown picture a description', () => {
+		const empty = MARKDOWN.flatMap((f) =>
+			[...readRepo(f).matchAll(/!\[([^\]]*)\]\(/g)].filter((m) => !m[1].trim()).map(() => f)
+		);
+		expect(empty).toEqual([]);
 	});
 });

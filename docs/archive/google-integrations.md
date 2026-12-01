@@ -83,8 +83,7 @@ reaches the Classroom API.
 
 Design the Classroom connection as an optional upgrade on top of manual class entry, never the front
 door — the front door is a district approval you do not control. Use incremental authorization so
-sign-in works before you ask for a Classroom scope. _(One sentence about which account to build and
-test with is left out of the public copy.)_
+sign-in works before you ask for a Classroom scope.
 
 When you do ask, hand over one exact **OAuth client ID string** (not the app name — admins see every
 client ID on a brand and will allowlist the wrong one), the exact scope list, a request for
@@ -100,10 +99,6 @@ time goes.
   *district-wide* access rather than one student's records. No student OAuth flow exists, which is
   exactly why no district will issue one to a student project.
 - **Anything needing `drive.readonly` or `drive`** — restricted, triggers CASA.
-
-## Asking the district's IT team
-
-_The message that used to be drafted here is left out of the public copy of this repository._
 
 ## Stated uncertainties
 

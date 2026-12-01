@@ -237,7 +237,7 @@ describe('two syncs at once', () => {
 		const slow = slowHighSchool({ ok: true, json: async () => HS });
 		vi.stubGlobal('fetch', slow.fetch);
 		const first = syncCalendar('highSchool'); // the layout, on first open
-		expect(await syncCalendar('middleSchool')).toBe(true); // a 7th grader picks MS
+		expect(await syncCalendar('middleSchool')).toBe(true); // a student on the 7/8 setting picks MS
 		slow.release();
 		expect(await first).toBe(true); // it reports how the newer sync went
 		expect(live.grade).toBe('middleSchool');
