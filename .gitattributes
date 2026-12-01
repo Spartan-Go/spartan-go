@@ -1,0 +1,5 @@
+# Keep every text file with plain LF line endings, also on Windows.
+# (Git for Windows would otherwise check files out with CRLF, and Prettier and a few tests then fail on every file.)
+* text=auto eol=lf
+*.png binary
+*.woff2 binary
