@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '../../..');
@@ -7,7 +8,7 @@ const root = path.resolve(import.meta.dirname, '../../..');
 export const readRepo = (rel) => readFileSync(path.join(root, rel), 'utf8');
 
 /**
- * The README and every guide that used to be part of it (the README was split: docs/README.md says where each part went).
+ * The README and every guide that used to be part of it (the README was split into these guides: docs/README.md lists them).
  * A pin that says "this sentence is in the docs" names the one file that holds it. A pin that says "this is never said" reads
  * all of them, so moving a paragraph can never make a negative check pass by accident.
  */
@@ -47,3 +48,42 @@ export const allDocsText = () =>
 	[...README_FAMILY, ...ALSO_READ.filter((f) => existsSync(path.join(root, f)))]
 		.map(readRepo)
 		.join('\n');
+
+const NOT_TEXT = /\.(png|jpe?g|webp|gif|ico|woff2?|pdf)$/i;
+const SKIP_DIRS = new Set([
+	'node_modules',
+	'.git',
+	'.svelte-kit',
+	'.wrangler',
+	'.stats-dev',
+	'build',
+	'bridge-dist',
+	'.netlify'
+]);
+
+/** @param {string} dir @returns {string[]} */
+function walk(dir) {
+	return readdirSync(dir).flatMap((n) => {
+		if (SKIP_DIRS.has(n) || /^\.env(\.|$)|^\.dev\.vars$/.test(n)) return [];
+		const p = path.join(dir, n);
+		return statSync(p).isDirectory() ? walk(p) : [p];
+	});
+}
+
+/**
+ * Every text file the repo holds, as repo-relative paths: the files git tracks plus new files that are not ignored. Without git
+ * (a copy of the folder), every file outside the build, package and secret folders. Pictures and fonts are left out.
+ * The guards that scan the whole repo (publicSafety.spec.js, publicDocs.spec.js) use this one list.
+ */
+export function repoTextFiles() {
+	const r = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+		cwd: root,
+		encoding: 'utf8',
+		maxBuffer: 1 << 26
+	});
+	const names =
+		r.status === 0
+			? r.stdout.split('\0').filter(Boolean)
+			: walk(root).map((f) => path.relative(root, f));
+	return names.filter((f) => !NOT_TEXT.test(f) && existsSync(path.join(root, f)));
+}

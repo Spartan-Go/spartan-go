@@ -10,10 +10,10 @@
  * says why, in the list.
  */
 import { describe, it, expect } from 'vitest';
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { repoTextFiles } from './docs.js';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 
@@ -22,42 +22,10 @@ const rx = (...parts) => new RegExp(parts.join(''), 'i');
 /** @param {string[]} parts */
 const join = (...parts) => parts.join('');
 
-const NOT_TEXT = /\.(png|jpe?g|webp|gif|ico|woff2?|pdf)$/i;
-const SKIP_DIRS = new Set([
-	'node_modules',
-	'.git',
-	'.svelte-kit',
-	'.wrangler',
-	'.stats-dev',
-	'build',
-	'bridge-dist',
-	'.netlify'
-]);
-
-/** @param {string} dir @returns {string[]} */
-function walk(dir) {
-	return readdirSync(dir).flatMap((n) => {
-		if (SKIP_DIRS.has(n) || /^\.env(\.|$)|^\.dev\.vars$/.test(n)) return [];
-		const p = path.join(dir, n);
-		return statSync(p).isDirectory() ? walk(p) : [p];
-	});
-}
-
-/** Tracked files plus new files that are not ignored; without git, every file outside the usual build and secret folders. */
-function listFiles() {
-	const r = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
-		cwd: root,
-		encoding: 'utf8',
-		maxBuffer: 1 << 26
-	});
-	const names =
-		r.status === 0
-			? r.stdout.split('\0').filter(Boolean)
-			: walk(root).map((f) => path.relative(root, f));
-	return names.filter((f) => !NOT_TEXT.test(f) && existsSync(path.join(root, f)));
-}
-
-const FILES = listFiles().map((rel) => ({ rel, text: readFileSync(path.join(root, rel), 'utf8') }));
+const FILES = repoTextFiles().map((rel) => ({
+	rel,
+	text: readFileSync(path.join(root, rel), 'utf8')
+}));
 
 /**
  * Every line that matches, as "file:line  text", for an expectation that prints what it found.
