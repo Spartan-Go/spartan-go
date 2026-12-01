@@ -1,0 +1,24 @@
+name: Something is wrong
+description: The app shows the wrong thing, or something does not work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please do not put a real student's name, class or settings here. Made-up examples are perfect.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you see instead?
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Device and browser
+      description: For example, iPhone 15 with Safari, or a Chromebook with Chrome.
+  - type: input
+    id: address
+    attributes:
+      label: Which address?
+      description: spartan-go.pages.dev (new) or spartan-go.netlify.app (old).

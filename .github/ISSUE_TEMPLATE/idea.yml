@@ -1,0 +1,11 @@
+name: An idea or a question
+description: Something the app could do, or do better, or a question about the code (for example, reusing it).
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What is on your mind?
+      description: Tell us what you would like, who it would help and when, or what you would like to ask.
+    validations:
+      required: true

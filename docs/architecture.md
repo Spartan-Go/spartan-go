@@ -14,6 +14,8 @@
 
 ## Where things live
 
+(`src/lib/README.md` is the one-page version of the `src/lib` part, and `scripts/README.md` lists every script.)
+
 ```
 src/lib/schedule/   pure logic, no UI: bell tables (data.js), the day-type
                     engine, Home/Calendar/briefing models, and the offline

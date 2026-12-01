@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Read the docs first
+    url: https://github.com/Spartan-Go/spartan-go/blob/main/docs/README.md
+    about: How the app works, how to run it, and what must not change.
+  - name: Report a security problem privately
+    url: https://github.com/Spartan-Go/spartan-go/security/advisories/new
+    about: Please do not post security problems in a public issue.

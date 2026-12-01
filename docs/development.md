@@ -16,6 +16,13 @@ What each line should print or do:
 - `node dev-with-keys.js`: Http://localhost:4180, with AI keys loaded
 - `npm run dev`: Http://localhost:5173, without AI (local answers only)
 
+**A fresh checkout.** Use `npm ci` instead of `npm install`: it installs exactly what `package-lock.json` lists and never rewrites it,
+so do not commit that file unless you changed a dependency on purpose. Node.js 22.17 or newer is enough (the maker uses 24):
+`@sveltejs/kit` needs 22.17, and `.npmrc` sets `engine-strict`, so an older Node stops the install with `EBADENGINE Unsupported engine`.
+`npm test` always reports **1 skipped**: that is `src/lib/schedule/parity.spec.js`, which needs a copy of the old single-file app (the end
+of [contracts.md](contracts.md) says how to run it). Some tests are CPU-heavy, so on a busy computer one can time out while nothing is wrong:
+run it again.
+
 | Script                     | What it does                                                                                                                              |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run check`            | Type-checks every `.js` and `.svelte` file                                                                                                |
