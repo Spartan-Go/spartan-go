@@ -1,6 +1,6 @@
 name: An idea or a question
 description: Something the app could do, or do better, or a question about the code (for example, reusing it).
-labels: [idea]
+labels: [enhancement]
 body:
   - type: textarea
     id: idea

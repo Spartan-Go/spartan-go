@@ -5,7 +5,7 @@
 **[Open the app](https://spartan-go.pages.dev)** · [Read the docs](docs/README.md) · [What it collects (and what it never does)](docs/privacy.md)
 
 <p align="center">
-  <img src="docs/images/home-phone-light.png" alt="The Home screen on a phone in the light theme: the countdown to the next bell, today's periods as a colour bar and the week ahead" width="240">
+  <img src="docs/images/home-phone-light.png" alt="The Home screen on a phone in the light theme: the countdown to the next bell, today's periods as a color bar and the week ahead" width="240">
   <img src="docs/images/home-phone-dark.png" alt="The same Home screen in the dark theme" width="240">
   <img src="docs/images/calendar-desktop.png" alt="The Calendar page on a laptop: a month grid with the school's events" width="480">
 </p>
@@ -23,7 +23,7 @@ The code is here so iTeam members and other students can read it, run it and hel
 
 ## Run it on your computer
 
-You need [Node.js](https://nodejs.org) 22.17 or newer (the maker uses 24). An older Node stops the install with `EBADENGINE Unsupported engine`: install a newer one and run it again.
+You need [Node.js](https://nodejs.org) 22.17 or newer (the maker uses 24; Node 23 is not supported). An older Node stops the install with `EBADENGINE Unsupported engine`: install a newer one and run it again.
 
 ```bash
 git clone https://github.com/Spartan-Go/spartan-go.git
@@ -32,7 +32,7 @@ npm ci
 npm run dev
 ```
 
-Open <http://localhost:5173>. No keys or accounts are needed: Ask uses its own engine and the briefing is written on your device. To try the online AI as well, see [docs/development.md](docs/development.md). `npm ci` installs exactly what `package-lock.json` lists: please do not commit that file unless you changed a dependency.
+Open <http://localhost:5173>. No keys or accounts are needed: Ask uses its own engine and the briefing is written on your device. (The terminal prints `503` for `/api/summary` on each page load: that only means "no AI key", and it is fine.) To try the online AI as well, see [docs/development.md](docs/development.md). `npm ci` installs exactly what `package-lock.json` lists: please do not commit that file unless you changed a dependency.
 
 | Command         | What it does                                    |
 | --------------- | ----------------------------------------------- |
@@ -43,33 +43,40 @@ Open <http://localhost:5173>. No keys or accounts are needed: Ask uses its own e
 
 `npm test` always reports **1 skipped**: that is normal (that test needs a copy of the old single-file app). On a busy computer a test can time out: run it again.
 
-**Changing bell times:** edit `SCHEDULE` in `src/lib/schedule/data.js`, then run `npm test`.
+**Changing bell times:** edit `SCHEDULE` in `src/lib/schedule/data.js`, then run `npm test`. A few tests pin today's times on purpose, so they fail until you update the times they expect too: [docs/development.md](docs/development.md) says which.
 
 ## How the code is laid out
 
 ```
-src/routes/       the pages (Home, Calendar, Settings) and the /api/* server routes
+src/routes/       the pages (Home, Calendar, Settings, and the private /admin) and the /api/* server routes
 src/lib/
   schedule/       bell tables, the day-type engine and the offline answer engine (pure logic, tested)
   state/          shared app state: settings, the saved calendar, the clock, the briefing
   components/     Svelte components: the Stage, the day rail, dialogs, the AI panel
   clock/          the Home countdown: its look, its digits and the change animation
   ui/             small shared helpers: icons, toasts, switches, design tokens, glass effects
-  stats/          the optional usage counts: what a count holds, the privacy words, the dashboard maths
+  stats/          the optional usage counts: what a count holds, the privacy words, the dashboard math
   updates/        the update log and the "What's new" card
   ai/             the Ask prompt and answer checks, shared by the server and the phone
   server/         code that only runs on the server: calendar, AI, usage counters
   guards/         tests that read the code and CSS and fail when a promise to students is broken
+  bridge/         tests for the signpost site in bridge/ (on hold)
+  assets/         the two font files
 docs/             guides, by audience (start at docs/README.md)
 scripts/          helper scripts, including the browser checks
 static/           icons, manifest and the service worker (offline support)
+bridge/           the signpost site for the old address (on hold)
+migrations/       the database table for the optional usage counts
+dev-with-keys.js  optional: starts the dev server with AI keys from a file of your own
 ```
 
 Each folder in `src/lib` has a one-line job, and tests sit next to the code they test (`*.spec.js`). The long version, with every file, is in [docs/architecture.md](docs/architecture.md).
 
 ## Where it runs
 
-Spartan Go lives at **two addresses, and both stay up**: the new address, <https://spartan-go.pages.dev> (Cloudflare Pages: this repo), and the old address, <https://spartan-go.netlify.app> (Netlify). Today this repo builds only for Cloudflare. A phone keeps its saved data apart for each address, so a student moves settings with Settings, Copy share link. A plan to move everyone to one address (the "bridge") is **on hold**: see [docs/bridge.md](docs/bridge.md).
+Spartan Go lives at **two addresses, and both stay up**: the new address, <https://spartan-go.pages.dev> (Cloudflare Pages: this repo), and the old address, <https://spartan-go.netlify.app> (Netlify). Today this repo builds only for Cloudflare.
+
+A phone keeps its saved data apart for each address, so a student moves settings with Settings, Copy share link. A plan to move everyone to one address (the "bridge") is **on hold**: see [docs/bridge.md](docs/bridge.md).
 
 ## Privacy, in a minute
 

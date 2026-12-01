@@ -24,7 +24,7 @@ The full license text is in [`static/licenses/OFL.txt`](static/licenses/OFL.txt)
 The icons are from the Solar Icon Set by 480 Design, licensed under [Creative Commons Attribution 4.0 (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/).
 
 - Source: <https://github.com/480-Design/Solar-Icon-Set>. The set is also listed, with its license, at <https://icon-sets.iconify.design/solar/>.
-- Changes: the glyphs were **modified**. They are inlined as SVG, resized, recoloured with `currentColor`, and their secondary tone is set to 0.45. Only the glyphs the app uses are included.
+- Changes: the glyphs were **modified**. They are inlined as SVG, resized, recolored with `currentColor`, and their secondary tone is set to 0.45. Only the glyphs the app uses are included.
 - This credit is also printed in the app, in the footer of the Settings page.
 
 ## Motion numbers: AndroidLiquidGlass
