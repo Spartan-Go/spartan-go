@@ -115,6 +115,30 @@ describe('no personal e-mail address', () => {
 	});
 });
 
+describe('no other way to reach or name a person', () => {
+	it('has no address written in a disguise (spelled out, or percent-encoded in a link)', () => {
+		const disguised = [
+			// (a look-behind, not a long word run in front: that would be slow on the one-line icon file)
+			rx('(?<=[\\w.+-])\\s?\\[a', 't\\]\\s?(?=[\\w-])'),
+			rx('%', '40'),
+			rx('\\(a', 't\\)\\s*[a-z0-9-]+\\s*(\\(dot\\)|\\.)\\s*[a-z]{2,}')
+		];
+		for (const re of disguised) expect(find(re), String(re)).toEqual([]);
+	});
+
+	it('has no telephone number, except the invented one a test uses', () => {
+		const phone = /\(?\b\d{3}\)?[-. ]\d{3}[-. ]\d{4}\b/g;
+		expect(find(phone, (hit) => hit === '555-123-4567')).toEqual([]);
+	});
+
+	it('links to no personal GitHub page: only the project itself and the projects NOTICE.md credits', () => {
+		// package-lock.json names the home pages of every package; anything else must be the project or a credit the code needs
+		const url = /github\.com\/[A-Za-z0-9-]+/gi;
+		const ok = /github\.com\/(Spartan-Go|googlefonts|andrew-paglinawan|480-Design|Kyant0)$/i;
+		expect(find(url, (hit, file) => file === 'package-lock.json' || ok.test(hit))).toEqual([]);
+	});
+});
+
 describe('no secret and no identifier of the old hosting', () => {
 	// The id of the old Netlify site, kept only as a hash.
 	const OLD_NETLIFY_SITE_SHA256 =

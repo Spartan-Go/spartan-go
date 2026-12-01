@@ -252,8 +252,15 @@ describe('the folders stay tidy, and each map names every entry', () => {
 		const index = readRepo('docs/README.md');
 		const { files } = entries('docs');
 		for (const f of files.filter((n) => n.endsWith('.md') && n !== 'README.md'))
-			expect(index, f).toContain(`](${f})`);
-		for (const f of entries('docs/archive').files) expect(index, f).toContain(`](archive/${f})`);
+			expect(
+				index,
+				`docs/README.md has no link to docs/${f}: add a row for the new guide`
+			).toContain(`](${f})`);
+		for (const f of entries('docs/archive').files)
+			expect(
+				index,
+				`docs/README.md has no link to docs/archive/${f}: add a row to "Historical"`
+			).toContain(`](archive/${f})`);
 		expect(index).toContain('](images/README.md)');
 		expect(index).toContain('](licenses/Apache-2.0.txt)');
 	});
