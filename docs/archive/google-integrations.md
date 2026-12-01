@@ -101,26 +101,9 @@ time goes.
   exactly why no district will issue one to a student project.
 - **Anything needing `drive.readonly` or `drive`** — restricted, triggers CASA.
 
-## Draft email to LCUSD IT
+## Asking the district's IT team
 
-> **Subject: Request to allowlist a student-built LCHS bell schedule web app (OAuth Client ID)**
->
-> Hi — I'm an LCHS student and I built a free web app that shows the LCHS bell schedule, period
-> countdowns, and minimum-day changes, and I'd like to add an optional feature that shows a student
-> their own Google Calendar events and Google Classroom due dates alongside the schedule. Because
-> Google Workspace for Education blocks users designated as under 18 from unconfigured third-party
-> apps, students can't grant consent themselves, so the app needs to be configured in the Admin
-> console before it will work for anyone. The app requests only three read-only scopes and never
-> writes or deletes anything: `calendar.events.readonly`, `classroom.courses.readonly`, and
-> `classroom.coursework.me.readonly` — none of which are on Google's restricted-scopes list, so no
-> third-party security assessment is involved. To allow it you'd go to **Security → Access and data
-> control → API controls → Configure new app**, search my OAuth Client ID `[PASTE CLIENT ID]`, and
-> set it to "Specific Google data" limited to those three scopes rather than "Trusted".
-> Alternatively — and I'd honestly prefer this — if the district created the Google Cloud project
-> inside our own Workspace tenant and I built it as an Internal app, no Google verification would be
-> required at all and the district would own the credentials outright. I'm happy to walk you through
-> the code, hand over the project, or demo it in person at whatever time works, and I completely
-> understand if the answer is no.
+_The message that used to be drafted here is left out of the public copy of this repository._
 
 ## Stated uncertainties
 

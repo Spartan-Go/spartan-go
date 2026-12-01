@@ -8,7 +8,7 @@ The structure of this app is not generic — the Stage (bare type on the page ba
 
 ## 2. Rule violations to fix
 
-Ordered by how much you'll see the fix. All line numbers are the current `~/IDK/spartan-go/index.html` (1776 lines).
+Ordered by how much you'll see the fix. All line numbers are the current `index.html` of the single-file app (tag v1.4) (1776 lines).
 
 | # | What | Rule it breaks | The fix |
 |---|---|---|---|

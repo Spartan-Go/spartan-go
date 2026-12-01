@@ -2,7 +2,7 @@
    Pairs with glass-interact.js in this folder.
 
    Source: the maker's design system v19, components.md "Press glass" (the same rules as the hand-off
-   ~/design-handoff/handoff/interactive-glass/glass-interact.css, spelled with the system's token names
+   interactive-glass/glass-interact.css in the maker's design system v19 hand-off, spelled with the system's token names
    instead of the hand-off's own :root block). The tokens it reads live in src/app.css under "v19 ADDITIONS":
    --gi-grow, --gi-glow-rgb, --gi-blend, --gi-ink-rgb, --gi-glow-peak, --gi-glow-flat, --glass-press-reduced-scale,
    --glass-glow-*-reduced, --glass-border-clear, --glass-specular.

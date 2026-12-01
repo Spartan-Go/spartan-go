@@ -2,7 +2,7 @@
 
 > Historical spec. Note, 2026-11-14: the online model an unanswered question goes to is GLM (plus an optional custom provider); Gemini was removed by the owner's decision (see `src/lib/server/llm.js`).
 
-Grounded against `~/IDK/spartan-go/index.html` (1846 lines; `askLocal` at 1006, `askSubmit` at 1113, `stageModel` at 1177, helpers 940–1000 and 1465–1495). Everything below drops into that file between lines 1005 and 1036, replacing `askLocal`.
+Grounded against `index.html` of the single-file app (tag v1.4) (1846 lines; `askLocal` at 1006, `askSubmit` at 1113, `stageModel` at 1177, helpers 940–1000 and 1465–1495). Everything below drops into that file between lines 1005 and 1036, replacing `askLocal`.
 
 ---
 
@@ -1410,4 +1410,4 @@ const TESTS = [
 
 **Second weakness worth naming.** The engine cannot tell a stale calendar from a correct one: `lastDayOfSchool()` returns `null` forever and the app looks broken rather than stale. A one-line staleness check belongs in `gateEarly` — when `calendarRange().hi` is within 30 days of today, prefix calendar answers with `"My calendar only runs through <horizon> — it may need a sync."` It is not a slot-filling concern, but it is the difference between an app that refuses honestly and one that looks dead.
 
-Files referenced, none modified: `~/IDK/spartan-go/index.html`.
+Files referenced, none modified: `index.html` of the single-file app (tag v1.4).

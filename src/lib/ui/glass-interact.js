@@ -1,5 +1,5 @@
 // @ts-nocheck
-/* VENDORED, logic unchanged. Source: ~/design-handoff/handoff/interactive-glass/glass-interact.js
+/* VENDORED, logic unchanged. Source: the maker's design system v19 hand-off, interactive-glass/glass-interact.js
    (the maker's design system v19, "Press glass", hand-off dated 2026-10-24). Pairs with glass-interact.css in this folder.
    Do not edit the logic here: re-copy the file instead. This header, the ts-nocheck line (the module is not written
    against this repo's strict checkJs) and Prettier's formatting are the only differences. */
@@ -15,7 +15,7 @@
  * Nothing changes size in layout: only the `scale` and `translate` properties and an absolutely placed layer.
  *
  * Motion numbers come from Kyant's LiquidButton and InteractiveHighlight (AndroidLiquidGlass, Apache-2.0), as ported
- * in the Glass Lab. Source: ~/design-handoff/glasslab-src/glass-lab.html (the 2026-10-22 build). Line ranges:
+ * in the Glass Lab. Source: the Glass Lab, glass-lab.html (the 2026-10-22 build). Line ranges:
  *   spring physics .......... 1299-1309 (mass 1, 4 ms sub-steps; press ζ .5 / k 300 at 1604)
  *   press origin, release ... 1612-1614        pointer wiring ..... 1616-1622
  *   keyboard parity ......... 1623-1625        one frame loop ..... 1355-1364
