@@ -64,8 +64,10 @@ These were written while the app was being designed and ported. They are kept be
 
 ## Also in this folder, and at the top of the repo
 
-| File                                     | What it is                                                                                     |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| [images/README.md](images/README.md)     | How the README's screenshots were made (made-up data only) and the rules for adding one        |
-| [../CONTRIBUTING.md](../CONTRIBUTING.md) | How to help: the four checks, what must not change, privacy rules                              |
-| [../SECURITY.md](../SECURITY.md)         | How to report a security problem privately                                                     |
+| File                                               | What it is                                                                              |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| [images/README.md](images/README.md)               | How the README's screenshots were made (made-up data only) and the rules for adding one |
+| [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt) | The text of the Apache License 2.0, kept because one credit in NOTICE.md needs it       |
+| [../CONTRIBUTING.md](../CONTRIBUTING.md)           | How to help: the four checks, what must not change, privacy rules                       |
+| [../SECURITY.md](../SECURITY.md)                   | How to report a security problem privately                                              |
+| [../NOTICE.md](../NOTICE.md)                       | Third-party credits: the fonts, the icons and the motion numbers                        |

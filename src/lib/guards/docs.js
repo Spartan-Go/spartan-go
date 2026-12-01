@@ -30,6 +30,7 @@ export const README_FAMILY = [
 const ALSO_READ = [
 	'CONTRIBUTING.md',
 	'SECURITY.md',
+	'NOTICE.md',
 	'docs/README.md',
 	'docs/using-it.md',
 	'docs/deploying-netlify.md',
