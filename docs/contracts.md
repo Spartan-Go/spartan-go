@@ -1,0 +1,44 @@
+# Things that must not change
+
+> For: everyone who changes code. Moved here from the README without changing what it says (only paths, links and "above/below" pointers were updated).
+
+## Things that must not change
+
+Students already have data saved and the app installed, so these stay fixed:
+
+- localStorage keys `spartan.settings`, `spartan.names`, `spartan.meta`,
+  `spartan.live`, `spartan.wallpaper`, `spartan.seen`, `spartan.stats` and
+  `spartan.brief.<MM/DD/YYYY>.<grade>.<early|late>`
+- `spartan.settings` gained two fields in 2.2, `shareStats` (default `true`) and `shareClasses` (default
+  `false`). They are the student's own privacy choices: they never go in a share link, and an imported link
+  cannot change them. Saved settings from before 2.2 simply get the defaults
+- `spartan.stats` is JSON: `{ last, first, on, told, asks, classesSent, sent }`: the date (YYYY-MM-DD) of the
+  last usage count, whether the first one went, whether the server was collecting the last time it was asked,
+  the date the one-time note was shown, the Ask tallies waiting to go, and which class and teacher names this
+  phone has already counted. It must never hold an identifier, a question or any text a student typed.
+  `spartan.stats.probe` is a throwaway value that is written and removed at once, never left behind
+- `spartan.seen` is one plain string (not JSON): the last version whose "What's new" card this phone has
+  been through, such as `2.2`. It only ever moves forward. A phone with none of `spartan.settings`,
+  `spartan.names`, `spartan.meta`, `spartan.live` and `spartan.wallpaper` is brand new and is never shown a
+  card for the version it starts on
+- `spartan.wallpaper` is one data URL string (not JSON): a JPEG, at most 1600 px on the long side, quality
+  0.82. Version 1.4 took the feature out but never deleted the key, so students who set a wallpaper before
+  still have it, and it shows again by itself. Never rename or reshape it
+- the service worker URL `/serviceWorker.js`, and its cache name going up (`spartan-go-v6` now) whenever what it
+  keeps changes
+- the hosting settings: `@sveltejs/adapter-cloudflare` stays on **8.x** and pinned (9.x cannot build for Pages); the Pages
+  project name (`name` in `wrangler.jsonc`) is the web address and cannot be renamed; `_headers` stays in the project root (the
+  adapter refuses one in `static/`) and `_routes.json` is never written by hand (the adapter makes it); the D1 binding is
+  named `STATS_DB` (the code looks for exactly that); Cloudflare Web Analytics stays off (`docs/privacy.md` says so)
+- no `vars` and no key in `wrangler.jsonc` (it is committed): every setting is a Pages secret, so counting ships off
+- the AI chain stays free-only: GLM is the only online provider, `LLM_ALLOW_PAID` stays off, Gemini stays removed
+- the two fonts are served from the app itself: no Google Fonts or other host, because `docs/privacy.md` says nothing
+  leaves for one. Ticking numbers stay in `--font-numeric` (Nunito), never Quicksand
+- the share-link format: new links keep the code after a `#` (`#import=`), which a browser never sends to the
+  website; links made before 2.2 keep it after a `?` (`?import=`) and still import (old links with `+` in them
+  too). Never go back to putting it in the query string: the website host would receive and log every
+  student's class names, rooms and teachers
+
+`docs/archive/port-acceptance-checklist.md` lists every behavior the app must keep.
+To check the engine against the pre-SvelteKit version:
+`LEGACY_HTML=/path/to/old/index.html npx vitest run parity`.

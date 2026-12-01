@@ -19,7 +19,7 @@ const problems = [];
 if (code.includes('REPLACE-WITH-THE-ID-FROM-D1-CREATE'))
 	problems.push(
 		'database_id in wrangler.jsonc is still the placeholder. Run `npx wrangler d1 create spartan-go-stats`, ' +
-			'then paste the database_id it prints (see "First deploy on Cloudflare Pages" in README.md).'
+			'then paste the database_id it prints (see "First deploy on Cloudflare Pages" in docs/deploying-cloudflare.md).'
 	);
 if (!/"name"\s*:\s*"[a-z0-9][a-z0-9-]*"/.test(code))
 	problems.push(

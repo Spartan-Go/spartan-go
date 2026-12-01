@@ -7,6 +7,7 @@ import { readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync, existsSy
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { README_FAMILY, readRepo, familyText, allDocsText } from './docs.js';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 const read = (/** @type {string} */ rel) => readFileSync(path.join(root, rel), 'utf8');
@@ -59,7 +60,7 @@ describe('wrangler.jsonc', () => {
 		// The README names the project once, in a `NAME=` line the owner pastes, and every command says "$NAME". (A `<name>` in a
 		// command does not paste: zsh stops with "no such file or directory" and bash quietly uses nothing, so S=https://<name>.pages.dev
 		// tests the wrong address.)
-		const readme = read('README.md');
+		const readme = allDocsText();
 		expect(readme).not.toMatch(/--project-name\s+(?!"\$NAME")[^\s]/);
 		// The prose may name the live address (the README's first paragraph says both addresses stay up, and the 2.4 release
 		// note links to it), but no command or code block may: a block holds `$NAME` or nothing.
@@ -73,8 +74,10 @@ describe('wrangler.jsonc', () => {
 	});
 
 	it('the README sets NAME to the name wrangler.jsonc has, and no command in it holds a <placeholder> that would not paste', () => {
-		const readme = read('README.md');
-		const lines = [...readme.matchAll(/^[ \t]*NAME=(\S+)/gm)].map((m) => m[1]);
+		const readme = familyText();
+		const lines = [...read('docs/deploying-cloudflare.md').matchAll(/^[ \t]*NAME=(\S+)/gm)].map(
+			(m) => m[1]
+		);
 		expect(lines.length).toBeGreaterThanOrEqual(2); // the first-deploy step and the checklist
 		for (const v of lines) expect(v).toBe(cfg.name);
 		// inside every code block: no <angle-bracket> word (a path such as <MM/DD/YYYY> is not in a block)
@@ -204,7 +207,8 @@ describe('the move: the config, the bridge and every doc agree', () => {
 	const cfg = jsonc(read('wrangler.jsonc'));
 	const bridge = JSON.parse(read('bridge/config.json'));
 	const guide = read('docs/moving-hosts.md');
-	const readme = read('README.md');
+	const readme = allDocsText(); // only the 'mentions Netlify only as OLD' check reads this: a negative pin
+	const deploy = read('docs/deploying-cloudflare.md');
 	const address = `https://${cfg.name}.pages.dev`;
 
 	it('the Pages project is spartan-go, and the bridge sends students to exactly its address', () => {
@@ -270,15 +274,17 @@ describe('the move: the config, the bridge and every doc agree', () => {
 		expect(guide).not.toContain('## The steps, in order');
 	});
 
-	it('every link from the guide to the README points at a heading that exists', () => {
+	it('every link from the move guide to the deploy guide points at a heading that exists', () => {
 		/** How GitHub makes an anchor from a heading. @param {string} h */
 		const slug = (h) =>
 			h
 				.toLowerCase()
 				.replace(/[^a-z0-9 _-]/g, '')
 				.replace(/ /g, '-');
-		const anchors = new Set([...readme.matchAll(/^#{1,6} (.+)$/gm)].map((m) => slug(m[1])));
-		const links = [...guide.matchAll(/\(\.\.\/README\.md#([a-z0-9-]+)\)/g)].map((m) => m[1]);
+		const anchors = new Set([...deploy.matchAll(/^#{1,6} (.+)$/gm)].map((m) => slug(m[1])));
+		const links = [...guide.matchAll(/\(deploying-cloudflare\.md#([a-z0-9-]+)\)/g)].map(
+			(m) => m[1]
+		);
 		expect(links).toEqual(['first-deploy-on-cloudflare-pages', 'after-every-deploy-the-checklist']);
 		for (const l of links) expect(anchors.has(l), l).toBe(true);
 	});
@@ -287,17 +293,15 @@ describe('the move: the config, the bridge and every doc agree', () => {
 		const blocks = readme.split(/\n\s*\n|\n(?=- )/).filter((b) => /netlify/i.test(b));
 		expect(blocks.length).toBeGreaterThan(0);
 		for (const b of blocks) expect(b, b.slice(0, 80)).toMatch(/\bold\b|used to be/i);
-		const at = (/** @type {string} */ h) => readme.indexOf('\n## ' + h);
-		expect(at('Deploy on Cloudflare Pages')).toBeGreaterThan(0);
-		expect(at('Moving to a new address (the bridge)')).toBeGreaterThan(
-			at('Deploy on Cloudflare Pages')
-		);
+		expect(deploy).toMatch(/^## Deploy on Cloudflare Pages$/m);
+		expect(read('docs/bridge.md')).toMatch(/^## Moving to a new address \(the bridge\)$/m);
+		expect(read('docs/bridge.md')).toContain('(deploying-cloudflare.md');
 		expect(readme).not.toContain('## Moving from Netlify');
 		expect(readme).not.toMatch(/see the last section of this file/i);
 	});
 
-	it('the README says plainly that the CPU limit is not solved, what to watch and what comes next', () => {
-		const flat = readme.replace(/\s+/g, ' ');
+	it('the deploy guide says plainly that the CPU limit is not solved, what to watch and what comes next', () => {
+		const flat = deploy.replace(/\s+/g, ' ');
 		expect(flat).toContain('the one risk that is not solved');
 		expect(flat).toContain('error 1102');
 		expect(flat).toContain('deployment tail');
@@ -311,8 +315,10 @@ describe('the move: the config, the bridge and every doc agree', () => {
 	// addresses, and `NAME=value  # note` says "command not found: #" and leaves NAME empty. So no line in any command
 	// block of the two guides ends in a note; the note goes in the text under the block.
 	it('no command in a bash block of the README or the move guide ends in a "# note" (zsh would run it as part of the command)', () => {
+		let familyBlocks = 0;
+		let guideBlocks = 0;
 		for (const [name, text] of [
-			['README.md', readme],
+			...README_FAMILY.map((f) => /** @type {[string, string]} */ ([f, readRepo(f)])),
 			['docs/moving-hosts.md', guide]
 		]) {
 			let inBash = false;
@@ -329,8 +335,14 @@ describe('the move: the config, the bridge and every doc agree', () => {
 					/^\s*#/
 				);
 			}
-			expect(blocks, `${name} has no bash blocks left to check`).toBeGreaterThan(2);
+			if (name === 'docs/moving-hosts.md') guideBlocks += blocks;
+			else familyBlocks += blocks;
 		}
+		expect(
+			familyBlocks,
+			'the README and its guides have no bash blocks left to check'
+		).toBeGreaterThan(2);
+		expect(guideBlocks, 'the move guide has no bash blocks left to check').toBeGreaterThan(2);
 	});
 
 	it('the Netlify tool folder (.netlify, with the old site state and function bundle) stays out of git', () => {
@@ -341,15 +353,15 @@ describe('the move: the config, the bridge and every doc agree', () => {
 	});
 
 	it('the post-deploy line for /api/stats/config ends the line, so the next line is not glued on', () => {
-		expect(readme).toMatch(/^curl -s -A spartan-check \$S\/api\/stats\/config; echo$/m);
+		expect(deploy).toMatch(/^curl -s -A spartan-check \$S\/api\/stats\/config; echo$/m);
 	});
 
-	it('the README says the headers Pages adds were seen only in the local emulator, and has a curl -sI line for them', () => {
-		const flat = readme.replace(/\s+/g, ' ');
+	it('the deploy guide says the headers Pages adds were seen only in the local emulator, and has a curl -sI line for them', () => {
+		const flat = deploy.replace(/\s+/g, ' ');
 		expect(flat).toMatch(/\*\*probably\*\* get/);
 		expect(flat).toMatch(/local emulator[^.]*showed/i);
 		expect(flat).toMatch(/not been seen on the live site/i);
-		expect(readme).toMatch(
+		expect(deploy).toMatch(
 			/curl -sI -A spartan-check \$S\/ \| grep -i -E "access-control-allow-origin\|x-content-type-options\|referrer-policy"/
 		);
 	});

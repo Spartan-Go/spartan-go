@@ -425,7 +425,7 @@ them reach the browser bundle.
 Ask tries three things in order:
 
 1. **The local engine** (`src/lib/schedule/answers.js`, specified in
-   `docs/local-engine-spec.md`) answers bell, class, calendar and event questions
+   `docs/archive/local-engine-spec.md`) answers bell, class, calendar and event questions
    from the schedule itself, with no network. It must never state a wrong time,
    date or event: when it is unsure it returns `null` and the question moves on.
    `answers.spec.js` holds a corpus with a hard gate of zero wrong answers.
@@ -766,7 +766,7 @@ Students already have data saved and the app installed, so these stay fixed:
   too). Never go back to putting it in the query string: the website host would receive and log every
   student's class names, rooms and teachers
 
-`docs/port-acceptance-checklist.md` lists every behavior the app must keep.
+`docs/archive/port-acceptance-checklist.md` lists every behavior the app must keep.
 To check the engine against the pre-SvelteKit version:
 `LEGACY_HTML=/path/to/old/index.html npx vitest run parity`.
 

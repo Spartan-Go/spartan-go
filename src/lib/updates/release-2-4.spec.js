@@ -13,6 +13,7 @@ import { hasCard } from './whatsnew.js';
 import { chooseClockStyle } from '../clock/clock-style.js';
 import { parseColor } from '../ui/tokens.js';
 import { PRIVACY } from '../stats/privacy.js';
+import { allDocsText, readRepo } from '../guards/docs.js';
 
 const NEW_ADDRESS = 'spartan-go.pages.dev';
 const OLD_ADDRESS = 'spartan-go.netlify.app';
@@ -522,12 +523,13 @@ describe('the docs say the same thing', () => {
 		expect(readme).toContain('builds only for Cloudflare');
 	});
 
-	it('the README says one condition for turning counting on, not two', () => {
-		expect(readme).toContain(
+	it('the deploy guide says one condition for turning counting on, not two', () => {
+		expect(flat(readRepo('docs/deploying-cloudflare.md'))).toContain(
 			'Turn counting on only after the checks (step 9) pass, and only when you mean to count students.'
 		);
-		expect(readme).not.toContain('only after move day is done');
-		expect(readme).not.toContain('until it happens');
+		const family = flat(allDocsText());
+		expect(family).not.toContain('only after move day is done');
+		expect(family).not.toContain('until it happens');
 	});
 
 	it('docs/moving-hosts.md says it in its first lines: both stay up, the bridge is a plan on hold', () => {

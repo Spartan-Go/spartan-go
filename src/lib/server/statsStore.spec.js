@@ -3,7 +3,7 @@
  *  - the file store (development, tests, preview);
  *  - the D1 store (production, on Cloudflare), run against a D1-shaped stand-in (d1Fake.js) that is real SQLite
  *    underneath, with the schema from migrations/0001_stats.sql. It is NOT run on Cloudflare itself: that is
- *    checked by hand against `wrangler pages dev`'s local D1 (see README), and the first deploy.
+ *    checked by hand against `wrangler pages dev`'s local D1 (see docs/deploying-cloudflare.md), and the first deploy.
  * Then the counters written through them (statsService.js): what files exist, what is in them, lazy retention.
  */
 import { describe, it, expect, afterEach, vi } from 'vitest';

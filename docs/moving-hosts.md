@@ -17,16 +17,16 @@ does not, why that is private, the exact steps to switch it on (in order), and h
 Do these in this order. The old Netlify site is not touched until step 5. You type every command yourself: nothing here
 runs by itself, and the repo never deploys anything.
 
-1. **Put the app on the new address.** The README's [First deploy on Cloudflare Pages](../README.md#first-deploy-on-cloudflare-pages),
+1. **Put the app on the new address.** The deploy guide's [First deploy on Cloudflare Pages](deploying-cloudflare.md#first-deploy-on-cloudflare-pages),
    steps 1 to 9. The project name is `spartan-go`, so the address is `https://spartan-go.pages.dev`. That name is already in
    `wrangler.jsonc` and the address is already in `bridge/config.json`. One thing is left for you to fill in: the D1 database id
    in `wrangler.jsonc` is the placeholder `REPLACE-WITH-THE-ID-FROM-D1-CREATE` until you run `wrangler d1 create`, and
    `npm run cf:deploy` refuses to run while it is still there. Also check that the address wrangler prints is the one in
    `bridge/config.json`.
-2. **Check the new site.** The README's [After every deploy: the checklist](../README.md#after-every-deploy-the-checklist),
+2. **Check the new site.** The deploy guide's [After every deploy: the checklist](deploying-cloudflare.md#after-every-deploy-the-checklist),
    then the school-network check in step 2 below. Do not go on until all of it is right.
 3. **Keep the old Netlify site exactly as it is, for a while.** Students keep using it, and nothing is deployed to it. Give the new
-   site a day of real use first, by you and two or three friends (the README says what to watch: error 1102 in the deployment
+   site a day of real use first, by you and two or three friends (the deploy guide says what to watch: error 1102 in the deployment
    tail). Get the way back ready now: tag the old app in git and write down which deploy is live on Netlify (step 3 below).
 4. **Build the bridge.** `npm run bridge:build`.
 5. **Draft deploy from a clean folder** to the old Netlify site, and check the draft. Nothing changes for students yet.
@@ -145,7 +145,7 @@ When the app opens with `#moved=...`:
 
 Cloudflare Pages does not behave like the old host for an address that is not one of the app's pages, and that is why the bridge
 sends only the app's own pages to the same page. This was **measured** on 25 November 2026 with `wrangler pages dev`, which runs
-this build in `workerd`, the same runtime Cloudflare runs (it is not the live address, so the README's checklist repeats the
+this build in `workerd`, the same runtime Cloudflare runs (it is not the live address, so the deploy guide's checklist repeats the
 most important lines against the real one). Each address was opened in Chrome with a `#moved=` code on the end:
 
 | Old path                                   | What Pages answers                                      | The app starts? | The code is applied? | Address bar and history clean? |
@@ -182,7 +182,7 @@ bar and history. `npm run bridge:e2e:pages` checks all of this against the Pages
 
 ## The steps, in detail
 
-The numbers are the checklist's. Step 1 is the README's, so it is not repeated here.
+The numbers are the checklist's. Step 1 is the deploy guide's, so it is not repeated here.
 
 **2. Check the new site.** First check that the address is yours, because the bridge will send students' class names (after
 the `#`) to it: the address `wrangler` printed when it created the project must be exactly the one in `bridge/config.json`,
@@ -200,7 +200,7 @@ What each line should print or do:
 
 If wrangler printed a different address (Cloudflare adds letters when a name is taken), change that one line of
 `bridge/config.json` to it before step 4. Then open the address on a phone and a computer. Check Home, Calendar, Settings and
-`/admin`; make a share link in Settings and open it in a private tab. Then run the README's "After every deploy: the checklist".
+`/admin`; make a share link in Settings and open it in a private tab. Then run the deploy guide's "After every deploy: the checklist".
 Do not go on until this is right: after step 6 the old site no longer has the app on it.
 
 - **Open it from the school's own network on a student device too** (the school Wi-Fi, a student's phone or a school
@@ -217,7 +217,7 @@ If the new address is not `https://spartan-go.pages.dev` (a custom domain later)
 `bridge/config.json` first.
 
 **3. Keep the old site exactly as it is, and get the way back ready.** Do not deploy to it and do not change it. Students keep
-using it, and the new site gets a real day of use: you on your own phone and two or three friends you name, with the README's
+using it, and the new site gets a real day of use: you on your own phone and two or three friends you name, with the deploy guide's
 tail running (it says what to watch). The bridge is the "we moved" note, so there is no other note to write. While the new
 site has its day, prepare the way back, because after step 6 the old app is no longer on the old address and "Undoing it"
 needs these:
@@ -230,7 +230,7 @@ needs these:
   ```
 
   `57d859c` is the newest commit that still builds for Netlify (the merged repo cannot: its `netlify.toml` and the Netlify
-  adapter are gone, and the README's only "Deploy" is the Cloudflare one). When this was written the live Netlify site was
+  adapter are gone, and the deploy guide's only "Deploy" is the Cloudflare one). When this was written the live Netlify site was
   built from commit `075e021`; `57d859c` adds two small fixes on top of it, both checked and neither deployed. If you push to
   GitHub, push the tag too (`git push origin netlify-last`), or it stays on this computer.
 - **Write down which deploy is live on Netlify**: open the site, then Deploys, and note the one marked as published (its date
@@ -270,8 +270,8 @@ for students. Run the `curl` checks of step 7 against that draft address first.
 
 **6. Publish the same folder.** Before you press Enter, all of these must be true:
 
-- The new site has had a day of real use and the deployment tail showed **no error 1102** (the README says why this matters).
-- The README's two calendar lines printed 200 from a **second network** too: a phone on mobile data, not your own Wi-Fi. Run
+- The new site has had a day of real use and the deployment tail showed **no error 1102** (the deploy guide says why this matters).
+- The deploy guide's two calendar lines printed 200 from a **second network** too: a phone on mobile data, not your own Wi-Fi. Run
   them again just before publishing. A moved student has no saved calendar (it is not carried), so their first load is the
   cold read, and the old app (and Undo) will not be there to catch a failure.
 - You tested the new address from the school's network (step 2), and you did the preparing in step 3 (the tag, the live deploy
@@ -369,7 +369,7 @@ the files and server functions students had. Netlify normally keeps its earlier 
 why step 3 asks you to check now that **Publish deploy** is offered.
 
 **Or build it again from the tag.** The merged repo cannot build the old app (its `netlify.toml` and the Netlify adapter are gone,
-and the README's only "Deploy" section is the Cloudflare one), so do not run the old command from it. The old app is in git
+and the deploy guide's only "Deploy" section is the Cloudflare one), so do not run the old command from it. The old app is in git
 under the tag `netlify-last` (step 3). Build it from there, in a separate folder, so your current folder is not touched and no
 old build leftovers can be uploaded:
 

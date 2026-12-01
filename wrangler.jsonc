@@ -1,7 +1,7 @@
 {
 	// Cloudflare Pages settings for Spartan Go. `name` is the Pages project, and so the address
 	// (<name>.pages.dev). It cannot be renamed once the project exists, so it is set here and nowhere else.
-	// README.md ("First deploy on Cloudflare Pages") says how to use this file.
+	// docs/deploying-cloudflare.md ("First deploy on Cloudflare Pages") says how to use this file.
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "spartan-go",
 	"pages_build_output_dir": ".svelte-kit/cloudflare",
@@ -16,7 +16,7 @@
 			// The usage counters (src/lib/server/statsStore.js). The name is fixed: the code looks for STATS_DB.
 			"binding": "STATS_DB",
 			"database_name": "spartan-go-stats",
-			// Replace with the id that `npx wrangler d1 create spartan-go-stats` prints (see the README). Until then
+			// Replace with the id that `npx wrangler d1 create spartan-go-stats` prints (see docs/deploying-cloudflare.md). Until then
 			// `npm run cf:deploy` stops and says so.
 			"database_id": "c6aee993-85eb-49c1-8d3e-4f5d3a9c8938",
 			// `wrangler pages dev` and `wrangler d1 ... --local` keep the local copy under this name.

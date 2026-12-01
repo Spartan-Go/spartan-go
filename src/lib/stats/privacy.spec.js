@@ -6,6 +6,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { PRIVACY } from './privacy.js';
+import { readRepo } from '../guards/docs.js';
 import {
 	PING_KEYS,
 	K_THRESHOLD,
@@ -22,7 +23,6 @@ import { MAX_DISTINCT_NAMES, MIN_KEY_CHARS, MIN_DAY_PINGS, SHARDS } from '../ser
 const flat = (s) => s.replace(/\s+/g, ' ');
 const read = (/** @type {string} */ rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const docs = flat(read('../../../docs/privacy.md'));
-const readme = flat(read('../../../README.md'));
 
 /** Every sentence the screen shows. */
 const sentences = () => [
@@ -131,19 +131,22 @@ describe('docs/privacy.md and the screen say the same thing', () => {
 	});
 });
 
-describe('the README', () => {
-	it('documents the env vars, the new key, and points at the privacy page', () => {
-		for (const needle of [
-			'STATS_ENABLED',
-			'STATS_KEY',
-			'spartan.stats',
-			'docs/privacy.md',
-			'shareStats',
-			'shareClasses',
-			'#import=',
-			'spartan.stats.probe'
-		])
-			expect(readme).toContain(needle);
+describe('the guides', () => {
+	it('document the env vars, the new key, and point at the privacy page (each in the guide that holds it)', () => {
+		/** @type {Record<string, string[]>} */
+		const where = {
+			'README.md': ['docs/privacy.md'],
+			'docs/usage-counts.md': ['STATS_ENABLED', 'STATS_KEY', 'spartan.stats', 'docs/privacy.md'],
+			'docs/contracts.md': [
+				'spartan.stats',
+				'shareStats',
+				'shareClasses',
+				'#import=',
+				'spartan.stats.probe'
+			]
+		};
+		for (const [file, needles] of Object.entries(where))
+			for (const needle of needles) expect(flat(readRepo(file)), file).toContain(needle);
 	});
 });
 

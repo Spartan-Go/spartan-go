@@ -1,5 +1,5 @@
 /**
- * The offline answer engine behind the Ask box (docs/local-engine-spec.md).
+ * The offline answer engine behind the Ask box (docs/archive/local-engine-spec.md).
  *
  * normalise -> extract -> retag -> gate -> split -> match -> render. Every
  * time, date and day type it prints comes from engine.js, so it can be wrong

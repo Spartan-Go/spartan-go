@@ -306,7 +306,7 @@
 	/* 500, not the General 400. Quicksand at 400 is about 27% lighter than the system face it replaced (ink
 	   density 0.156 against 0.214 over the same text at 26px, measured in Chrome) and thin at 11-13px in grey;
 	   at 500 it is 0.191. The design system's own weight map for these two fonts also has 500 here. The other
-	   five stay as General (README, "Fonts"). */
+	   five stay as General (docs/design-notes.md, "Fonts"). */
 	--fw-small: 500;
 	--fw-tap: 600;
 	--fw-caps: 600;

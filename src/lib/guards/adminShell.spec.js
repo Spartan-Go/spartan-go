@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { allDocsText } from './docs.js';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 const read = (/** @type {string} */ rel) => readFileSync(path.join(root, rel), 'utf8');
@@ -90,7 +91,7 @@ describe('being found', () => {
 
 	it('has no rule for a path under /admin: Pages applies _headers to static files only, and nothing under /admin is one (a Worker answer), so such a rule would be dead text that promises protection it never gives', () => {
 		expect([...headerRules().keys()].filter((p) => p.startsWith('/admin/'))).toEqual([]);
-		expect(read('README.md')).not.toMatch(/`\/admin\/\*`/);
+		expect(allDocsText()).not.toMatch(/`\/admin\/\*`/);
 	});
 
 	it('keeps the service worker file re-checked on every visit', () => {

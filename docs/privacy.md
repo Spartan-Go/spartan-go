@@ -352,9 +352,9 @@ behind Ask, the daily briefing and the school calendar, and the usage counters a
   for Cloudflare's records.
 - **No analytics and no third-party script.** Cloudflare Web Analytics is a setting that, once switched on, makes
   Cloudflare add a small script to every page. It is **off** and the maker keeps it off. The app itself loads no analytics
-  script, font, icon or other file from any third party. The README lists a check to run after every deploy: the pages
+  script, font, icon or other file from any third party. The deploy guide (`docs/deploying-cloudflare.md`) lists a check to run after every deploy: the pages
   must contain no Cloudflare analytics script. On the `pages.dev` address that setting is opt-in and stays off. If the maker
-  later puts a custom domain on a Cloudflare zone, Cloudflare may switch it on by default for that domain, so the README
+  later puts a custom domain on a Cloudflare zone, Cloudflare may switch it on by default for that domain, so the deploy guide
   has the maker check the domain's Web Analytics setting and run the same page check on it; this sentence is true only
   while that check passes.
 - **What is cached.** The school calendar the server reads from the school's public feed is kept in Cloudflare's cache for 30

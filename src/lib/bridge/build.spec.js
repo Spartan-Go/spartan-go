@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync, readdirSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { allDocsText, readRepo } from '#lib/guards/docs.js';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -551,9 +552,15 @@ describe('the end-to-end script (BR-N2)', () => {
 // ---------------------------------------------------------------------------------------------------------------------
 describe('the runbook can be followed from the merged repo', () => {
 	const doc = readFileSync(path.join(ROOT, 'docs/moving-hosts.md'), 'utf8');
-	const readme = readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+	// The README was split (docs/README.md): `readme` is every written page, for the 'never says' checks; `deploy` and `bridgeDoc`
+	// are the two that hold the sentences the guide relies on.
+	const readme = allDocsText();
+	const deploy = readRepo('docs/deploying-cloudflare.md');
+	const bridgeDoc = readRepo('docs/bridge.md');
 	const flat = doc.replace(/\s+/g, ' ');
 	const flatReadme = readme.replace(/\s+/g, ' ');
+	const flatDeploy = deploy.replace(/\s+/g, ' ');
+	const flatBridge = bridgeDoc.replace(/\s+/g, ' ');
 	/** One section of the guide, from its heading to the next one at the same level. @param {string} from @param {string} to */
 	const section = (from, to) => doc.slice(doc.indexOf(from), doc.indexOf(to));
 
@@ -575,7 +582,7 @@ describe('the runbook can be followed from the merged repo', () => {
 
 	it('the tag it needs is made in step 3, with the same name and commit everywhere', () => {
 		expect(doc).toContain('git tag netlify-last 57d859c');
-		expect(readme).toContain('git tag netlify-last 57d859c');
+		expect(bridgeDoc).toContain('git tag netlify-last 57d859c');
 		const step3 = section('**3. Keep the old site exactly as it is', '**4. Build the bridge.**');
 		expect(step3).toContain('git tag netlify-last 57d859c');
 		expect(step3).toContain('Publish deploy');
@@ -585,7 +592,13 @@ describe('the runbook can be followed from the merged repo', () => {
 	it('the commands in the guide and the README paste as they are: no <placeholder> in a code block', () => {
 		for (const [name, t] of [
 			['guide', doc],
-			['README', readme]
+			...[
+				'README.md',
+				'docs/deploying-cloudflare.md',
+				'docs/bridge.md',
+				'docs/development.md',
+				'docs/usage-counts.md'
+			].map((f) => /** @type {[string, string]} */ ([f, readRepo(f)]))
 		]) {
 			const blocks = [...t.matchAll(/```[a-z]*\n([\s\S]*?)```/g)].map((m) => m[1]);
 			for (const b of blocks) expect(b, name).not.toMatch(/<[a-z][a-z' -]*>/i);
@@ -596,7 +609,7 @@ describe('the runbook can be followed from the merged repo', () => {
 	});
 
 	it('says moved students have no saved calendar, and keeps the publish gate: a quiet day, and the calendar lines from a second network', () => {
-		for (const t of [flat, flatReadme]) {
+		for (const t of [flat, flatDeploy]) {
 			expect(t).toMatch(/no saved calendar|with no saved copy/);
 			expect(t).toMatch(/no (error )?1102|no 1102/);
 			expect(t).toMatch(/second network|mobile data/);
@@ -608,18 +621,18 @@ describe('the runbook can be followed from the merged repo', () => {
 		expect(flat).toContain('Only after a day with no error 1102');
 	});
 
-	it('the README names the right routes for error 1102: the calendar and the dashboard summary, not the static /admin page', () => {
-		expect(flatReadme).toContain(
+	it('the deploy guide names the right routes for error 1102: the calendar and the dashboard summary, not the static /admin page', () => {
+		expect(flatDeploy).toContain(
 			'An error 1102 on `/api/calendar` or `/api/stats/summary` is the sign'
 		);
-		expect(flatReadme).not.toMatch(/1102 on `\/api\/calendar` or `\/admin`/);
+		expect(flatReadme).not.toMatch(/1102 on `\/api\/calendar` or `\/admin`/); // never, in any of the texts
 	});
 
 	it('the calendar checklist lines can be run again: "miss" only on the very first request there', () => {
-		expect(flatReadme).toMatch(
+		expect(flatDeploy).toMatch(
 			/x-calendar-cache is "miss" only on the very first request there, otherwise "hit" or "stale"/
 		);
-		expect(flatReadme).toContain('this one must say x-calendar-cache: hit');
+		expect(flatDeploy).toContain('this one must say x-calendar-cache: hit');
 	});
 
 	it('step 7 checks the kill switch icons depend on, with strings only the bridge has (the old worker also says skipWaiting)', () => {
@@ -648,10 +661,10 @@ describe('the runbook can be followed from the merged repo', () => {
 	});
 
 	it('asks for the new address to be checked as yours before the bridge is built, in the README and in the guide', () => {
-		expect(flatReadme).toMatch(
+		expect(flatDeploy).toMatch(
 			/Read the address wrangler prints[\s\S]*bridge\/config\.json[\s\S]*newOrigin/
 		);
-		expect(flatReadme).toMatch(/Cloudflare added letters/);
+		expect(flatDeploy).toMatch(/Cloudflare added letters/);
 		const two = section('**2. Check the new site.**', '**3. Keep the old site');
 		expect(two).toContain('grep newOrigin bridge/config.json');
 		expect(two).toContain("grep -c 'Spartan Go'");
@@ -664,7 +677,7 @@ describe('the runbook can be followed from the merged repo', () => {
 		expect(after).toContain('GEMINI_API_KEY');
 		expect(after).toMatch(/\*\*Revoke the Google key at Google\.\*\*/);
 		expect(after).toMatch(/Deleting it in Netlify only removes\s+Netlify's copy/);
-		expect(flatReadme).toMatch(/does \*\*not\*\* cancel it at Google: revoke the Google key/);
+		expect(flatBridge).toMatch(/does \*\*not\*\* cancel it at Google: revoke the Google key/);
 	});
 
 	it('warns about the iPhone Home Screen icon (not tested), asks for a real check, and says what to change', () => {
@@ -677,19 +690,19 @@ describe('the runbook can be followed from the merged repo', () => {
 
 	it('closes the small gaps a beginner trips on', () => {
 		// the README: yes at the migration, the secret check, the commit of the database id, the account, counting only after the checks pass
-		expect(flatReadme).toContain(
+		expect(flatDeploy).toContain(
 			'Wrangler lists the migration and asks you to confirm: answer yes.'
 		);
-		expect(flatReadme).toContain('npx wrangler pages secret list --project-name "$NAME"');
-		expect(flatReadme).toMatch(/Then save the change \(`git add wrangler\.jsonc`/);
-		expect(flatReadme).toMatch(/if you have more than one Cloudflare account/i);
-		expect(flatReadme).toContain(
+		expect(flatDeploy).toContain('npx wrangler pages secret list --project-name "$NAME"');
+		expect(flatDeploy).toMatch(/Then save the change \(`git add wrangler\.jsonc`/);
+		expect(flatDeploy).toMatch(/if you have more than one Cloudflare account/i);
+		expect(flatDeploy).toContain(
 			'Turn counting on only after the checks (step 9) pass, and only when you mean to count students.'
 		);
 		// the guide: log in to Netlify, name friends, reminders in the announcement, the old counters read first
 		expect(doc).toContain('npx --yes netlify-cli login');
 		expect(flat).toMatch(/two or three friends/);
 		expect(flat).toContain('so say it in your announcement');
-		expect(flatReadme).toMatch(/write the numbers down first/);
+		expect(flatBridge).toMatch(/write the numbers down first/);
 	});
 });

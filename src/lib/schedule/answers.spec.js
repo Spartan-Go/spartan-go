@@ -1,6 +1,6 @@
 /**
  * The offline answer engine. The corpus is section E of
- * docs/local-engine-spec.md; its gate is the safety property: an answer
+ * docs/archive/local-engine-spec.md; its gate is the safety property: an answer
  * whose time, date, count or class differs from the expected one is WRONG,
  * and WRONG must be zero. A refusal or a hand-off to the model is only a miss.
  */
