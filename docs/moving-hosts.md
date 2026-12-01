@@ -1,6 +1,6 @@
 # Moving Spartan Go to a new address: the bridge
 
-> **Status, 29 November 2026: ON HOLD.** The owner chose to keep **both addresses up** for now: the new address
+> **Status, 30 November 2026: ON HOLD.** The owner chose to keep **both addresses up** for now: the new address
 > `https://spartan-go.pages.dev` and the old one `https://spartan-go.netlify.app`, and both will keep getting updates for the
 > next few months. So the bridge below is a **plan for later**, not what is happening. The old address still serves the full
 > app (version 2.3), and nothing here is switched on. Settings move only when a student uses the Share card's link on their own

@@ -2,7 +2,7 @@
 
 For the school's IT team, parents and students. Written in plain English, and checked against the code:
 the sentences marked as "what the app shows" are the same ones the Settings screen shows, and a test fails if
-this page and the screen stop matching. Last updated 29 November 2026 (the app now has two addresses, and both stay up), app version 2.4.
+this page and the screen stop matching. Last updated 30 November 2026 (the app now has two addresses, and both stay up), app version 2.4.
 
 Spartan Go is a student-made bell-schedule app for La Cañada High School. It is **not an official school app**.
 It has no accounts and no sign-in. It does not use student records, and nothing in it comes from the school's

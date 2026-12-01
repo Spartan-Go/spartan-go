@@ -49,7 +49,7 @@ describe('the 2.4 entry', () => {
 		expect(APP_VERSION).toBe('2.4');
 		expect(CHANGELOG[0]).toBe(note);
 		expect(note?.size).toBe('medium');
-		expect(note?.date).toBe('November 29, 2026');
+		expect(note?.date).toBe('November 30, 2026');
 		expect(note?.headline).toBe('Spartan Go 2.4');
 		expect(hasCard(note)).toBe(true);
 		expect(highlights.length).toBeGreaterThanOrEqual(2);

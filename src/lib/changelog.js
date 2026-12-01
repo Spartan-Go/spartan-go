@@ -14,7 +14,7 @@ export const APP_VERSION = '2.4';
 export const CHANGELOG = [
 	{
 		v: '2.4',
-		date: 'November 29, 2026',
+		date: 'November 30, 2026',
 		title: 'A second address, and a plain countdown again',
 		size: 'medium',
 		headline: 'Spartan Go 2.4',
