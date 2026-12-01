@@ -37,7 +37,9 @@ Type a question like "when is lunch?" or "what is my next class?". Ask answers f
 
 ## Two addresses
 
-Spartan Go lives at two addresses, and both stay up: the new address, <https://spartan-go.pages.dev>, and the old address, <https://spartan-go.netlify.app>. A phone keeps its saved data apart for each address, so to move your settings from one to the other, open Settings, Copy share link at the address you used before, and open that link at the other address. The wallpaper does not come along. What comes over and what stays behind is in the update log and in [privacy.md](privacy.md).
+Spartan Go lives at two addresses, and both stay up: the new address, <https://spartan-go.pages.dev>, and the old address, <https://spartan-go.netlify.app>.
+
+A phone keeps its saved data apart for each address. To move your settings from one to the other, open Settings, Copy share link at the address you used before, and open that link at the other address. The wallpaper does not come along. What comes over and what stays behind is in the update log and in [privacy.md](privacy.md).
 
 ## Privacy
 

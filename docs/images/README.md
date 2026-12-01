@@ -22,15 +22,15 @@ Small pictures used by the README. Made on 2026-11-30, from made-up data only. N
 
    ```json
    {
-   	"events": {
-   		"11/03/2026": [{ "t": "Club Fair", "time": "12:15 PM", "loc": "Quad" }],
-   		"11/05/2026": ["Picture Retake Day"],
-   		"11/12/2026": [{ "t": "Band Concert", "time": "6:30 PM", "loc": "Auditorium" }],
-   		"11/16/2026": [{ "t": "Student Council Meeting", "time": "12:20 PM", "loc": "Library" }],
-   		"11/20/2026": [{ "t": "Fall Play", "time": "7:00 PM", "loc": "Theater" }]
-   	},
-   	"overrides": {},
-   	"notes": {}
+     "events": {
+       "11/03/2026": [{ "t": "Club Fair", "time": "12:15 PM", "loc": "Quad" }],
+       "11/05/2026": ["Picture Retake Day"],
+       "11/12/2026": [{ "t": "Band Concert", "time": "6:30 PM", "loc": "Auditorium" }],
+       "11/16/2026": [{ "t": "Student Council Meeting", "time": "12:20 PM", "loc": "Library" }],
+       "11/20/2026": [{ "t": "Fall Play", "time": "7:00 PM", "loc": "Theater" }]
+     },
+     "overrides": {},
+     "notes": {}
    }
    ```
 
@@ -42,7 +42,7 @@ Small pictures used by the README. Made on 2026-11-30, from made-up data only. N
 
 ## Size
 
-The files are Chrome's own output, left as it wrote them (8-bit RGB, no extra metadata). A lossless re-encode (best row filter for every row, zlib level 9) found nothing smaller, so no tool was used to shrink them, and nothing lossy (colour reduction) was applied. Each file is under 130 KB.
+The files are Chrome's own output, left as it wrote them (8-bit RGB, no extra metadata). A lossless re-encode (best row filter for every row, zlib level 9) found nothing smaller, so no tool was used to shrink them, and nothing lossy (color reduction) was applied. Each file is under 130 KB.
 
 ## Redoing them
 

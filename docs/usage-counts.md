@@ -1,6 +1,6 @@
 # Usage counts: how the optional counting works
 
-> For: people building on it, and the maker. Moved here from the README without changing what it says (only paths, links and "above/below" pointers were updated).
+> For: people building on it, and the maker.
 
 ## Privacy and stats
 

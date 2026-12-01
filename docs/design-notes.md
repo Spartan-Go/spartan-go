@@ -1,6 +1,6 @@
 # Design notes: layout, glass, sizes, fonts, wallpaper
 
-> For: design and front-end work. Moved here from the README without changing what it says (only paths, links and "above/below" pointers were updated).
+> For: design and front-end work.
 
 ## Desktop layout
 

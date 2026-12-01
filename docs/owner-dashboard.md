@@ -1,6 +1,6 @@
 # The owner's dashboard (/admin)
 
-> For: the maker. Moved here from the README without changing what it says (only paths, links and "above/below" pointers were updated).
+> For: the maker.
 
 ### The owner's dashboard (`/admin`)
 

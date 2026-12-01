@@ -1,6 +1,6 @@
 # Deploying to Cloudflare Pages
 
-> For: the maker (running it). Moved here from the README without changing what it says (only paths, links and "above/below" pointers were updated).
+> For: the maker (running it).
 
 ## Deploy on Cloudflare Pages
 

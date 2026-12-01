@@ -1,6 +1,6 @@
 # The bridge: moving to one address (on hold)
 
-> For: the maker (running it). On hold. Moved here from the README without changing what it says (only paths, links and "above/below" pointers were updated).
+> For: the maker (running it). On hold.
 
 Live at **two addresses, and both stay up**: the new address, `https://spartan-go.pages.dev` (Cloudflare Pages: this repo, see
 [Deploy on Cloudflare Pages](deploying-cloudflare.md); the project name is `name` in `wrangler.jsonc`), and the old address,

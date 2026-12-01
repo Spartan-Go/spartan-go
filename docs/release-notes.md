@@ -1,6 +1,6 @@
 # Release notes and the What's new card
 
-> For: people building on it. Moved here from the README without changing what it says (only paths, links and "above/below" pointers were updated).
+> For: people building on it.
 
 ## What's new card
 
