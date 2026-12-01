@@ -81,10 +81,10 @@ name / email / profile picture — every Classroom scope exceeds that. Students 
 by default. The failure mode is `Error 400: access_not_configured` at the token step; your app never
 reaches the Classroom API.
 
-**Build and demo against a personal Gmail** with your own test Classroom classes. Zero approvals, a
-fully working environment. Design the Classroom connection as an optional upgrade on top of manual
-class entry, never the front door — the front door is a district approval you do not control. Use
-incremental authorization so sign-in works before you ask for a Classroom scope.
+Design the Classroom connection as an optional upgrade on top of manual class entry, never the front
+door — the front door is a district approval you do not control. Use incremental authorization so
+sign-in works before you ask for a Classroom scope. _(One sentence about which account to build and
+test with is left out of the public copy.)_
 
 When you do ask, hand over one exact **OAuth client ID string** (not the app name — admins see every
 client ID on a brand and will allowlist the wrong one), the exact scope list, a request for

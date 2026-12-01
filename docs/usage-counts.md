@@ -20,7 +20,7 @@ secrets (see [First deploy on Cloudflare Pages](deploying-cloudflare.md#first-de
 
 Turn it off by changing `STATS_ENABLED` and deploying; the stored counters stay and can still be read with the
 key. For a local dev server, set both in the environment or in `.dev.vars`, for example
-`STATS_ENABLED=1 STATS_KEY=dev-dashboard-key npx vite dev` (a key must be at least 16 characters: `dev-dashboard-key` has 17).
+`STATS_ENABLED=1 STATS_KEY=dev-dashboard-key npx vite dev` (a key must be at least 16 characters: `dev-dashboard-key` has 17). That key is made up, for your own computer and fake data only: the key of a real deployment is long and random (`openssl rand -hex 24`), never a word anyone can guess.
 Outside the Worker (`vite dev`, `vite preview`, the tests) the counters are plain JSON files in `.stats-dev/` (git-ignored;
 `STATS_DEV_DIR` picks another folder); in the Worker (`npm run cf:dev`, and deployed) they are rows in D1. **With counting on
 but no `STATS_DB` database bound to the project, `/api/stats/config`, `/ping` and `/summary` answer a plain 503 and the log

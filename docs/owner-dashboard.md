@@ -44,3 +44,5 @@ What each line should print or do:
 - `npm run stats:seed -- --clear`: Remove them again (the dashboard shows its empty state)
 
 Use the same `STATS_DEV_DIR` for the seed (`--dir`) and the dev server if you do not want `.stats-dev/`.
+
+`dev-dashboard-key` is a made-up key for your own computer and fake data only. The `STATS_KEY` of a real deployment must be long and random (`openssl rand -hex 24`), never a word anyone can guess.

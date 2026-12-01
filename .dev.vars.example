@@ -5,6 +5,6 @@
 # ZHIPU_API_KEY=your-glm-key
 #
 # Usage counting (docs/privacy.md). Off unless STATS_ENABLED is exactly 1. STATS_KEY is the dashboard key (/admin),
-# at least 16 characters.
+# at least 16 characters. Make your own long random one with `openssl rand -hex 24`, and never use a word anyone can guess.
 # STATS_ENABLED=1
-# STATS_KEY=dev-dashboard-key-0123456789
+# STATS_KEY=paste-the-output-of-openssl-rand-hex-24-here

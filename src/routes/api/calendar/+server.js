@@ -142,7 +142,10 @@ function fromCache(hit, state) {
 	return new Response(hit.body, { status: hit.status, headers });
 }
 
-/** Server-side so it dodges CORS and the bot protection on the LCUSD pages. */
+/**
+ * Server-side: a browser page cannot read the district's calendar (CORS), and the server identifies itself
+ * as a normal browser because the district's website only answers browsers (see calendar.js).
+ */
 /** @type {import('./$types').RequestHandler} */
 export async function GET({ url }) {
 	const id = calendarId(url.searchParams.get('id') ?? '');

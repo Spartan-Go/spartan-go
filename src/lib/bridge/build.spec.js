@@ -671,13 +671,18 @@ describe('the runbook can be followed from the merged repo', () => {
 		expect(doc).toMatch(/address wrangler prints is the one in\s+`bridge\/config.json`/);
 	});
 
-	it('tells the owner to revoke the Google key at Google, not only to delete it in Netlify', () => {
+	it('tells the owner to delete leftover Google and Gemini keys at Google, not only in Netlify', () => {
 		const after = section('## After it is stable', '## Limits you should know about');
 		expect(after).toContain('GOOGLE_API_KEY');
 		expect(after).toContain('GEMINI_API_KEY');
-		expect(after).toMatch(/\*\*Revoke the Google key at Google\.\*\*/);
-		expect(after).toMatch(/Deleting it in Netlify only removes\s+Netlify's copy/);
-		expect(flatBridge).toMatch(/does \*\*not\*\* cancel it at Google: revoke the Google key/);
+		expect(after).toMatch(/\*\*Delete any leftover Google or Gemini keys at Google\.\*\*/);
+		expect(after).toMatch(/Deleting a key in Netlify only removes\s+Netlify's copy/);
+		expect(flatBridge).toMatch(
+			/does \*\*not\*\* cancel it at Google: delete any leftover Google or Gemini key at Google/
+		);
+		// the old Google key is just deleted: nothing says it leaked
+		expect(after).not.toMatch(/exposed|compromised|leaked/i);
+		expect(flatBridge).not.toMatch(/exposed|compromised|leaked/i);
 	});
 
 	it('warns about the iPhone Home Screen icon (not tested), asks for a real check, and says what to change', () => {

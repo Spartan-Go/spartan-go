@@ -401,10 +401,10 @@ A week or more after move day, when you are sure you will not put the old app ba
 
 1. **Delete the old secrets in Netlify** (Site configuration, then Environment variables): `GOOGLE_API_KEY`, `GEMINI_API_KEY`
    and the other keys the old app used. The new site has its own, set in Cloudflare.
-2. **Revoke the Google key at Google.** Treat the Google key the old app used as exposed. Deleting it in Netlify only removes
-   Netlify's copy; the key itself keeps working for anyone who has it until you delete it where you made it (Google AI Studio's
-   API keys page, or Google Cloud's APIs and Services, then Credentials). Nothing uses it any more (the app dropped Gemini on
-   2026-11-14), so deleting it breaks nothing.
+2. **Delete any leftover Google or Gemini keys at Google.** Deleting a key in Netlify only removes Netlify's copy; the key itself
+   keeps working for anyone who has it until you delete it where you made it (Google AI Studio's API keys page, or Google Cloud's
+   APIs and Services, then Credentials). Nothing uses a Google key any more (the app dropped Gemini on 2026-11-14), so deleting
+   one breaks nothing.
 3. Keep the bridge up as long as you can ("How long to keep it").
 
 ## Limits you should know about

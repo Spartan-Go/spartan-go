@@ -39,6 +39,7 @@ Students already have data saved on their phones and the app installed, and the 
 - Never commit a key, a token or a real student's data. Real keys are Cloudflare secrets; on your computer they go in `.dev.vars`, which git ignores.
 - Use made-up names in tests and screenshots.
 - Do not add anything that sends a student's data to another website, including fonts and analytics. The app serves its own fonts on purpose.
+- Do not put your own computer's folder paths, e-mail addresses or private project names in files you commit. A test (`src/lib/guards/publicSafety.spec.js`) fails if you do.
 
 ## Be kind
 

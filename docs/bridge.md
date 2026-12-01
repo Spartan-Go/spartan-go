@@ -61,7 +61,7 @@ Pages](deploying-cloudflare.md#first-deploy-on-cloudflare-pages)) and how to und
   or the install manifest uses them. Through the bridge they go to `/`, like any address that is not one of the four pages.
 - **The old site's secrets are not copied.** You set the AI key (and the two counting settings, if you use them) again in
   Cloudflare (step 6 of [First deploy on Cloudflare Pages](deploying-cloudflare.md#first-deploy-on-cloudflare-pages)). The old ones can be deleted from Netlify once you are happy and sure you will not put the old app back.
-  Deleting the Google key there does **not** cancel it at Google: revoke the Google key the old app used at Google as well
+  Deleting a Google key there does **not** cancel it at Google: delete any leftover Google or Gemini key at Google as well
   (`docs/moving-hosts.md`, "After it is stable").
 - **The way back is prepared before the move.** Tag the last commit that builds for Netlify (`git tag netlify-last 57d859c`)
   and write down which deploy is live on the old Netlify site; the guide's "Undoing it" uses both. The merged repo cannot

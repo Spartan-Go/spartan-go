@@ -1,10 +1,12 @@
 /**
  * Schedule data for La Cañada High School, 2026-27.
  *
- * Every literal below was EXTRACTED verbatim from the pre-SvelteKit app and
- * proven deep-equal by scripts/verify-data.js — never retyped. A typo here
- * ships a wrong bell time to every student, so edit with care and re-run
- * `npm test`, which pins the bell times that matter.
+ * The bell times come from the school's published bell schedule. Every literal
+ * below was EXTRACTED verbatim from the pre-SvelteKit app and was proven
+ * deep-equal to it when the app moved (the script that did that is no longer in
+ * the repo) — never retyped. A typo here ships a wrong bell time to every
+ * student, so edit with care and re-run `npm test`, which pins the bell times
+ * that matter.
  */
 
 export const SCHEDULE = {

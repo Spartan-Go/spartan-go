@@ -51,7 +51,9 @@ src/lib/stats/      the optional usage counts: stats-shared.js (the ping schema 
                     owner's dashboard as pure functions: reads the summary, makes every figure and
                     the Impact sentences; tested; its SVG chart and bar lists are in
                     components/admin/, no chart library)
-src/lib/server/     server-only: iCal parsing, the free AI provider chain, and the usage counters
+src/lib/server/     server-only: iCal parsing (the server identifies itself as a normal browser when it reads the
+                    district's calendar feed, because the district's website only answers browsers),
+                    the free AI provider chain, and the usage counters
                     (stats.js: the rules, pure and tested; statsStore.js: the store interface and D1 on Cloudflare,
                     statsFileStore.js: files under .stats-dev/ everywhere else; statsService.js: what is written;
                     statsHttp.js; runtime.js: "am I in the Worker?"; d1Fake.js: a D1 stand-in for tests, real SQLite)

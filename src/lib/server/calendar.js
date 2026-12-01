@@ -2,9 +2,10 @@
 // =============================================================================
 // Spartan Go — live calendar sync (server route /api/calendar)
 //
-// Runs SERVER-SIDE, so it dodges the browser CORS block AND the Cloudflare
-// bot-protection that blocks direct browser fetches of the LCUSD HTML pages.
-// (The Edlio iCal *feed* is NOT bot-blocked — verified — so a server fetch works.)
+// Runs SERVER-SIDE: a browser page cannot read the district's calendar directly (the
+// browser's CORS rule), and the district's website only answers browsers, so the
+// server identifies itself as a normal browser (the User-Agent below).
+// (The Edlio iCal *feed* is plain text and answers a server fetch — verified.)
 //
 // Fetches the LCUSD Edlio iCal (.ics) feed for the requested calendar id and
 // returns clean JSON the app already understands:
