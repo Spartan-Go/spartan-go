@@ -50,8 +50,8 @@ the app defines, in both themes; the focus ring; the icon box; the toast; the sk
   point of the last minute's breathing (the floor for large text is 3:1).
 - The shipped 2.3 release note (`src/lib/changelog.js`) still says the digits are "tinted glass on the plain page" and that the
   Home title and the countdown sit side by side. It is a record of what shipped on 2026-11-20 and is left as written. The 2.4
-  entry (November 29, 2026) says what changed and that it replaces that look: plain black and grey numbers, one column, a
-  frosted capsule under the countdown over a wallpaper, and a long class name that no longer pushes the page sideways. `src/lib/release-2-4.spec.js` pins
+  entry (November 29, 2026) says what changed and that it replaces that look: plain two-tone numbers (black and grey in the light theme, white and grey in the dark one), the title, countdown and day bar in
+  one column at the top of Home, a frosted capsule under the countdown over a wallpaper, and a long class name that no longer pushes the page sideways. `src/lib/release-2-4.spec.js` pins
   that the 2.3 entry is untouched. `docs/stage-spec.md` is the first design record of the
   Stage for the single-file app; its section 0 says what the SvelteKit app does now.
 

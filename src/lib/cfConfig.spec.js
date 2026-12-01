@@ -65,6 +65,10 @@ describe('wrangler.jsonc', () => {
 		// note links to it), but no command or code block may: a block holds `$NAME` or nothing.
 		for (const [, block] of readme.matchAll(/```[a-z]*\n([\s\S]*?)```/g))
 			expect(block).not.toContain(cfg.name + '.pages.dev');
+		// An inline code span is pasted too: one that names the live address must not be a command.
+		for (const [, span] of readme.matchAll(/`([^`\n]+)`/g))
+			if (span.includes(cfg.name + '.pages.dev'))
+				expect(span).not.toMatch(/\b(curl|wrangler|npx)\b|--project-name/);
 		expect(readme).not.toMatch(/project create (?!"\$NAME")\S/);
 	});
 

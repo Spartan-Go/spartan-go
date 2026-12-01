@@ -1,5 +1,8 @@
 /**
- * Newest first. `items` is the detailed update log and may contain <b> (trusted, authored here).
+ * Newest first. `items` is the detailed update log. It may contain this trusted markup (authored here, shown with
+ * {@html} in LogModal.svelte), and nothing else: <b> for a bold lead; <a> for a link (class="link", target="_blank",
+ * rel="noopener"); <ul>, <ol> and <li> for a list inside an item; and class="addr" on a web address, so that it stays on
+ * one line.
  *
  * `size` decides whether the "What's new" card appears (src/lib/whatsnew.js): 'large' or 'medium' shows
  * it once, 'small' never does. A large or medium entry also needs a plain-language `headline` and 2 to 4
@@ -34,19 +37,19 @@ export const CHANGELOG = [
 			{
 				icon: 'clock',
 				title: 'A plain countdown again',
-				text: 'The big countdown is plain black and grey numbers again, and Home is one column.'
+				text: 'The big countdown has plain numbers again, and on a big screen it sits under the title.'
 			}
 		],
 		items: [
 			'<b>A second address.</b> Spartan Go is now also at <a class="link addr" href="https://spartan-go.pages.dev" target="_blank" rel="noopener">spartan-go.pages.dev</a>. It is the same Spartan Go, under a new address.',
 			'<b>Both addresses stay up.</b> The old address and the new address will both stay up and both keep getting updates for the next few months.',
 			'<b>Your things do not move by themselves.</b> Your settings, class names, rooms and teachers are saved in your browser, one address at a time. The new address starts empty, even on the same phone.',
-			'<b>What comes over with a share link:</b><ul><li>Your settings, such as grade level, lunch, Period 0, 24-hour time, navigation, theme and accent color.</li><li>Your class names.</li><li>Your rooms and teachers.</li></ul>',
-			'<b>What stays behind, so set it up again at the new address:</b><ul><li>Your wallpaper. A photo is too big to fit in a web address.</li><li>The saved copy of the school calendar and of today’s briefing. The new address makes its own by itself.</li><li>Your privacy choices. A link never carries them, so the new address starts with the usual ones. Check them in Settings, under Privacy.</li><li>The permission for Class reminders. Your browser asks again when you turn them on. If the switch already looks on, turn it off and on again.</li><li>The record of which What’s new cards you have seen, so you may see one twice.</li></ul>',
+			'<b>What comes over with a share link:</b><ul><li>Your settings, such as grade level, lunch, Period 0, 24-hour time, navigation, theme and accent color.</li><li>The Class reminders switch and how early to remind you.</li><li>Your class names.</li><li>Your rooms and teachers.</li></ul>',
+			'<b>What stays behind, so set it up again at the new address:</b><ul><li>Your wallpaper. A photo is too big to fit in a web address.</li><li>The saved copy of the school calendar and of today’s briefing. The new address makes its own by itself.</li><li>Your privacy choices. A link never carries them. The new address starts with the usual choices: Share anonymous usage counts on and Share my class names off. Check them in Settings, under Privacy.</li><li>The permission for Class reminders. Your browser asks again when you turn them on. The switch comes over already on, so turn it off and on again.</li><li>The record of which What’s new cards you have seen, so you may see one twice.</li></ul>',
 			'<b>How to bring your things over:</b><ol><li>On the old address, open Settings and press Copy share link.</li><li>Paste the link where you can edit it, such as a note to yourself.</li><li>Change the start of the link, <b class="addr">spartan-go.netlify.app</b>, to <b class="addr">spartan-go.pages.dev</b>. Leave everything from the # on just as it is.</li><li>Open that link in your browser. Nothing pops up when it works, so look in Settings.</li></ol>Do this before you type anything in at the new address, because the link replaces the settings, class names, rooms and teachers saved there.',
-			'<b>The link stays private.</b> The code in a share link comes after the #, and your browser never sends that part to a website. So no website sees your class names, and the two websites do not send anything to each other. Anyone who has the link can read what is in it.',
-			'<b>A plain countdown again.</b> The big countdown is plain: the first number is black and the next one is grey, both the same size, with no glass. With a wallpaper on, the numbers sit on a frosted capsule, so you can read them on any photo.',
-			'<b>Home is one column again.</b> On a big screen the title, the countdown and the day bar stack in one column, as in the older version, instead of the title and the countdown sitting side by side. A phone was one column already.',
+			'<b>The link stays private.</b> The code in a share link comes after the #, and your browser never sends that part to a website. So opening the link does not send your class names to either website, and the two websites do not send anything to each other. Anyone who has the link can read what is in it. Ask and the daily briefing still send your class names to write their answers, as Settings says under Privacy.',
+			'<b>A plain countdown again.</b> The numbers in the big countdown are plain, not glass. The first part is in the main text color and the next part is grey, both the same size: black and grey in the light theme, white and grey in the dark one. With a wallpaper on, both parts take the same color and sit on a frosted capsule, so you can read them on any photo.',
+			'<b>The top of Home is one column again.</b> On a big screen the title, the countdown and the day bar stack in one column, as in the older version, instead of the title and the countdown sitting side by side. A phone was one column already.',
 			'<b>This replaces the 2.3 look.</b> The 2.3 note below talks about tinted glass digits and a title with the countdown beside it. Both are gone. That note stays as it is, as the record of that day.',
 			'<b>A long class name no longer pushes the page sideways.</b> A class name with one very long word could make the page wider than a small phone. The word now breaks onto the next line.'
 		]

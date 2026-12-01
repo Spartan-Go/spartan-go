@@ -527,7 +527,7 @@ Do these once, in order. You need a free Cloudflare account and a terminal in th
    ```
 
    Check that a secret is there: `npx wrangler pages secret list --project-name "$NAME"` lists the names, never the values.
-   **Turn counting on only after move day is done.** (Move day is on hold, see step 10, so until it happens: only after the checks pass.) While it is on, your own test phones are counted too, and the only way to
+   **Turn counting on only after the checks (step 9) pass, and only when you mean to count students.** While it is on, your own test phones are counted too, and the only way to
    clear the numbers again is to delete the rows (`npx wrangler d1 execute STATS_DB --remote --command "DELETE FROM stats_kv"`).
 
    The same thing in the dashboard: Workers & Pages → the project → Settings → Variables and Secrets → Add, and choose the

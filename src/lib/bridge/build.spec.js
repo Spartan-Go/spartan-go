@@ -676,14 +676,16 @@ describe('the runbook can be followed from the merged repo', () => {
 	});
 
 	it('closes the small gaps a beginner trips on', () => {
-		// the README: yes at the migration, the secret check, the commit of the database id, the account, counting only after move day
+		// the README: yes at the migration, the secret check, the commit of the database id, the account, counting only after the checks pass
 		expect(flatReadme).toContain(
 			'Wrangler lists the migration and asks you to confirm: answer yes.'
 		);
 		expect(flatReadme).toContain('npx wrangler pages secret list --project-name "$NAME"');
 		expect(flatReadme).toMatch(/Then save the change \(`git add wrangler\.jsonc`/);
 		expect(flatReadme).toMatch(/if you have more than one Cloudflare account/i);
-		expect(flatReadme).toContain('Turn counting on only after move day is done.');
+		expect(flatReadme).toContain(
+			'Turn counting on only after the checks (step 9) pass, and only when you mean to count students.'
+		);
 		// the guide: log in to Netlify, name friends, reminders in the announcement, the old counters read first
 		expect(doc).toContain('npx --yes netlify-cli login');
 		expect(flat).toMatch(/two or three friends/);

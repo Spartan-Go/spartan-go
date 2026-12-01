@@ -11,6 +11,8 @@ import { readFileSync } from 'node:fs';
 import { APP_VERSION, CHANGELOG } from './changelog.js';
 import { hasCard } from './whatsnew.js';
 import { chooseClockStyle } from './clock-style.js';
+import { parseColor } from './tokens.js';
+import { PRIVACY } from './privacy.js';
 
 const NEW_ADDRESS = 'spartan-go.pages.dev';
 const OLD_ADDRESS = 'spartan-go.netlify.app';
@@ -130,6 +132,7 @@ describe('what comes over and what stays behind', () => {
 	it('lists exactly what a share link brings', () => {
 		expect(bullets('What comes over').map(first)).toEqual([
 			'Your settings, such as grade level, lunch, Period 0, 24-hour time, navigation, theme and accent color',
+			'The Class reminders switch and how early to remind you',
 			'Your class names',
 			'Your rooms and teachers'
 		]);
@@ -145,7 +148,18 @@ describe('what comes over and what stays behind', () => {
 		]);
 		const stays = bullets('What stays behind').join(' ');
 		expect(stays).toContain('Check them in Settings, under Privacy');
-		expect(stays).toContain('turn it off and on again');
+		expect(stays).toContain('already on, so turn it off and on again');
+	});
+
+	it('names the privacy choices a fresh address starts with, as the Settings switches call them, and they are the real defaults', async () => {
+		const stays = bullets('What stays behind').find((b) => b.startsWith('Your privacy choices'));
+		expect(stays).toContain(`${PRIVACY.stats.label} on`);
+		expect(stays).toContain(`${PRIVACY.classes.label} off`);
+		expect(stays).not.toMatch(/\bthe usual ones\b/);
+		// A brand-new address, with nothing saved: counting on, class names off. If a default changes, this sentence is wrong.
+		const fresh = await boot({});
+		expect(fresh.settings.shareStats).toBe(true);
+		expect(fresh.settings.shareClasses).toBe(false);
 	});
 
 	/** A phone at one address, with everything the note talks about saved on it. */
@@ -200,6 +214,9 @@ describe('what comes over and what stays behind', () => {
 		// The settings the note names are in it...
 		for (const k of ['grade', 'lunchSlot', 'showP0', 'h24', 'nav', 'appearance', 'accent'])
 			expect(payload.s, k).toHaveProperty(k);
+		// ...and so is the Class reminders switch with its lead time (the note lists them under what comes over).
+		expect(payload.s.notify).toBe(true);
+		expect(payload.s.notifyMin).toBe('10');
 		expect(payload.n).toEqual({ PERIOD_1: 'Spanish 3' });
 		expect(payload.m).toEqual({ PERIOD_1: { room: 'B204', teacher: 'Sra. Lopez' } });
 		// ...and the things the note says stay behind are not: not the privacy choices, not a photo, not a calendar.
@@ -295,6 +312,38 @@ describe('the link stays private', () => {
 		expect(html).toContain('Anyone who has the link can read what is in it.');
 	});
 
+	it('claims only what is true: opening the link sends no class names, but Ask and the briefing still do, and it says so', () => {
+		const html = items.find((i) => i.startsWith('<b>The link stays private.</b>')) ?? '';
+		// The claim is about the link, not about every website forever: the class names a student saved are sent on by Ask and
+		// the daily briefing (docs/privacy.md, section 2), so "no website sees your class names" is false and is not said.
+		expect(html).toContain('opening the link does not send your class names to either website');
+		expect(html).toContain('Ask and the daily briefing still send your class names');
+		expect(html).toContain('as Settings says under Privacy');
+		expect(spoken).not.toMatch(/\bno (web)?site\b[^.]*\bclass names\b/i);
+		expect(spoken).not.toMatch(/\b(no one|nobody|never anyone)\b[^.]*\bclass names\b/i);
+	});
+
+	it('is true: the daily briefing sends the saved class names to the app’s server, and the screen and docs say so', async () => {
+		vi.resetModules();
+		const { customNames } = await import('./state/settings.svelte.js');
+		const { briefContext } = await import('./schedule/brief.js');
+		customNames.PERIOD_1 = 'Español 3 – Año ñ';
+		try {
+			// Tue Dec 8 2026 is a regular school day: the first period's saved name is in what the briefing sends.
+			const body = briefContext({ y: 2026, m: 12, d: 8 });
+			expect(body.periods.join('\n')).toContain('Español 3 – Año ñ');
+		} finally {
+			delete customNames.PERIOD_1;
+		}
+		expect(read('./state/brief.svelte.js')).toMatch(
+			/fetch\('\/api\/summary',[\s\S]*?body: JSON\.stringify\(briefContext\(today\)\)/
+		);
+		// The words the Settings screen shows (and docs/privacy.md repeats) say the same.
+		const said = "The daily briefing sends the day's schedule and your class names.";
+		expect(PRIVACY.separate.text).toContain(said);
+		expect(flat(read('../../docs/privacy.md'))).toContain(said);
+	});
+
 	it('is true: the code is built after a "#", so a browser never sends it', async () => {
 		vi.resetModules();
 		vi.stubGlobal(
@@ -331,16 +380,60 @@ describe('the link stays private', () => {
 });
 
 describe('the Home change is said plainly', () => {
-	it('says the countdown is plain, the size the same, no glass, and a frosted capsule over a wallpaper', () => {
+	it('says the numbers are plain, not glass, the same size, in the colors each theme really has, and a frosted capsule over a wallpaper', () => {
 		const html = items.find((i) => i.startsWith('<b>A plain countdown again.</b>')) ?? '';
-		expect(html).toContain('the first number is black and the next one is grey');
+		expect(html).toContain('The numbers in the big countdown are plain, not glass.');
 		expect(html).toContain('both the same size');
-		expect(html).toContain('no glass');
-		expect(html).toContain('With a wallpaper on, the numbers sit on a frosted capsule');
+		expect(html).toContain('black and grey in the light theme, white and grey in the dark one');
+		expect(html).toContain('both parts take the same color and sit on a frosted capsule');
+		// "no glass" next to "frosted capsule" read as a contradiction: the numbers are plain, the capsule behind them is the glass.
+		expect(html).not.toMatch(/\bno glass\b/);
+		expect(html).not.toMatch(/first number is black/);
 	});
 
-	it('says Home is one column again, and that this replaces the 2.3 look without editing the 2.3 note', () => {
-		expect(items.some((i) => i.startsWith('<b>Home is one column again.</b>'))).toBe(true);
+	/** One token of the first rule with this selector in app.css. @param {string} selector @param {string} name */
+	function token(selector, name) {
+		const css = read('../app.css').replace(/\/\*[\s\S]*?\*\//g, '');
+		const at = css.indexOf(selector + ' {');
+		expect(at, selector).toBeGreaterThanOrEqual(0);
+		const body = css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at));
+		const v = new RegExp(`${name}\\s*:\\s*([^;]+);`).exec(body)?.[1];
+		return /** @type {any} */ (parseColor(String(v).trim()));
+	}
+
+	it('is true: the first part is the main text color (near black in light, white in dark) and the next is a grey in both', () => {
+		const light = ':root';
+		const dark = ":root[data-theme$='dark']";
+		const first = { light: token(light, '--text-primary'), dark: token(dark, '--text-primary') };
+		const next = { light: token(light, '--text-secondary'), dark: token(dark, '--text-secondary') };
+		// near black on the light ground, white on the dark one
+		expect(Math.max(first.light.r, first.light.g, first.light.b)).toBeLessThan(20);
+		expect(Math.min(first.dark.r, first.dark.g, first.dark.b)).toBeGreaterThan(235);
+		// a grey: the three channels are close, and it is not the main color
+		for (const g of [next.light, next.dark]) {
+			expect(Math.max(g.r, g.g, g.b) - Math.min(g.r, g.g, g.b)).toBeLessThanOrEqual(12);
+			expect(g.r).toBeGreaterThan(60);
+			expect(g.r).toBeLessThan(200);
+		}
+	});
+
+	it('the card’s highlight is true in both themes and with a wallpaper, and does not call Home “one column”', () => {
+		const h = highlights.find((x) => x.title === 'A plain countdown again');
+		expect(h?.text).toBe(
+			'The big countdown has plain numbers again, and on a big screen it sits under the title.'
+		);
+		// The page has a second column (Today and Coming up) on a big screen; only the top of Home is one column.
+		expect(spoken).not.toMatch(/(?<!top of )Home is one column/);
+		expect(items.some((i) => i.startsWith('<b>The top of Home is one column again.</b>'))).toBe(
+			true
+		);
+		expect(items.some((i) => i.startsWith('<b>Home is one column'))).toBe(false);
+	});
+
+	it('says the top of Home is one column again, and that this replaces the 2.3 look without editing the 2.3 note', () => {
+		const top =
+			items.find((i) => i.startsWith('<b>The top of Home is one column again.</b>')) ?? '';
+		expect(top).toContain('the title, the countdown and the day bar stack in one column');
 		const html = items.find((i) => i.startsWith('<b>This replaces the 2.3 look.</b>')) ?? '';
 		expect(html).toContain('tinted glass digits');
 		expect(html).toContain('beside it');
@@ -385,6 +478,18 @@ describe('the way it is written', () => {
 		);
 	});
 
+	it('the header of changelog.js lists every tag the update log uses, so the next author is told the truth', () => {
+		const header = read('./changelog.js').split('export const APP_VERSION')[0];
+		const used = new Set(
+			CHANGELOG.flatMap((e) => e.items ?? [])
+				.join('\n')
+				.match(/<[a-z0-9]+/gi)
+				?.map((t) => t.slice(1).toLowerCase())
+		);
+		for (const t of used) expect(header, `<${t}>`).toContain(`<${t}>`);
+		expect(header).toContain('addr');
+	});
+
 	it('keeps the sentences short enough for a 12 year old to read', () => {
 		for (const sentence of spoken.split(/(?<=[.!?:])\s+/))
 			expect(sentence.trim().split(/\s+/).length, sentence).toBeLessThanOrEqual(45);
@@ -415,6 +520,14 @@ describe('the docs say the same thing', () => {
 		expect(readme).toContain(`https://${OLD_ADDRESS}`);
 		expect(readme).toContain('is **on hold**');
 		expect(readme).toContain('builds only for Cloudflare');
+	});
+
+	it('the README says one condition for turning counting on, not two', () => {
+		expect(readme).toContain(
+			'Turn counting on only after the checks (step 9) pass, and only when you mean to count students.'
+		);
+		expect(readme).not.toContain('only after move day is done');
+		expect(readme).not.toContain('until it happens');
 	});
 
 	it('docs/moving-hosts.md says it in its first lines: both stay up, the bridge is a plan on hold', () => {
