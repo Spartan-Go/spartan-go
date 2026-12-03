@@ -9,6 +9,10 @@
   the pages are prerendered and served as static files, and `src/routes/api/*` run in the Pages Worker
   (`_worker.js`, on Cloudflare's `workerd` runtime). **Cloudflare D1** (a SQLite database) holds the optional usage
   counters (see [Usage counts](usage-counts.md)). Settings are in `wrangler.jsonc` and `_headers`
+- **The old Netlify address** is a second build target of the same code: `DEPLOY_TARGET=netlify` loads
+  `@sveltejs/adapter-netlify` (pinned) instead, and the counters live in Netlify Blobs. Everything that depends on the host sits
+  in `src/lib/server/host/`; the app imports it as `#host` (an entry of `package.json` "imports"; `vite.config.js` points it at
+  the Netlify file for a Netlify build). How to deploy it: [deploying-netlify.md](deploying-netlify.md)
 - **Vitest** for the schedule engine, **ESLint + Prettier** for style
 - **Quicksand and Nunito**, the design system's two variable fonts, bundled with the app (see [Fonts](design-notes.md#fonts))
 
@@ -55,13 +59,17 @@ src/lib/server/     server-only: iCal parsing (the server identifies itself as a
                     district's calendar feed, because the district's website only answers browsers),
                     the free AI provider chain, and the usage counters
                     (stats.js: the rules, pure and tested; statsStore.js: the store interface and D1 on Cloudflare,
-                    statsFileStore.js: files under .stats-dev/ everywhere else; statsService.js: what is written;
-                    statsHttp.js; runtime.js: "am I in the Worker?"; d1Fake.js: a D1 stand-in for tests, real SQLite)
+                    statsBlobsStore.js: Netlify Blobs on the old address, statsFileStore.js: files under .stats-dev/
+                    everywhere else; statsService.js: what is written;
+                    statsHttp.js; runtime.js: "am I in the Worker?"; d1Fake.js: a D1 stand-in for tests, real SQLite).
+                    host/ is the part that depends on where it runs, imported as #host: cloudflare.js (the default)
+                    and netlify.js (with memoryCache.js, the calendar's cache there), the same names in both
 src/lib/guards/     tests that read the code, the CSS and the docs and fail when a promise is broken:
                     chrome.spec.js (the design system's tokens and chrome; ds-tokens-v19.json is its
                     fixture), fonts.spec.js, layout.spec.js, sizes.spec.js, forms-ui.spec.js,
                     adminShell.spec.js (what keeps /admin private), cfConfig.spec.js (the Cloudflare
-                    settings), serviceWorker.spec.js; and the three that guard the repo's public
+                    settings), netlifyConfig.spec.js (the Netlify build's settings) and
+                    deployingNetlify.spec.js (its runbook), serviceWorker.spec.js; and the three that guard the repo's public
                     face: publicDocs.spec.js (links, the README's shape, the folder maps, the credits),
                     publicSafety.spec.js (no home paths, e-mail addresses or keys in any file) and
                     docs.js (the file lists they share)
@@ -70,11 +78,15 @@ src/routes/         Home, /calendar, /settings, /api/{calendar,summary,ask}, /ap
                     and /admin (the owner's dashboard, not linked from the app)
 scripts/            seed-stats.mjs (fake usage counts for trying the dashboard: `npm run stats:seed`),
                     clock-smoke.mjs and layout-smoke.mjs (real-Chrome checks of the countdown and of the desktop layout,
-                    against the production build: `CDP_PORT=9631 node scripts/layout-smoke.mjs http://127.0.0.1:4311`)
+                    against the production build: `CDP_PORT=9631 node scripts/layout-smoke.mjs http://127.0.0.1:4311`),
+                    and the Netlify build's: deploy-target.mjs (which host a build is for), netlify-build.mjs and
+                    netlify-check.mjs (build it and check it before a deploy), css-check.mjs (the glass blur is in the
+                    built CSS) and gates.mjs (every check, for both hosts: `npm run gates`)
 dev-with-keys.js    (at the root) starts the dev server with AI keys from a file of your own, so the AI features work on localhost
 src/lib/assets/fonts/ the two font files; static/licenses/OFL.txt is their licence
 wrangler.jsonc      the Cloudflare Pages settings: project name, compatibility date and flags, the D1 binding STATS_DB
 _headers            response headers for the static files (the service worker, /admin); the adapter adds its own for /_app/
+netlify.toml        the build settings and the same headers for the old Netlify site (used only by a Netlify build)
 migrations/         the D1 table for the usage counters (0001_stats.sql), applied with wrangler
 docs/               guides by audience, starting at docs/README.md: design-deviations.md (every place the app
                     knowingly differs from the design system, with the numbers), privacy.md (for the school's IT

@@ -12,7 +12,7 @@ The app's own code, grouped by job. Tests sit next to the code they test (`*.spe
 | `stats/`      | The optional usage counts: what a count may hold, the privacy words, the dashboard math.                          |
 | `updates/`    | The update log and the rule for the "What's new" card. Add a release note in `changelog.js`.                      |
 | `ai/`         | The Ask prompt and answer checks, shared by the server and the phone.                                             |
-| `server/`     | Code that only runs on the server: calendar, AI, usage counters. The browser can never import from here.          |
+| `server/`     | Server-only code: calendar, AI, usage counters, `host/` (what differs per host). Never in the browser.            |
 | `guards/`     | Tests that read the code, the CSS and the docs and fail when a promise to students is broken.                     |
 | `bridge/`     | Tests for the signpost site in the top-level `bridge/` folder (a plan for later).                                 |
 | `assets/`     | The two font files.                                                                                               |
