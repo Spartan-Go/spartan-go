@@ -42,8 +42,8 @@ describe('docs/deploying-netlify.md: commands the owner pastes', () => {
 		expect(doc).not.toMatch(/netlify-cli(?!@)\b[^\n]*(deploy|login)/);
 	});
 
-	it('every block that deploys sets NETLIFY_SITE first, to a placeholder: the real site id never goes in the repo', () => {
-		expect(doc.match(/^\s*NETLIFY_SITE=PASTE-YOUR-SITE-ID-HERE$/gm)).toHaveLength(2); // the draft and the real deploy
+	it('every block that deploys sets NETLIFY_SITE first, to the site NAME (public in its address): the real site id never goes in the repo', () => {
+		expect(doc.match(/^\s*NETLIFY_SITE=spartan-go$/gm)).toHaveLength(2); // the draft and the real deploy
 		expect(doc).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
 		for (const b of bash.filter((x) => /deploy/.test(x.text)))
 			expect(b.text.indexOf('NETLIFY_SITE='), b.text).toBeGreaterThanOrEqual(0);
@@ -51,13 +51,32 @@ describe('docs/deploying-netlify.md: commands the owner pastes', () => {
 			expect(b.text.indexOf('NETLIFY_SITE='), b.text).toBeLessThan(b.text.indexOf('$NETLIFY_SITE'));
 	});
 
-	it('step 1 says where to find the site id, since the commands carry a placeholder', () => {
+	it('step 1 says what the commands use for the site (its name) and where the id is, in case the name is not accepted', () => {
 		const step1 = flat.slice(flat.indexOf('1. **Once: check'), flat.indexOf('2. **Once: set'));
-		expect(step1).toMatch(/copy \*\*the site's id\*\*/);
+		expect(step1).toContain('The commands below say `spartan-go`');
 		expect(step1).toContain('Project configuration');
-		expect(step1).toMatch(/netlify-cli@[\d.]+ link/);
-		expect(step1).toMatch(/netlify-cli@[\d.]+ status/);
-		expect(step1).toContain('NETLIFY_SITE=PASTE-YOUR-SITE-ID-HERE');
+		expect(step1).toContain('"Project ID"');
+		expect(step1).toContain('Never put an id in a file of this repo');
+		// the old way (a placeholder to paste an id into, and `netlify link`, whose menu the guide never explained) is gone
+		expect(doc).not.toContain('PASTE-YOUR-SITE-ID-HERE');
+		expect(doc).not.toMatch(/netlify-cli@[\d.]+ (link|status)/);
+	});
+
+	it('says that the pinned CLI builds again by itself when it deploys, so step 3 is a rehearsal and the tree must stay clean', () => {
+		const step3 = flat.slice(flat.indexOf('3. **Build it'), flat.indexOf('4. **Make a draft'));
+		const step4 = flat.slice(
+			flat.indexOf('4. **Make a draft'),
+			flat.indexOf('5. **Check the draft')
+		);
+		expect(step3).toContain('This is a rehearsal');
+		expect(step4).toContain('It builds once more before it uploads');
+		expect(step4).toMatch(/runs the same `npm run netlify:build` that `netlify.toml` names/);
+		expect(step4).toContain('`git status --short` must still print nothing');
+	});
+
+	it('names the words the pinned CLI prints, not an older tool’s', () => {
+		expect(doc).toContain('Deployed draft to');
+		expect(doc).not.toContain('Website draft URL');
 	});
 });
 
@@ -108,6 +127,39 @@ describe('docs/deploying-netlify.md: nothing changes the real site before the ex
 		expect(step1).toMatch(/Continuous deployment/);
 		expect(step1).toMatch(/If a repository is linked, stop and ask/);
 		expect(step1.replace(/\s+/g, ' ')).toContain('**Publish deploy**');
+	});
+});
+
+describe('docs/deploying-netlify.md: warnings a first-time deployer needs, in the places they are needed', () => {
+	const stepText = (/** @type {string} */ from, /** @type {string} */ to) =>
+		flat.slice(flat.indexOf(from), flat.indexOf(to));
+
+	it('step 6 tells the owner to answer No if the CLI offers to unlock deployments (that changes a setting of the site)', () => {
+		const step6 = stepText('6. **Publish', '## The way back');
+		expect(step6).toContain('Would you like to unlock deployments');
+		expect(step6).toMatch(/answer \*\*No\*\*/);
+	});
+
+	it('says never to export DEPLOY_TARGET, and that cf:check refuses to go on while it is set', () => {
+		expect(flat).toContain('Do not `export DEPLOY_TARGET` in a terminal.');
+		expect(flat).toContain('`npm run cf:check`');
+		expect(flat).toContain('`unset DEPLOY_TARGET`');
+		expect(read('scripts/cf-check.mjs')).toContain('unset DEPLOY_TARGET');
+	});
+
+	it('says which values of LLM_ALLOW_PAID turn the paid chain on: the same ones the code reads', () => {
+		expect(read('src/lib/server/llm.js')).toContain('/^(1|true|yes)$/i');
+		expect(flat).toContain('it must not be `1`, `true` or `yes`');
+	});
+
+	it('says a draft counts into the same counters as the live site, and that Google keys cannot be got back once deleted', () => {
+		expect(flat).toContain('A draft counts into the same counters as the live site.');
+		expect(flat).toContain('deleting cannot be undone');
+	});
+
+	it('says a full `npm run gates` takes about 20 to 30 minutes, longer on a busy computer, and that `--no-smokes` is the short one', () => {
+		expect(flat).toContain('takes **about 20 to 30 minutes** (longer if the computer is busy');
+		expect(flat).toContain('`npm run gates -- --no-smokes` skips those');
 	});
 });
 
