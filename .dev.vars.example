@@ -1,6 +1,7 @@
 # Copy this file to .dev.vars (git-ignored) to give `npm run cf:dev` and `npm run dev` settings on this computer.
 # Use made-up values here. Real keys go in Cloudflare (Pages > the project > Settings > Variables and Secrets), and, for the
-# old Netlify site, in Netlify (Site configuration > Environment variables, scope Functions): the names are the same on both.
+# old Netlify site, in Netlify (Project configuration > Environment variables, scope Functions; older screens: Site configuration):
+# the names are the same on both.
 #
 # The AI key. Without one, Ask and the daily briefing answer 503 and the app falls back to its own answers.
 # ZHIPU_API_KEY=your-glm-key

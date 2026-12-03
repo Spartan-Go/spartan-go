@@ -593,6 +593,23 @@ describe('the runbook can be followed from the merged repo', () => {
 		expect(step3).toMatch(/`\/admin`.*write the numbers down/s); // counting at the old address, read before it is gone
 	});
 
+	it('says the commit behind the tag is only on the owner’s computer, and never to push the tag (that would publish the old history)', () => {
+		const step3 = section('**3. Keep the old site exactly as it is', '**4. Build the bridge.**');
+		const flatStep3 = step3.replace(/\s+/g, ' ');
+		expect(flatStep3).toContain("That commit is only on the owner's own computer.");
+		expect(flatStep3).toContain('It is not in the public GitHub history');
+		expect(flatStep3).toContain('A fresh clone says `unknown revision`');
+		expect(flatStep3).toMatch(/do not `git push` it/);
+		expect(flatBridge).toContain('never push the tag');
+		const undo = section('## Undoing it (step 8)', '## After it is stable');
+		expect(undo.replace(/\s+/g, ' ')).toContain('only on the computer that has the tag');
+		// nothing may tell the owner to push it, or to push all tags
+		for (const t of [flat, flatReadme, flatBridge])
+			expect(t).not.toMatch(
+				/git push (origin )?(netlify-last|--tags|--follow-tags)|push the tag too/
+			);
+	});
+
 	it('the commands in the guide and the README paste as they are: no <placeholder> in a code block', () => {
 		for (const [name, t] of [
 			['guide', doc],

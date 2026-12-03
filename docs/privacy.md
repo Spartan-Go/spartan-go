@@ -2,7 +2,7 @@
 
 For the school's IT team, parents and students. Written in plain English, and checked against the code:
 the sentences marked as "what the app shows" are the same ones the Settings screen shows, and a test fails if
-this page and the screen stop matching. Last updated 30 November 2026 (the app now has two addresses, and both stay up), app version 2.4.
+this page and the screen stop matching. Last updated 2 December 2026 (the app now has two addresses, and both stay up), app version 2.4.
 
 Spartan Go is a student-made bell-schedule app for La Cañada High School. It is **not an official school app**.
 It has no accounts and no sign-in. It does not use student records, and nothing in it comes from the school's
@@ -240,8 +240,8 @@ Counting ships **OFF**. In Cloudflare, Workers & Pages → the project → Setti
 | `STATS_ENABLED` | `1` turns counting on. Anything else (or not set) means off.                       |
 | `STATS_KEY`     | The dashboard key, at least 16 characters. Make it long and random (for example `openssl rand -hex 24`). Without it, or with a shorter one, the summary cannot be read. |
 
-On the old Netlify address the same two names are set as environment variables of the site (Site configuration, Environment
-variables, scope Functions), and Netlify, too, applies a new value to the next deploy. Setting them on one address does nothing
+On the old Netlify address the same two names are set as environment variables of the site (Project configuration, Environment
+variables, scope Functions; older screens: Site configuration), and Netlify, too, applies a new value to the next deploy. Setting them on one address does nothing
 for the other: counting can be on at one address and off at the other.
 
 Then deploy again: Cloudflare Pages applies new variables and secrets to the next deployment, not to the one already live. To turn counting off, set `STATS_ENABLED` to anything
@@ -250,6 +250,10 @@ right now." The counters already stored stay, and can still be read with the key
 If counting is on but the database is not connected to the project, the three stats addresses answer 503 and nothing is
 stored or counted anywhere else. (On the old Netlify address, a counting setting that cannot reach Blobs makes a count fail with
 a plain 500, and the server's log says only the kind of error; nothing is kept in any other place there either.)
+
+To empty the counters of the old Netlify address, delete the store named `stats` on the site's Blobs page in Netlify (it holds only
+these counters; this was not tried here, like the rest of Netlify's screens). Counting starts again from zero, and the next count
+makes the store again. Turn counting off first, as above, or new counts arrive at once.
 
 While off, the server answers every count with an empty 204 reply and does not read it or keep it.
 
@@ -300,8 +304,8 @@ The **Share** card in Settings can make a link containing the student's settings
 is made and kept on the phone. Everything in it is kept after a `#` in the address, and a browser never sends the part after a
 `#` to a website, so when a friend opens a new link its contents are not sent to the app's server. Links made before version
 2.2 kept it after a `?` instead, and a browser does send that: when a friend opens one of those, the whole link, including the
-class names, rooms and teachers inside it, is sent to the website host like any web address, and Cloudflare's own records can
-keep it. The app still opens those older links. If the student sends a link to a friend, that is the student's own choice, and
+class names, rooms and teachers inside it, is sent to the website host like any web address, and that host's own records
+(Cloudflare's, or Netlify's at the old address) can keep it. The app still opens those older links. If the student sends a link to a friend, that is the student's own choice, and
 anyone who has the link can read what is in it.
 
 ### Two web addresses
@@ -381,8 +385,8 @@ The app is served from two addresses, each by a different host, from the same co
 - **Two addresses, two sets of counters.** Each address counts only the phones that used it, in its own store, and has its own
   dashboard at `/admin`. They are not copied between hosts and are never added together, so a student who uses both is counted
   on both. They are switched on and off separately.
-- **The old address.** The old address (`spartan-go.netlify.app`) is the previous host, Netlify, still serving the app (version
-  2.3 at the time of writing, until it gets an update) with its own counters kept in Netlify. It stays up, and the owner has said
+- **The old address.** The old address (`spartan-go.netlify.app`) is the previous host, Netlify, still serving the app with its own
+  counters kept in Netlify. It stays up, and the owner has said
   it will keep getting updates for the next few months. The two addresses are separate: the old counters are not copied to
   Cloudflare, the new ones are not copied to Netlify, and a count made at one address is never added to the other's. If counting
   is on at both, a student who uses both is counted at both. Netlify, like Cloudflare, sees the address a device asks for and the

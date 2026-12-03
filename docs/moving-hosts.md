@@ -2,8 +2,8 @@
 
 > **Status, 30 November 2026: ON HOLD.** The owner chose to keep **both addresses up** for now: the new address
 > `https://spartan-go.pages.dev` and the old one `https://spartan-go.netlify.app`, and both will keep getting updates for the
-> next few months. So the bridge below is a **plan for later**, not what is happening. The old address still serves the full
-> app (version 2.3), and nothing here is switched on. Settings move only when a student uses the Share card's link on their own
+> next few months. So the bridge below is a **plan for later**, not what is happening. The old address serves the full
+> app, and nothing here is switched on. Settings move only when a student uses the Share card's link on their own
 > (the 2.4 update log has the steps). One thing is not built yet: any way to type or paste a share
 > link into the app (a student has to change the start of the link by hand). The old address can be updated from this same code
 > ([deploying-netlify.md](deploying-netlify.md)). Use this guide only if the owner decides to move everyone to the new address.
@@ -221,18 +221,22 @@ tail running (it says what to watch). The bridge is the "we moved" note, so ther
 site has its day, prepare the way back, because after step 6 the old app is no longer on the old address and "Undoing it"
 needs these:
 
-- **Tag the old app in git**, before you merge the move into `main` (it also works after the merge: `57d859c` stays in the history):
+- **Tag the old app in git**, before you merge the move into `main` (it also works after the merge):
 
   ```bash
   git tag netlify-last 57d859c
   git tag --list netlify-last        # must print: netlify-last
   ```
 
-  `57d859c` is the newest commit that builds the old app exactly as it is live on Netlify now. (The merged repo builds a newer
-  version of the app for Netlify with `DEPLOY_TARGET=netlify`, see [deploying-netlify.md](deploying-netlify.md), and its plain
-  `npm run build` is the Cloudflare one: neither makes the app students have today.) When this was written the live Netlify site was
-  built from commit `075e021`; `57d859c` adds two small fixes on top of it, both checked and neither deployed. If you push to
-  GitHub, push the tag too (`git push origin netlify-last`), or it stays on this computer.
+  `57d859c` is the newest commit of the old app (version 2.3), the one built for Netlify before the move. The merged repo builds a
+  newer version for Netlify with `DEPLOY_TARGET=netlify` (see [deploying-netlify.md](deploying-netlify.md)), and its plain
+  `npm run build` is the Cloudflare one: neither makes the old app. (When this was written the live Netlify site was built from
+  commit `075e021`; `57d859c` adds two small fixes on top of it, both checked and neither deployed.)
+
+  **That commit is only on the owner's own computer.** It is not in the public GitHub history, so `git tag` works only in the
+  folder that still has the old branches. A fresh clone says `unknown revision`: then the **Publish deploy** way back (below) is the
+  one to use. **Keep the tag on this computer and do not `git push` it:** it points at the old history, and pushing it would
+  publish the old commits it stands on, which are deliberately not in the public history.
 - **Write down which deploy is live on Netlify**: open the site, then Deploys, and note the one marked as published (its date
   and time). Open the menu of an older deploy and check that it offers **Publish deploy**: that is the one-click way back.
 - **If you ever turned counting on at the old address**, open its `/admin` now and write the numbers down. After step 6 that
@@ -253,8 +257,8 @@ Netlify tool may pick it up when it is run from there. If it were uploaded next 
 answering paths such as `/calendar` and `/api/calendar`, and the bridge would never be shown for them. A copy of
 `bridge-dist` in an empty folder outside the repo has none of that.
 
-Log in to Netlify once (it opens your browser): `npx --yes netlify-cli login`. The site id is on Netlify under Site
-configuration, then Site details ("Site ID"). It is also in `.netlify/state.json` in the repo folder (`siteId`). Replace
+Log in to Netlify once (it opens your browser): `npx --yes netlify-cli login`. The site id is on Netlify under Project
+configuration, then General, Project details ("Project ID"; older screens: Site configuration, Site details, "Site ID"). It is also in `.netlify/state.json` in the repo folder (`siteId`). Replace
 `PASTE-THE-SITE-ID-HERE` below with it (no brackets, no quotes; if you forget, Netlify says it cannot find that site and
 nothing is deployed):
 
@@ -368,8 +372,8 @@ wrote down in step 3 (the one that was live before the bridge), open it and choo
 the files and server functions students had. Netlify normally keeps its earlier deploys, but this was not tried here, which is
 why step 3 asks you to check now that **Publish deploy** is offered.
 
-**Or build it again from the tag.** The merged repo builds a newer app for Netlify (`npm run netlify:build`), not the one students
-had, so do not run the old command from it. The old app is in git
+**Or build it again from the tag** (only on the computer that has the tag: see step 3). The merged repo builds a newer app for
+Netlify (`npm run netlify:build`), not the one students had, so do not run the old command from it. The old app is in git
 under the tag `netlify-last` (step 3). Build it from there, in a separate folder, so your current folder is not touched and no
 old build leftovers can be uploaded:
 
@@ -399,7 +403,7 @@ address opens the app. When you are done with the extra folder: `cd` back to the
 
 A week or more after move day, when you are sure you will not put the old app back (it needs its secrets if you do):
 
-1. **Delete the old secrets in Netlify** (Site configuration, then Environment variables): `GOOGLE_API_KEY`, `GEMINI_API_KEY`
+1. **Delete the old secrets in Netlify** (Project configuration, then Environment variables; older screens: Site configuration): `GOOGLE_API_KEY`, `GEMINI_API_KEY`
    and the other keys the old app used. The new site has its own, set in Cloudflare.
 2. **Delete any leftover Google or Gemini keys at Google.** Deleting a key in Netlify only removes Netlify's copy; the key itself
    keeps working for anyone who has it until you delete it where you made it (Google AI Studio's API keys page, or Google Cloud's

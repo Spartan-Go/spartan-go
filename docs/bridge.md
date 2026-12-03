@@ -4,7 +4,7 @@
 
 Live at **two addresses, and both stay up**: the new address, `https://spartan-go.pages.dev` (Cloudflare Pages: this repo, see
 [Deploy on Cloudflare Pages](deploying-cloudflare.md); the project name is `name` in `wrangler.jsonc`), and the old address,
-`https://spartan-go.netlify.app` (Netlify, still the 2.3 app). The owner decided that both stay up and both keep getting
+`https://spartan-go.netlify.app` (Netlify). The owner decided that both stay up and both keep getting
 updates for the next few months, and the 2.4 release note tells students so. A phone keeps its saved data apart for each
 address, so nothing moves by itself: a student uses Settings, Copy share link at the old address and opens that link at the new
 one (the 2.4 update log has the steps; what comes over and what stays behind is listed there and in `docs/privacy.md`).
@@ -63,7 +63,7 @@ Pages](deploying-cloudflare.md#first-deploy-on-cloudflare-pages)) and how to und
   Cloudflare (step 6 of [First deploy on Cloudflare Pages](deploying-cloudflare.md#first-deploy-on-cloudflare-pages)). The old ones can be deleted from Netlify once you are happy and sure you will not put the old app back.
   Deleting a Google key there does **not** cancel it at Google: delete any leftover Google or Gemini key at Google as well
   (`docs/moving-hosts.md`, "After it is stable").
-- **The way back is prepared before the move.** Tag the last commit that builds for Netlify (`git tag netlify-last 57d859c`)
-  and write down which deploy is live on the old Netlify site; the guide's "Undoing it" uses both. The merged repo builds a
-  newer version of the app for Netlify (`DEPLOY_TARGET=netlify`), not the one that is live there now: the tag is how you get
-  that one back.
+- **The way back is prepared before the move.** Tag the last commit of the old app (`git tag netlify-last 57d859c`, on the owner's
+  own computer: that commit is not in the public history, so never push the tag) and write down which deploy is live on the old
+  Netlify site; the guide's "Undoing it" uses both. The merged repo builds a newer version of the app for Netlify
+  (`DEPLOY_TARGET=netlify`), not the old one: the tag is how you get the old one back.
