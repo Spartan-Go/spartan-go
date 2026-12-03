@@ -43,9 +43,15 @@ const ALSO_READ = [
 /** Every file of the family, one string. For checks of structure ("more than 5 code blocks") and of where a sentence is. */
 export const familyText = () => README_FAMILY.map(readRepo).join('\n');
 
-/** The family plus every page in ALSO_READ that exists. Only for "never says X" checks: a phrase must not creep in anywhere. */
-export const allDocsText = () =>
+/**
+ * The family plus every page in ALSO_READ that exists. Only for "never says X" checks: a phrase must not creep in anywhere.
+ * `except` leaves pages out, for a check that does not apply to them (the runbook for the old Netlify site is about Netlify
+ * from its first line, so a check that "Netlify is only ever called old" skips it and pins its title instead).
+ * @param {string[]} [except] repo-relative paths
+ */
+export const allDocsText = (except = []) =>
 	[...README_FAMILY, ...ALSO_READ.filter((f) => existsSync(path.join(root, f)))]
+		.filter((f) => !except.includes(f))
 		.map(readRepo)
 		.join('\n');
 

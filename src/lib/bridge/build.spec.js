@@ -576,8 +576,12 @@ describe('the runbook can be followed from the merged repo', () => {
 		expect(undo).not.toMatch(/safe command from the README/);
 		expect(undo).not.toMatch(/from the repo folder on the\s+branch/);
 		expect(readme).not.toMatch(/^## Deploy\s*$/m); // there is no such section to point at
-		expect(readme).not.toMatch(/netlify-cli deploy/); // and the README does not give a command that needs a netlify.toml that is gone
-		expect(existsSync(path.join(ROOT, 'netlify.toml'))).toBe(false);
+		// Since the owner decided (2026-11-29) that the old site keeps getting updates, the repo builds for it again: netlify.toml is
+		// back, and docs/deploying-netlify.md (not the README) gives the deploy commands, draft first and --prod on its own.
+		expect(existsSync(path.join(ROOT, 'netlify.toml'))).toBe(true);
+		expect(readRepo('README.md')).toContain('(docs/deploying-netlify.md)'); // the one pointer the README keeps
+		const runbook = readFileSync(path.join(ROOT, 'docs/deploying-netlify.md'), 'utf8');
+		expect(runbook).toMatch(/netlify-cli@[\d.]+ deploy --dir build --site "\$NETLIFY_SITE"/);
 	});
 
 	it('the tag it needs is made in step 3, with the same name and commit everywhere', () => {

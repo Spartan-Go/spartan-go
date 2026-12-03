@@ -520,7 +520,12 @@ describe('the docs say the same thing', () => {
 		expect(readme).toContain(`https://${NEW_ADDRESS}`);
 		expect(readme).toContain(`https://${OLD_ADDRESS}`);
 		expect(readme).toContain('is **on hold**');
-		expect(readme).toContain('builds only for Cloudflare');
+		// (it used to say "builds only for Cloudflare": the same code now also builds for the old address, and the README points at how)
+		expect(readme.replace(/\s+/g, ' ')).toContain(
+			'The same code also builds for the old address (`DEPLOY_TARGET=netlify`)'
+		);
+		expect(readme).toContain('docs/deploying-netlify.md');
+		expect(readme).not.toContain('builds only for Cloudflare');
 	});
 
 	it('the deploy guide says one condition for turning counting on, not two', () => {

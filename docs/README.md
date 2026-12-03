@@ -46,6 +46,7 @@ Most guides start by saying who they are for. Pick the row that sounds like you.
 | Guide                                              | What is in it                                                                         | Status  |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------- | ------- |
 | [deploying-cloudflare.md](deploying-cloudflare.md) | First deploy, the checklist after every deploy, free-plan limits, a custom domain     | Current |
+| [deploying-netlify.md](deploying-netlify.md)       | The old address: build, draft, check, publish, and the way back                       | Current |
 | [owner-dashboard.md](owner-dashboard.md)           | The private `/admin` dashboard for the usage counts, and how to try it with fake data | Current |
 | [bridge.md](bridge.md)                             | The plan to move everyone to one address (the "bridge"), in short                     | On hold |
 | [moving-hosts.md](moving-hosts.md)                 | The move-day checklist, step by step, and how to undo it                              | On hold |

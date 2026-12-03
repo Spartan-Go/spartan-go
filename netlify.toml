@@ -1,0 +1,46 @@
+# Spartan Go on the OLD Netlify site (spartan-go.netlify.app), built from the same code as the Cloudflare site.
+# `npm run netlify:build` builds for Netlify (DEPLOY_TARGET=netlify, see vite.config.js) with @sveltejs/adapter-netlify:
+# the pages go to build/, and the /api routes become ONE Netlify function that the adapter writes to .netlify/v1/.
+# Nothing here deploys anything. docs/deploying-netlify.md says how the owner does that.
+#
+# There is no [functions] section on purpose: the adapter registers its function itself (.netlify/v1/functions), and
+# the old site ran this way. Adding a functions folder or a bundler setting here could pick up a stale copy.
+[build]
+  command = "npm run netlify:build"
+  publish = "build"
+
+[build.environment]
+  NODE_VERSION = "24"
+  # So a build on Netlify's own machines is for Netlify even if the command above is changed in the site's settings.
+  DEPLOY_TARGET = "netlify"
+
+# The headers below are the same as the ones in _headers (which the adapter also copies into build/), and a test
+# (src/lib/guards/netlifyConfig.spec.js) fails if the two files disagree. Edit both together. The names are spelled exactly
+# as in _headers: Netlify warns when the same address gets one header twice in different letter cases. (It still prints one
+# harmless warning about the adapter's own lowercase rule for /_app/immutable/, which is on another address.)
+#
+# Fonts (Quicksand and Nunito) need no rule here. Vite hashes them into /_app/immutable/assets/, and the Netlify
+# adapter already serves everything under /_app/immutable/ as "public, immutable, max-age=31536000" (it writes that
+# rule into .netlify/v1/config.json at build). A hashed name makes a year-long cache safe: a new font file has a new
+# name. They are same-origin, so no CORS header, and there is no Content-Security-Policy here to widen with a font-src.
+# static/serviceWorker.js keeps them for offline use.
+
+# The worker must always be re-checked, or installed copies can sit on an old one.
+[[headers]]
+  for = "/serviceWorker.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+# The owner's dashboard page (/admin): out of search results and never kept by a browser or a proxy. The page also
+# says noindex itself; this header covers a crawler that does not run scripts. The page holds no data and no key.
+[[headers]]
+  for = "/admin"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-store"
+
+[[headers]]
+  for = "/admin/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-store"

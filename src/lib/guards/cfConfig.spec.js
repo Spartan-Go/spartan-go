@@ -197,6 +197,21 @@ describe('npm run cf:check', () => {
 		expect(r.status, r.stderr).toBe(0);
 	});
 
+	it('refuses to run in a terminal where DEPLOY_TARGET says netlify (the build would not be the Cloudflare one, and an old one would be uploaded)', () => {
+		const file = path.join(root, 'wrangler.jsonc');
+		const run = (/** @type {string | undefined} */ target) =>
+			spawnSync(process.execPath, [script, file], {
+				encoding: 'utf8',
+				env: { ...process.env, DEPLOY_TARGET: target }
+			});
+		const bad = run('netlify');
+		expect(bad.status).toBe(1);
+		expect(bad.stderr).toContain('DEPLOY_TARGET is "netlify"');
+		expect(bad.stderr).toContain('unset DEPLOY_TARGET');
+		for (const fine of [undefined, '', 'cloudflare', ' Cloudflare '])
+			expect(run(fine).stderr, String(fine)).not.toContain('DEPLOY_TARGET');
+	});
+
 	it('refuses a config with no project name', () => {
 		expect(check('{ "d1_databases": [] }').status).toBe(1);
 	});
@@ -206,7 +221,9 @@ describe('the move: the config, the bridge and every doc agree', () => {
 	const cfg = jsonc(read('wrangler.jsonc'));
 	const bridge = JSON.parse(read('bridge/config.json'));
 	const guide = read('docs/moving-hosts.md');
-	const readme = allDocsText(); // only the 'mentions Netlify only as OLD' check reads this: a negative pin
+	// only the 'mentions Netlify only as OLD' check reads this: a negative pin. The Netlify runbook is about the old site from its
+	// title on (deployingNetlify.spec.js pins that), so it is the one page that is left out.
+	const readme = allDocsText(['docs/deploying-netlify.md']);
 	const deploy = read('docs/deploying-cloudflare.md');
 	const address = `https://${cfg.name}.pages.dev`;
 

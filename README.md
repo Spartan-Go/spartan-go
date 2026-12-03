@@ -68,13 +68,14 @@ static/           icons, manifest and the service worker (offline support)
 bridge/           the signpost site for the old address (on hold)
 migrations/       the database table for the optional usage counts
 dev-with-keys.js  optional: starts the dev server with AI keys from a file of your own
+netlify.toml      build settings for the old Netlify address (read only by a Netlify build)
 ```
 
 Each folder in `src/lib` has a one-line job, and tests sit next to the code they test (`*.spec.js`). The long version, with every file, is in [docs/architecture.md](docs/architecture.md).
 
 ## Where it runs
 
-Spartan Go lives at **two addresses, and both stay up**: the new address, <https://spartan-go.pages.dev> (Cloudflare Pages: this repo), and the old address, <https://spartan-go.netlify.app> (Netlify). Today this repo builds only for Cloudflare.
+Spartan Go lives at **two addresses, and both stay up**: the new address, <https://spartan-go.pages.dev> (Cloudflare Pages: this repo), and the old address, <https://spartan-go.netlify.app> (Netlify). The same code also builds for the old address (`DEPLOY_TARGET=netlify`), so an update can be put on both: how, step by step, is in [`docs/deploying-netlify.md`](docs/deploying-netlify.md).
 
 A phone keeps its saved data apart for each address, so a student moves settings with Settings, Copy share link. A plan to move everyone to one address (the "bridge") is **on hold**: see [docs/bridge.md](docs/bridge.md).
 

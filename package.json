@@ -21,7 +21,11 @@
 		"cf:deploy": "npm run cf:check && npm run build && wrangler pages deploy --branch main",
 		"bridge:build": "node scripts/build-bridge.mjs",
 		"bridge:e2e": "node scripts/bridge-e2e.mjs",
-		"bridge:e2e:pages": "node scripts/bridge-e2e.mjs --new=pages"
+		"bridge:e2e:pages": "node scripts/bridge-e2e.mjs --new=pages",
+		"netlify:build": "node scripts/netlify-build.mjs",
+		"netlify:check": "node scripts/netlify-check.mjs",
+		"css:check": "node scripts/css-check.mjs",
+		"gates": "node scripts/gates.mjs"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
