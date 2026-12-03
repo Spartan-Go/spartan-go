@@ -9,7 +9,7 @@ updates for the next few months, and the 2.4 release note tells students so. A p
 address, so nothing moves by itself: a student uses Settings, Copy share link at the old address and opens that link at the new
 one (the 2.4 update log has the steps; what comes over and what stays behind is listed there and in `docs/privacy.md`).
 
-The bridge (see "Moving to a new address (the bridge)") is **on hold**, a plan for later. The same code also builds for the old address (`DEPLOY_TARGET=netlify`), so an update can be put on both: how, step by step, is in [`deploying-netlify.md`](deploying-netlify.md).
+The bridge (see "Moving to a new address (the bridge)") is **on hold**, a plan for later. The same code also builds for the old address (`DEPLOY_TARGET=netlify`), so an update can go to both: the steps are in [`deploying-netlify.md`](deploying-netlify.md).
 
 ## Moving to a new address (the bridge)
 

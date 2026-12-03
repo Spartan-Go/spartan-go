@@ -30,6 +30,10 @@ Students already have data saved and the app installed, so these stay fixed:
   project name (`name` in `wrangler.jsonc`) is the web address and cannot be renamed; `_headers` stays in the project root (the
   adapter refuses one in `static/`) and `_routes.json` is never written by hand (the adapter makes it); the D1 binding is
   named `STATS_DB` (the code looks for exactly that); Cloudflare Web Analytics stays off (`docs/privacy.md` says so)
+- the old Netlify address is built from the same code as Cloudflare: `DEPLOY_TARGET` is `cloudflare` unless it says `netlify`
+  and `npm run build` stays the Cloudflare build; `@sveltejs/adapter-netlify` stays pinned at 7.0.1; `netlify.toml` and `_headers`
+  say the same about headers; only `src/lib/server/host/` touches a host's own services. The full list is in
+  [deploying-netlify.md](deploying-netlify.md#rules-that-must-not-change)
 - no `vars` and no key in `wrangler.jsonc` (it is committed): every setting is a Pages secret, so counting ships off
 - the AI chain stays free-only: GLM is the only online provider, `LLM_ALLOW_PAID` stays off, Gemini stays removed
 - the two fonts are served from the app itself: no Google Fonts or other host, because `docs/privacy.md` says nothing

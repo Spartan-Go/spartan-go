@@ -24,8 +24,8 @@ const entries = (rel) => {
 const MARKDOWN = repoTextFiles().filter((f) => f.endsWith('.md'));
 /** The pages that describe the app as it is now: the historical notes under docs/archive/ are not held to this. */
 const LIVE_MARKDOWN = MARKDOWN.filter((f) => !f.startsWith('docs/archive/'));
-/** The most lines the README may have: about one screen and a half of reading. */
-const README_MAX_LINES = 130;
+/** The most lines the README may have: about one screen and a half of reading (it is 111 now, so there is little room to grow). */
+const README_MAX_LINES = 115;
 
 /** The ids GitHub gives the headings of a page (what a #anchor link must match). @param {string} text */
 function anchorsOf(text) {

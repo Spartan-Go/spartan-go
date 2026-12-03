@@ -58,3 +58,29 @@ describe('the pages that talk about the old address: their Netlify facts match t
 		}
 	});
 });
+
+describe('the short pages that point at the Netlify build agree with the runbook', () => {
+	it('every page that says how long `npm run gates` takes says 20 to 30 minutes', () => {
+		for (const f of ['docs/deploying-netlify.md', 'docs/development.md', 'scripts/README.md']) {
+			const text = flatOf(f);
+			expect(text, f).toContain('20 to 30 minutes');
+			expect(text, f).not.toContain('15 to 20');
+		}
+	});
+
+	it('the README and scripts/README.md name the new files, in one line each', () => {
+		expect(read('README.md')).toMatch(
+			/^netlify\.toml {6}build settings for the old Netlify address/m
+		);
+		const scripts = read('scripts/README.md');
+		expect(scripts).toMatch(/\| `gates\.mjs` +\| `npm run gates` +\| Every check for both hosts/);
+		expect(scripts).toContain('`DEPLOY_TARGET=netlify` left over');
+	});
+
+	it('docs/contracts.md lists the hosting rules and points at the runbook for the full list', () => {
+		const contracts = flatOf('docs/contracts.md');
+		expect(contracts).toContain('`@sveltejs/adapter-netlify` stays pinned at 7.0.1');
+		expect(contracts).toContain('(deploying-netlify.md#rules-that-must-not-change)');
+		expect(flatOf('docs/deploying-netlify.md')).toContain('## Rules that must not change');
+	});
+});

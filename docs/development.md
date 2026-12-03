@@ -48,7 +48,7 @@ run it again.
 | `npm run netlify:build`    | Builds for the OLD Netlify address (`DEPLOY_TARGET=netlify`) into `build/` and `.netlify/`, then checks the result. Uploads nothing        |
 | `npm run netlify:check`    | Reads `netlify.toml`, `build/` and `.netlify/` and says in plain words if a Netlify build is not ready. Reads only                        |
 | `npm run css:check`        | Counts `backdrop-filter` in the built CSS of a folder: `npm run css:check -- .svelte-kit/cloudflare` (7 prefixed, 7 plain)                 |
-| `npm run gates`            | Every check for BOTH hosts: type-check, lint, all tests, both builds, both browser checks (15 to 20 minutes). Deploys nothing              |
+| `npm run gates`            | Every check for BOTH hosts: type-check, lint, all tests, both builds, both browser checks (20 to 30 minutes). Deploys nothing              |
 | `npm run bridge:build`     | Builds the signpost site for the OLD address into `bridge-dist/` (not in git). Deploys nothing (see [bridge.md](bridge.md))            |
 | `npm run bridge:e2e`       | Tests the move in a real Chrome: the old address (the signpost) and the new one (`vite preview`). Run `npm run build` first               |
 | `npm run bridge:e2e:pages` | The same test with the new address on the Pages runtime itself (`wrangler pages dev`, local D1). No Cloudflare account is used            |

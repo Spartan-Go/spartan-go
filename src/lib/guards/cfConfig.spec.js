@@ -329,7 +329,7 @@ describe('the move: the config, the bridge and every doc agree', () => {
 		])
 			expect(pages.match(stale)?.[0], `a page still says: ${stale}`).toBeUndefined();
 		const sentence =
-			'The same code also builds for the old address (`DEPLOY_TARGET=netlify`), so an update can be put on both: how, step by step, is in';
+			'The same code also builds for the old address (`DEPLOY_TARGET=netlify`), so an update can go to both: the steps are in';
 		expect(read('README.md').replace(/\s+/g, ' ')).toContain(
 			sentence + ' [`docs/deploying-netlify.md`](docs/deploying-netlify.md).'
 		);
