@@ -9,10 +9,7 @@ updates for the next few months, and the 2.4 release note tells students so. A p
 address, so nothing moves by itself: a student uses Settings, Copy share link at the old address and opens that link at the new
 one (the 2.4 update log has the steps; what comes over and what stays behind is listed there and in `docs/privacy.md`).
 
-The
-bridge (see "Moving to a new address (the bridge)") is **on hold**, a plan for later. **Today this repo builds only for
-Cloudflare**: a Netlify build of this code does not exist (the Netlify adapter and `netlify.toml` are gone), so putting an
-update on the old address is separate work that is not done yet.
+The bridge (see "Moving to a new address (the bridge)") is **on hold**, a plan for later. The same code also builds for the old address (`DEPLOY_TARGET=netlify`), so an update can be put on both: how, step by step, is in [`deploying-netlify.md`](deploying-netlify.md).
 
 ## Moving to a new address (the bridge)
 
@@ -20,9 +17,10 @@ update on the old address is separate work that is not done yet.
 next few months), so the bridge below is a plan for later and nothing in this section is in use. `docs/moving-hosts.md` says the
 same in its first lines. The text below describes what the bridge would do if the owner switches it on.
 
-The app used to be served by Netlify (the **old address**, `spartan-go.netlify.app`, with `@sveltejs/adapter-netlify`, usage
-counters in Netlify Blobs and a `netlify.toml`). All three are gone from this repo; the history still has them (`git log`
-before the move). The app now lives on Cloudflare Pages (the **new address**: [Deploy on Cloudflare Pages](deploying-cloudflare.md)).
+The app used to be served only by Netlify (the **old address**, `spartan-go.netlify.app`, with `@sveltejs/adapter-netlify`, usage
+counters in Netlify Blobs and a `netlify.toml`). The move to Cloudflare Pages (the **new address**:
+[Deploy on Cloudflare Pages](deploying-cloudflare.md)) took all three out of the repo for a while; they are back as a second build
+target, `DEPLOY_TARGET=netlify` ([deploying-netlify.md](deploying-netlify.md)).
 
 A browser ties a student's saved settings to one web address, so a new address starts empty, even on the same phone.
 `bridge/` is the answer: a tiny static site that **replaces the app on the old Netlify address** on move day. It sends students
@@ -66,5 +64,6 @@ Pages](deploying-cloudflare.md#first-deploy-on-cloudflare-pages)) and how to und
   Deleting a Google key there does **not** cancel it at Google: delete any leftover Google or Gemini key at Google as well
   (`docs/moving-hosts.md`, "After it is stable").
 - **The way back is prepared before the move.** Tag the last commit that builds for Netlify (`git tag netlify-last 57d859c`)
-  and write down which deploy is live on the old Netlify site; the guide's "Undoing it" uses both. The merged repo cannot
-  build the old app by itself: its `netlify.toml` and Netlify adapter are gone.
+  and write down which deploy is live on the old Netlify site; the guide's "Undoing it" uses both. The merged repo builds a
+  newer version of the app for Netlify (`DEPLOY_TARGET=netlify`), not the one that is live there now: the tag is how you get
+  that one back.

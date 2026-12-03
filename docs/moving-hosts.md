@@ -4,10 +4,9 @@
 > `https://spartan-go.pages.dev` and the old one `https://spartan-go.netlify.app`, and both will keep getting updates for the
 > next few months. So the bridge below is a **plan for later**, not what is happening. The old address still serves the full
 > app (version 2.3), and nothing here is switched on. Settings move only when a student uses the Share card's link on their own
-> (the 2.4 update log has the steps). Two things are not built yet: a Netlify build of the current code (this repo builds only
-> for Cloudflare now, because the Netlify adapter and `netlify.toml` were removed in the move, so updating the old address is
-> separate work), and any way to type or paste a share link into the app (a student has to change the start of the link by
-> hand). Use this guide only if the owner decides to move everyone to the new address.
+> (the 2.4 update log has the steps). One thing is not built yet: any way to type or paste a share
+> link into the app (a student has to change the start of the link by hand). The old address can be updated from this same code
+> ([deploying-netlify.md](deploying-netlify.md)). Use this guide only if the owner decides to move everyone to the new address.
 
 For the owner. Written in plain English. It explains what the bridge is, what students see, what comes along and what
 does not, why that is private, the exact steps to switch it on (in order), and how to undo it.
@@ -229,8 +228,9 @@ needs these:
   git tag --list netlify-last        # must print: netlify-last
   ```
 
-  `57d859c` is the newest commit that still builds for Netlify (the merged repo cannot: its `netlify.toml` and the Netlify
-  adapter are gone, and the deploy guide's only "Deploy" is the Cloudflare one). When this was written the live Netlify site was
+  `57d859c` is the newest commit that builds the old app exactly as it is live on Netlify now. (The merged repo builds a newer
+  version of the app for Netlify with `DEPLOY_TARGET=netlify`, see [deploying-netlify.md](deploying-netlify.md), and its plain
+  `npm run build` is the Cloudflare one: neither makes the app students have today.) When this was written the live Netlify site was
   built from commit `075e021`; `57d859c` adds two small fixes on top of it, both checked and neither deployed. If you push to
   GitHub, push the tag too (`git push origin netlify-last`), or it stays on this computer.
 - **Write down which deploy is live on Netlify**: open the site, then Deploys, and note the one marked as published (its date
@@ -368,8 +368,8 @@ wrote down in step 3 (the one that was live before the bridge), open it and choo
 the files and server functions students had. Netlify normally keeps its earlier deploys, but this was not tried here, which is
 why step 3 asks you to check now that **Publish deploy** is offered.
 
-**Or build it again from the tag.** The merged repo cannot build the old app (its `netlify.toml` and the Netlify adapter are gone,
-and the deploy guide's only "Deploy" section is the Cloudflare one), so do not run the old command from it. The old app is in git
+**Or build it again from the tag.** The merged repo builds a newer app for Netlify (`npm run netlify:build`), not the one students
+had, so do not run the old command from it. The old app is in git
 under the tag `netlify-last` (step 3). Build it from there, in a separate folder, so your current folder is not touched and no
 old build leftovers can be uploaded:
 

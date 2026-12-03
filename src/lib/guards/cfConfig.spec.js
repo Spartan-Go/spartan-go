@@ -316,6 +316,28 @@ describe('the move: the config, the bridge and every doc agree', () => {
 		expect(readme).not.toMatch(/see the last section of this file/i);
 	});
 
+	it('no page still says the old host cannot be built: the same code builds for it, and the README says so in one sentence', () => {
+		const pages = [allDocsText(), read('docs/moving-hosts.md'), read('docs/privacy.md')]
+			.join('\n')
+			.replace(/\s+/g, ' ');
+		for (const stale of [
+			/builds only for Cloudflare/i,
+			/Netlify build of this code does not exist/i,
+			/Netlify adapter and `?netlify\.toml`? are gone/i,
+			/`?netlify\.toml`? and (the )?Netlify adapter are gone/i,
+			/merged repo cannot/i
+		])
+			expect(pages.match(stale)?.[0], `a page still says: ${stale}`).toBeUndefined();
+		const sentence =
+			'The same code also builds for the old address (`DEPLOY_TARGET=netlify`), so an update can be put on both: how, step by step, is in';
+		expect(read('README.md').replace(/\s+/g, ' ')).toContain(
+			sentence + ' [`docs/deploying-netlify.md`](docs/deploying-netlify.md).'
+		);
+		expect(read('docs/bridge.md').replace(/\s+/g, ' ')).toContain(
+			sentence + ' [`deploying-netlify.md`](deploying-netlify.md).'
+		);
+	});
+
 	it('the deploy guide says plainly that the CPU limit is not solved, what to watch and what comes next', () => {
 		const flat = deploy.replace(/\s+/g, ' ');
 		expect(flat).toContain('the one risk that is not solved');

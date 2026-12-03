@@ -168,8 +168,10 @@ The 5 means 5 counts. The server cannot check that they came from 5 different st
 ### What the server does with a count
 
 It checks the message against the list above, adds it into running totals, and drops it. These are the only things
-stored. They live in Cloudflare D1, Cloudflare's database service, in one table named `stats_kv` with a row for each of
-these:
+stored. On the main address they live in Cloudflare D1, Cloudflare's database service, in one table named `stats_kv` with a
+row for each of these. On the old address (Netlify) they live in Netlify Blobs, Netlify's storage service, in one store named
+`stats` with an entry for each of the same names, and nothing else; the two homes hold the same kind of counters and follow the
+same rules, and each holds only the counts of the phones that used its own address:
 
 | Stored under            | What it is                                                                                                  |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -211,8 +213,8 @@ Daily counts are deleted after 400 days. The cleanup runs by itself, when a coun
   summary is also `no-store` with no CORS headers so other websites cannot read it, and the app's service worker does not
   save the page for offline use. Before the key is typed the page holds no data and no key. (Like every script on the site,
   the dashboard's code is public: it is the key that is secret.)
-- **Anyone who administers the Cloudflare project and its D1 database** can read the stored counters directly, including names shared by
-  fewer than 5 students. The 5-student rule is enforced by what the dashboard and the summary return, not by a lock
+- **Anyone who administers the Cloudflare project and its D1 database** (or, on the old address, the Netlify site and its
+  Blobs store) can read the stored counters directly, including names shared by fewer than 5 students. The 5-student rule is enforced by what the dashboard and the summary return, not by a lock
   on the store. See "Honest limits".
 - Nobody else. There is no export, no sharing and no third-party analytics.
 
@@ -238,11 +240,16 @@ Counting ships **OFF**. In Cloudflare, Workers & Pages → the project → Setti
 | `STATS_ENABLED` | `1` turns counting on. Anything else (or not set) means off.                       |
 | `STATS_KEY`     | The dashboard key, at least 16 characters. Make it long and random (for example `openssl rand -hex 24`). Without it, or with a shorter one, the summary cannot be read. |
 
+On the old Netlify address the same two names are set as environment variables of the site (Site configuration, Environment
+variables, scope Functions), and Netlify, too, applies a new value to the next deploy. Setting them on one address does nothing
+for the other: counting can be on at one address and off at the other.
+
 Then deploy again: Cloudflare Pages applies new variables and secrets to the next deployment, not to the one already live. To turn counting off, set `STATS_ENABLED` to anything
 other than `1` (or delete it) and deploy again. Phones then send nothing, and the Privacy card says "Not collecting
 right now." The counters already stored stay, and can still be read with the key. To delete them and keep counting possible, empty the table and leave the database as it is: `npx wrangler d1 execute STATS_DB --remote --command "DELETE FROM stats_kv"` (the database, its id and its table stay, so nothing else needs doing). If you delete the whole D1 database instead, counting stays broken until you create a new one with `npx wrangler d1 create spartan-go-stats`, paste the new id into `wrangler.jsonc`, run `npx wrangler d1 migrations apply spartan-go-stats --remote` and deploy again.
 If counting is on but the database is not connected to the project, the three stats addresses answer 503 and nothing is
-stored or counted anywhere else.
+stored or counted anywhere else. (On the old Netlify address, a counting setting that cannot reach Blobs makes a count fail with
+a plain 500, and the server's log says only the kind of error; nothing is kept in any other place there either.)
 
 While off, the server answers every count with an empty 204 reply and does not read it or keep it.
 
@@ -343,28 +350,37 @@ the student, and asking for one tells Cloudflare what any page request does (see
 
 ## 4. The website host
 
-The app is hosted on Cloudflare. Cloudflare Pages serves the pages and files, a small Cloudflare Worker runs the server code
-behind Ask, the daily briefing and the school calendar, and the usage counters are kept in Cloudflare D1.
+The app is served from two addresses, each by a different host, from the same code:
 
-- **What the host necessarily sees.** Like any web host, Cloudflare sees the IP address of every device that connects, the
-  web address it asks for and the browser's user-agent text, because that is how a request reaches the app, and it keeps its
-  own operating records under its own policy. The app does not read, copy or store any of these, and this page cannot speak
-  for Cloudflare's records.
+- the **main address** is hosted by Cloudflare: Cloudflare Pages serves the pages and files, a small Cloudflare Worker runs the
+  server code behind Ask, the daily briefing and the school calendar, and the usage counters are kept in Cloudflare D1;
+- the **old address** (`spartan-go.netlify.app`) is hosted by Netlify: Netlify serves the pages and files, one Netlify function
+  runs the same server code, and the usage counters are kept in Netlify Blobs.
+
+- **What the host necessarily sees.** Like any web host, Cloudflare (and Netlify, at the old address) sees the IP address of
+  every device that connects, the web address it asks for and the browser's user-agent text, because that is how a request
+  reaches the app, and it keeps its own operating records under its own policy. The app does not read, copy or store any of
+  these, and this page cannot speak for Cloudflare's or Netlify's records.
 - **No analytics and no third-party script.** Cloudflare Web Analytics is a setting that, once switched on, makes
   Cloudflare add a small script to every page. It is **off** and the maker keeps it off. The app itself loads no analytics
-  script, font, icon or other file from any third party. The deploy guide (`docs/deploying-cloudflare.md`) lists a check to run after every deploy: the pages
+  script, font, icon or other file from any third party, on either address. The deploy guides (`docs/deploying-cloudflare.md` and
+  `docs/deploying-netlify.md`) list a check to run after every deploy: the pages
   must contain no Cloudflare analytics script. On the `pages.dev` address that setting is opt-in and stays off. If the maker
   later puts a custom domain on a Cloudflare zone, Cloudflare may switch it on by default for that domain, so the deploy guide
   has the maker check the domain's Web Analytics setting and run the same page check on it; this sentence is true only
-  while that check passes.
-- **What is cached.** The school calendar the server reads from the school's public feed is kept in Cloudflare's cache for 30
-  minutes, so the feed is not read again for every phone. A copy is kept for up to 3 days, only so that an old one can be
-  handed out at once while a fresh one is read; it is replaced as soon as the fresh one is made. It is the school's public
-  calendar and holds nothing about a student.
-- **What the counters are.** Exactly what section 1 describes, in one D1 table with nothing else in it. The counters have no
-  connection to the requests that made them. They ship off: nothing is counted until the maker sets the two settings in section 1
-  and deploys, and if counting is on but the database is missing or has no table, nothing is stored anywhere else (the server
-  says so in its own log).
+  while that check passes. The maker uses no Netlify analytics add-on either.
+- **What is cached.** The school calendar the server reads from the school's public feed is kept for 30 minutes, so the feed
+  is not read again for every phone: on the main address in Cloudflare's cache, and on the old address in the memory of the
+  running function (each running copy has its own, and a restart empties it), and Netlify's CDN may keep it too. A copy is kept for up to 3
+  days, only so that an old one can be handed out at once while a fresh one is read; it is replaced as soon as the fresh one is
+  made. It is the school's public calendar and holds nothing about a student.
+- **What the counters are.** Exactly what section 1 describes, in one D1 table (main address) or one Blobs store (old address)
+  with nothing else in it. The counters have no connection to the requests that made them. They ship off: nothing is counted
+  until the maker sets the two settings in section 1 and deploys, and if counting is on but the database is missing or has no
+  table (or Blobs cannot be reached), nothing is stored anywhere else (the server says so in its own log).
+- **Two addresses, two sets of counters.** Each address counts only the phones that used it, in its own store, and has its own
+  dashboard at `/admin`. They are not copied between hosts and are never added together, so a student who uses both is counted
+  on both. They are switched on and off separately.
 - **The old address.** The old address (`spartan-go.netlify.app`) is the previous host, Netlify, still serving the app (version
   2.3 at the time of writing, until it gets an update) with its own counters kept in Netlify. It stays up, and the owner has said
   it will keep getting updates for the next few months. The two addresses are separate: the old counters are not copied to
@@ -377,7 +393,8 @@ behind Ask, the daily briefing and the school calendar, and the usage counters a
 - **Counts cannot be removed one by one.** There is no ID, so a count cannot be traced back to a phone, which also means an
   individual student's count (or a class name they shared) cannot be found and deleted. Opting out stops future counts; it does
   not remove past ones from the totals.
-- **Counts are approximate.** Clearing a browser's data makes the phone look new again. One student on two browsers counts as two.
+- **Counts are approximate.** Clearing a browser's data makes the phone look new again. One student on two browsers, or at the
+  two web addresses, counts as two.
   A new phone is counted from the second day it opens the app, and a phone opened only once is never counted. On a very busy
   moment a count can be missed, even though counts that arrive together are spread over several parts and a count that fails is
   tried again. Treat the numbers as a good estimate, not an audit.
@@ -396,7 +413,7 @@ behind Ask, the daily briefing and the school calendar, and the usage counters a
   `#`. An address that is long because of that code can still stay in a browser's own history list and in an account's synced
   history (section 3).
 - **Low-count names are stored.** The 5-student rule limits what the dashboard shows. The stored counters, visible to whoever
-  administers the Cloudflare project, include names that fewer than 5 students shared.
+  administers the Cloudflare project (or the Netlify site, at the old address), include names that fewer than 5 students shared.
 - **Old share links reach the website host.** A share link made before version 2.2 holds the class names, rooms and teachers after
   a `?`, and opening it sends them to the website host (see section 3). New links keep them after a `#`, which is never sent.
 - **The name filter is best effort.** It keeps a class only if every word is a school word, and a teacher only as a title and a
