@@ -21,7 +21,7 @@ const reply = (status) =>
  * project, nothing is read or kept and the answer is a plain 503 (the log says why, in one line).
  * @type {import('./$types').RequestHandler}
  */
-export async function POST({ request }) {
+export async function POST({ request, platform }) {
 	if (!isEnabled()) return reply(204);
 
 	const declared = Number(request.headers.get('content-length') ?? 0);
@@ -40,7 +40,7 @@ export async function POST({ request }) {
 	if (!checked.ok) return reply(400);
 
 	try {
-		await recordPing(await getStatsStore(), checked.ping);
+		await recordPing(await getStatsStore(platform), checked.ping);
 	} catch (e) {
 		if (e instanceof StatsStoreUnavailable) {
 			console.error(NO_DATABASE_LINE);

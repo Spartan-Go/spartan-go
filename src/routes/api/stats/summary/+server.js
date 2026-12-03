@@ -19,7 +19,7 @@ let warned = false;
  * the owner can still read the totals after turning it off. If the project has no database bound, the answer is 503.
  * @type {import('./$types').RequestHandler}
  */
-export async function GET({ request }) {
+export async function GET({ request, platform }) {
 	const expected = process.env.STATS_KEY;
 	if (!keyMatches(request.headers.get('x-stats-key'), expected)) {
 		// Said once, in the server's own log, so the owner can find out why the dashboard is closed. Never in the answer.
@@ -32,7 +32,7 @@ export async function GET({ request }) {
 		return json({ error: 'unauthorized' }, { status: 401, headers: STATS_HEADERS });
 	}
 	try {
-		const summary = await loadSummary(await getStatsStore(), { enabled: isEnabled() });
+		const summary = await loadSummary(await getStatsStore(platform), { enabled: isEnabled() });
 		return json(summary, { headers: STATS_HEADERS });
 	} catch (e) {
 		if (e instanceof StatsStoreUnavailable) {

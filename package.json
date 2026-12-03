@@ -26,6 +26,7 @@
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
 		"@sveltejs/adapter-cloudflare": "8.0.4",
+		"@sveltejs/adapter-netlify": "7.0.1",
 		"@sveltejs/kit": "^3.0.0",
 		"@sveltejs/vite-plugin-svelte": "^7.2.0",
 		"@types/node": "^24",
@@ -44,6 +45,10 @@
 	},
 	"imports": {
 		"#lib": "./src/lib/index.js",
-		"#lib/*": "./src/lib/*"
+		"#lib/*": "./src/lib/*",
+		"#host": "./src/lib/server/host/cloudflare.js"
+	},
+	"dependencies": {
+		"@netlify/blobs": "11.1.9"
 	}
 }

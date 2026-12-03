@@ -1,20 +1,23 @@
 /**
- * Where the usage counters live. One tiny interface, two homes:
+ * Where the usage counters live. One tiny interface, three homes:
  *
  *  - on Cloudflare (the Worker that serves the app): D1, Cloudflare's SQLite database, one table in the database
  *    bound to the project as STATS_DB (migrations/0001_stats.sql);
+ *  - on Netlify (the old address; a build made with DEPLOY_TARGET=netlify): Netlify Blobs, see statsBlobsStore.js. Only
+ *    host/netlify.js loads it, so a Cloudflare build does not contain it;
  *  - everywhere else (vite dev, tests, vite preview): plain JSON files under .stats-dev/ (git-ignored), see
  *    statsFileStore.js. The Worker never loads that file.
  *
- * Only counters are ever stored here (stats.js decides what a counter is). Both homes offer the same calls, and
+ * Only counters are ever stored here (stats.js decides what a counter is). Every home offers the same calls, and
  * `update` is a safe read-modify-write: two pings landing at the same moment cannot lose each other's count
- * (D1: a conditional write that retries when another write won; files: one writer at a time).
+ * (D1 and Blobs: a conditional write that retries when another write won; files: one writer at a time).
  *
  * The Free plan allows 50 D1 queries per request, and a db.batch() counts as ONE. So reading many keys is one
  * batch (getMany), and nothing here loops over keys with a query each.
  */
 
 import { inWorkerd } from './runtime.js';
+import { d1Binding as hostD1Binding, blobsStore } from '#host';
 
 /**
  * @typedef {object} StatsStore
@@ -252,19 +255,11 @@ export function createD1Store(db, { tries = 8, pause = wait } = {}) {
 /** @type {StatsStore | null} */ let files = null;
 
 /**
- * The D1 binding of this Worker, or null when the project has none. It comes from the Worker's environment
- * (`cloudflare:workers`), the only place an adapter-cloudflare 8 app can read bindings from.
+ * The D1 binding of this Worker, or null when the project has none (the host file reads it from the Worker's
+ * environment, see host/cloudflare.js).
  * @returns {Promise<D1Like | null>}
  */
-async function d1Binding() {
-	try {
-		const { env } = await import('cloudflare:workers');
-		const db = /** @type {Record<string, any>} */ (env)?.[BINDING];
-		return db && typeof db.prepare === 'function' && typeof db.batch === 'function' ? db : null;
-	} catch {
-		return null;
-	}
-}
+const d1Binding = () => hostD1Binding(BINDING);
 
 /**
  * Whether a store exists to count into: always, outside Cloudflare (files), and on Cloudflare only if the D1
@@ -278,17 +273,22 @@ export async function hasStatsStore() {
  * The store for this request.
  *  - On Cloudflare: D1. With no STATS_DB binding it throws StatsStoreUnavailable. It never falls back to files:
  *    a Worker's disk is gone after the request, and counts that look saved but are not are worse than none.
+ *  - On Netlify, for a request the adapter gave `platform.context` (a Netlify function): Netlify Blobs, never files,
+ *    for the same reason: a function's disk is read-only and gone after the request.
  *  - Anywhere else: files under STATS_DEV_DIR, or .stats-dev/ in the working folder.
+ * @param {unknown} [platform] the request's platform (only a Netlify build looks at it)
  * @returns {Promise<StatsStore>}
  * @throws {StatsStoreUnavailable}
  */
-export async function getStatsStore() {
+export async function getStatsStore(platform) {
 	if (inWorkerd()) {
 		const db = await d1Binding();
 		if (!db) throw new StatsStoreUnavailable('the STATS_DB binding is missing');
 		if (d1?.db !== db) d1 = { db, store: createD1Store(db) };
 		return d1.store;
 	}
+	const blobs = await blobsStore(platform);
+	if (blobs) return blobs;
 	if (!files) {
 		// Loaded only outside Cloudflare, so the deployed Worker never touches the file system.
 		const { createFileStore } = await import('./statsFileStore.js');

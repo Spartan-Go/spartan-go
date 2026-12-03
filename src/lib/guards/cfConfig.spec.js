@@ -97,16 +97,15 @@ describe('the migration', () => {
 	});
 });
 
-describe('the app is built for Pages, not for the old host', () => {
+describe('the app is built for Pages by default (the old Netlify host is a second target: netlifyConfig.spec.js)', () => {
 	const pkg = JSON.parse(read('package.json'));
 
-	it('uses the Cloudflare adapter on the 8.x line (the last that builds Pages), pinned exactly', () => {
+	it('uses the Cloudflare adapter on the 8.x line (the last that builds Pages), pinned exactly, for every build that does not say netlify', () => {
 		expect(pkg.devDependencies['@sveltejs/adapter-cloudflare']).toMatch(/^8\.\d+\.\d+$/);
 		expect(pkg.devDependencies.wrangler).toMatch(/^4\.\d+\.\d+$/);
-		expect(Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).join()).not.toMatch(
-			/adapter-(?:net)lify|@(?:net)lify/
-		);
 		expect(read('vite.config.js')).toContain("@sveltejs/adapter-cloudflare'");
+		expect(pkg.scripts.build).toBe('vite build'); // no DEPLOY_TARGET: Cloudflare
+		expect(pkg.scripts['cf:deploy']).not.toMatch(/netlify/i);
 	});
 
 	it('has deploy scripts that are only commands (no key, no project name, no account) and check first', () => {

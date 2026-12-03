@@ -1,5 +1,5 @@
 import { syncFeed, calendarId, FRESH_SECONDS } from '#lib/server/calendar.js';
-import { inWorkerd } from '#lib/server/runtime.js';
+import { edgeCache, afterResponse, STALE_WHEN_RENEWAL_FAILS } from '#host';
 
 // The root layout prerenders pages; this must stay live, or the calendar
 // would be frozen into a static file at build time.
@@ -26,6 +26,12 @@ export const prerender = false;
  * Requests that arrive while a reading is under way share its answer instead of each reading the feed. A reading
  * ends in at most FEED_TIMEOUT_MS (a feed that never answers is the 502 path like any other failure, and the entry
  * in `working` is let go, so the next request reads again); Cloudflare itself sets no limit on such a request.
+ *
+ * The same route runs on the old Netlify host (a build made with DEPLOY_TARGET=netlify, see host/netlify.js). There the
+ * answer is kept in the memory of the function instance instead of the Cache API, and renewed after the response with
+ * Netlify's `context.waitUntil`. Where that is missing the old answer is renewed while the student waits, and if the
+ * feed cannot be read then (or just failed, or is being read already), the old answer is still handed out (marked
+ * `stale`) rather than an error. Everything else, the timings, the 502 rules and the headers, is the same.
  */
 const FRESH_MS = FRESH_SECONDS * 1000;
 /** How long the cache holds an answer, so a stale one is still there to serve while its renewal runs (3 days: a long weekend). */
@@ -43,32 +49,6 @@ const working = new Map();
 const failedAt = new Map();
 
 /** @typedef {{ status: number, text: string, headers: Record<string, string>, timedOut: boolean }} Built */
-
-/** The cache this request may use, or null. In dev the adapter also fakes `caches`, so the Worker is asked for by name. */
-function edgeCache() {
-	try {
-		return inWorkerd() && typeof caches !== 'undefined'
-			? /** @type {any} */ (caches).default
-			: null;
-	} catch {
-		return null;
-	}
-}
-
-/**
- * Cloudflare's `waitUntil` (keeps the Worker alive for a job after the response is sent), or null where there is
- * none. The adapter does not hand the request's context to the app, so it is read from `cloudflare:workers`.
- * @returns {Promise<((job: Promise<unknown>) => void) | null>}
- */
-async function afterResponse() {
-	if (!inWorkerd()) return null;
-	try {
-		const { waitUntil } = await import('cloudflare:workers');
-		return typeof waitUntil === 'function' ? waitUntil : null;
-	} catch {
-		return null;
-	}
-}
 
 const encoder = new TextEncoder();
 
@@ -147,10 +127,12 @@ function fromCache(hit, state) {
  * as a normal browser because the district's website only answers browsers (see calendar.js).
  */
 /** @type {import('./$types').RequestHandler} */
-export async function GET({ url }) {
+export async function GET({ url, platform }) {
 	const id = calendarId(url.searchParams.get('id') ?? '');
-	const cache = edgeCache();
+	const cache = edgeCache(platform);
 	const key = new Request(`${url.origin}${url.pathname}?id=${id}`);
+	/** @type {Response | null} an old answer that is handed out if reading the feed fails while the student waits */
+	let fallback = null;
 
 	if (cache) {
 		try {
@@ -158,8 +140,8 @@ export async function GET({ url }) {
 			if (hit) {
 				const age = Date.now() - Number(hit.headers.get(BUILT));
 				if (age >= 0 && age < FRESH_MS) return fromCache(hit, 'hit');
-				// Old: serve it now and renew it behind the response, if the Worker can do that.
-				const later = await afterResponse();
+				// Old: serve it now and renew it behind the response, if the host can do that.
+				const later = await afterResponse(platform);
 				if (later) {
 					const failed = failedAt.get(id);
 					if (
@@ -168,6 +150,17 @@ export async function GET({ url }) {
 					)
 						later(reading(id, cache, key).catch(() => {}));
 					return fromCache(hit, 'stale');
+				}
+				if (STALE_WHEN_RENEWAL_FAILS) {
+					// Nothing can run after the response here, so the renewal runs while the student waits, unless it is
+					// already under way or has just failed: then the old answer is the better one to hand out now.
+					const failed = failedAt.get(id);
+					if (
+						working.has(id) ||
+						(failed !== undefined && Date.now() - failed < RETRY_AFTER_FAILURE_MS)
+					)
+						return fromCache(hit, 'stale');
+					fallback = hit;
 				}
 			}
 		} catch {
@@ -181,6 +174,7 @@ export async function GET({ url }) {
 	// what it was waiting for. Try once for ourselves (requests behind us then share our reading). Not after a
 	// timeout: the feed already had its time, and trying again would make everyone who waited, wait twice as long.
 	if (shared && r.status !== 200 && !r.timedOut) r = await reading(id, cache, key);
+	if (fallback && r.status !== 200) return fromCache(fallback, 'stale');
 	const headers = new Headers(r.headers);
 	if (cache) headers.set('x-calendar-cache', 'miss');
 	return new Response(r.text, { status: r.status, headers });
