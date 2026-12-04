@@ -14,7 +14,7 @@ Small tools for developing and checking Spartan Go. The `npm run` names are in [
 | `build-bridge.mjs`  | `npm run bridge:build`                                | Builds the signpost site for the old address into `bridge-dist/`. Deploys nothing. On hold: see [docs/bridge.md](../docs/bridge.md). |
 | `bridge-e2e.mjs`    | `npm run bridge:e2e`                                  | Tests the whole move in a real Chrome. Run `npm run build` first.                                                                    |
 | `clock-smoke.mjs`   | `node scripts/clock-smoke.mjs http://127.0.0.1:4173`  | Real-Chrome check of the Home countdown against the production build (start it as shown below).                                      |
-| `layout-smoke.mjs`  | `node scripts/layout-smoke.mjs http://127.0.0.1:4173` | Real-Chrome check of the desktop layout against the production build (start it as shown below).                                      |
+| `layout-smoke.mjs`  | `node scripts/layout-smoke.mjs http://127.0.0.1:4173` | Real-Chrome check of the desktop layout, with and without a name set (start it as shown below).                                      |
 
 The two smoke tests, the bridge test and `npm run gates` need Google Chrome installed (`npm run gates -- --no-smokes` does not). Everything else needs only Node. `cf-check.mjs` also stops a Cloudflare deploy in a terminal that still has `DEPLOY_TARGET=netlify` left over from a build for the old address. `gates.mjs` uses ports 4311 and 9631 and the next few: set `GATES_PORT` and `GATES_CDP` if they are taken.
 

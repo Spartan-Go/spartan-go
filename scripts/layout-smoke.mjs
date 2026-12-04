@@ -120,7 +120,7 @@ const send = (method, params = {}, sessionId) =>
 /**
  * A fresh page (its own browser context, so its storage is empty) with a fake school clock, in a navigation, with or
  * without a wallpaper and a long period name.
- * @param {{ width: number, height: number, path?: string, nav?: 'top' | 'side', photo?: string | null, scheme?: 'light' | 'dark', media?: { name: string, value: string }[], names?: Record<string, string>, time?: number, touch?: boolean, ondevice?: 'unavailable' | 'downloadable' }} o
+ * @param {{ width: number, height: number, path?: string, nav?: 'top' | 'side', photo?: string | null, scheme?: 'light' | 'dark', media?: { name: string, value: string }[], names?: Record<string, string>, time?: number, touch?: boolean, ondevice?: 'unavailable' | 'downloadable', settings?: Record<string, unknown>, yourName?: string, tz?: string, requests?: { url: string, body: string }[], ready?: string }} o
  */
 async function openPage({
 	width,
@@ -133,7 +133,12 @@ async function openPage({
 	names = {},
 	time = MON,
 	touch = false,
-	ondevice = 'unavailable'
+	ondevice = 'unavailable',
+	settings = {},
+	yourName = '',
+	tz = '',
+	requests = null,
+	ready: readyWhen = ''
 }) {
 	const { browserContextId } = await send('Target.createBrowserContext');
 	const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
@@ -169,6 +174,14 @@ async function openPage({
 		await s('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
 		media = [{ name: 'pointer', value: 'coarse' }, { name: 'hover', value: 'none' }, ...media];
 	}
+	// Only when asked (the name-greeting checks): the phone's own time zone, to show that the school's clock is the one used.
+	if (tz) await s('Emulation.setTimezoneOverride', { timezoneId: tz });
+	// Only when asked: every request the page makes, with its body, so a check can show that a name never leaves the phone.
+	if (requests)
+		listeners.push((m) => {
+			if (m.sessionId !== sessionId || m.method !== 'Network.requestWillBeSent') return;
+			requests.push({ url: m.params.request.url, body: m.params.request.postData ?? '' });
+		});
 	await s('Emulation.setEmulatedMedia', {
 		media: 'screen',
 		features: [{ name: 'prefers-color-scheme', value: scheme }, ...media]
@@ -210,6 +223,10 @@ async function openPage({
 			});
 			return /** @type {string} */ (r.data);
 		},
+		/** Typed text, one character at a time, as a keyboard sends it (the field must have the focus). @param {string} text */
+		async type(text) {
+			for (const ch of text) await s('Input.insertText', { text: ch });
+		},
 		/** One key press, as a keyboard sends it. @param {string} key @param {number} vk */
 		async press(key, vk) {
 			for (const type of ['keyDown', 'keyUp'])
@@ -236,7 +253,8 @@ async function openPage({
 	await page.goto(ORIGIN + '/robots.txt');
 	await page.eval(`(async () => {
 		localStorage.clear();
-		localStorage.setItem('spartan.settings', JSON.stringify({ grade: 'highSchool', nav: ${JSON.stringify(nav)} }));
+		localStorage.setItem('spartan.settings', JSON.stringify({ grade: 'highSchool', nav: ${JSON.stringify(nav)}, ...${JSON.stringify(settings)} }));
+		if (${JSON.stringify(yourName)}) localStorage.setItem('spartan.name', ${JSON.stringify(yourName)});
 		localStorage.setItem('spartan.seen', '9.9');
 		localStorage.setItem('spartan.names', ${JSON.stringify(JSON.stringify(names))});
 		const photo = ${JSON.stringify(photo)};
@@ -245,11 +263,12 @@ async function openPage({
 	})()`);
 	await page.goto(ORIGIN + path);
 	const ready =
-		path === '/'
+		readyWhen ||
+		(path === '/'
 			? `!!document.querySelector('.stage-clock')`
 			: path === '/calendar'
 				? `!!document.querySelector('.cal-wrap .cell')`
-				: `!!document.querySelector('.settings-wrap .input')`;
+				: `!!document.querySelector('.settings-wrap .input')`);
 	if (!(await waitFor(page, ready))) throw new Error(`${path} never appeared`);
 	await sleep(500);
 	return page;
@@ -342,6 +361,34 @@ const HOME = `(() => {
 		numeralInk: (() => { const run = q('.stage-clock [data-run]'); return run ? R(run) : null; })()
 	};
 })()`;
+// What the hello line and the caption around it look like (only in the name checks).
+const NAMEHERO = `(() => {
+	const q = (s) => document.querySelector(s);
+	const R = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+	const hello = q('.stage-hello');
+	const eb = q('.stage-eyebrow');
+	const date = eb ? (hello ? hello.nextElementSibling : eb.querySelector(':scope > span')) : null;
+	const cs = hello ? getComputedStyle(hello) : null;
+	const ecs = eb ? getComputedStyle(eb) : null;
+	const main = q('.stage-main');
+	return {
+		hello: R(hello), eyebrow: R(eb), date: R(date), state: R(q('.stage-state')), plate: R(hello && hello.closest('.stage-plate')),
+		text: hello ? hello.textContent : null,
+		eyebrowText: eb ? eb.textContent.replace(/\\s+/g, ' ').trim() : null,
+		dateText: date ? date.textContent.trim() : null,
+		greetings: main ? (main.textContent.match(/Good (morning|afternoon|evening)/g) || []).length : 0,
+		inGlass: !!(hello && hello.closest('.glass')),
+		cards: document.querySelectorAll('.stage-plate.glass').length,
+		digitsInGlass: !!(q('.stage-time') && q('.stage-time').closest('.glass')),
+		over: hello ? hello.scrollWidth > hello.clientWidth + 1 : false,
+		tov: cs && cs.textOverflow, lh: cs && parseFloat(cs.lineHeight),
+		color: cs && cs.color, ecolor: ecs && ecs.color, fw: cs && cs.fontWeight, tt: cs && cs.textTransform,
+		anim: cs && cs.animationName, trans: cs && cs.transitionDuration, userSelect: cs && cs.userSelect,
+		media: hello ? hello.querySelectorAll('img,svg,canvas,video,picture').length : 0, bgImg: cs && cs.backgroundImage,
+		b: !!(hello && hello.querySelector('b')), script: !!(hello && hello.querySelector('script')),
+		hscroll: document.documentElement.scrollWidth > innerWidth
+	};
+})()`;
 const CAL = `(() => {
 	const q = (s) => document.querySelector(s);
 	const R = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
@@ -396,6 +443,10 @@ const SET = `(() => {
 /** The cap of the content box at a window width (the width tiers in src/app.css). @param {number} vw */
 const capFor = (vw) => (vw >= 2200 ? 1560 : vw >= 1680 ? 1400 : 1240);
 const gutterFor = (/** @type {number} */ vw) => Math.min(20, Math.max(16, vw * 0.05));
+// The optional "Your name" field in Settings > Your school is one more row (about 105px) in the two-column page, so every
+// page-height ceiling below sits NAME_ROW higher than it did before it (2000, 2300 and 2400 became 2100, 2400 and 2500).
+// What they guard is a hole or a runaway page, and the measured margins under the new ceilings are the old margins.
+const NAME_ROW = 100;
 const sideCont = (/** @type {number} */ vw) => 16 + (vw <= 900 ? 200 : 220) + 16;
 
 async function run() {
@@ -636,8 +687,8 @@ async function run() {
 				})
 			);
 			check(
-				`${tag}: no row has a 500px field of nothing between its label and its control, and the page is not 2000px tall`,
-				t.gapMax < 420 && t.docH < 2000 && !t.offline,
+				`${tag}: no row has a 500px field of nothing between its label and its control, and the page is not ${2000 + NAME_ROW}px tall`,
+				t.gapMax < 420 && t.docH < 2000 + NAME_ROW && !t.offline,
 				`gap ${Math.round(t.gapMax)}, page ${t.docH}, offline card ${t.offline}`
 			);
 			check(
@@ -880,8 +931,8 @@ async function run() {
 			JSON.stringify({ columns: t.columns, stacked: t.stacked, page: c.page.w })
 		);
 		check(
-			`${tag}: no row has a 420px field of nothing between its label and its control${cols === '2' ? ' and the page is under 2300px' : ''}`,
-			t.gapMax < 420 && (cols !== '2' || t.docH < 2300),
+			`${tag}: no row has a 420px field of nothing between its label and its control${cols === '2' ? ` and the page is under ${2300 + NAME_ROW}px` : ''}`,
+			t.gapMax < 420 && (cols !== '2' || t.docH < 2300 + NAME_ROW),
 			`gap ${Math.round(t.gapMax)}, page ${t.docH}`
 		);
 		await p.close();
@@ -902,8 +953,8 @@ async function run() {
 		const t = await p.eval(SET);
 		const c = await p.eval(COMMON);
 		check(
-			`${w}x${h} ${nav} + the Offline card: two columns, nothing sideways, the page under 2400px, the columns no more than 250px apart`,
-			t.offline && t.columns === '2' && !c.hscroll && t.docH < 2400 && t.hole <= 250,
+			`${w}x${h} ${nav} + the Offline card: two columns, nothing sideways, the page under ${2400 + NAME_ROW}px, the columns no more than 250px apart`,
+			t.offline && t.columns === '2' && !c.hscroll && t.docH < 2400 + NAME_ROW && t.hole <= 250,
 			JSON.stringify({ offline: t.offline, columns: t.columns, page: t.docH, hole: t.hole })
 		);
 		await p.close();
@@ -1010,6 +1061,521 @@ async function run() {
 			await flat.close();
 			await pl.close();
 		}
+
+	// 6i. Home with a first name typed in Settings ("Good morning, Maya"). A hello line sits at the top of the caption, only
+	// when a name is saved, and nothing else about the hero changes: with no name (none, empty, or a saved value that is not
+	// text) every box is where it always was; with a name every box below the line moves by the same amount and keeps its
+	// size; a long name, an emoji name and a name that reads right to left stay on one line and never push the page sideways;
+	// it is real text in the caption's ink, there is no motion to turn off, and it follows the SCHOOL's clock whatever zone the
+	// phone is in. The name is typed into the real field and nothing the page asks for afterwards holds it.
+	// (areaMain, facts, brief and side are left out of the no-name comparison: the briefing and the calendar arrive after the
+	// page is drawn and change those boxes by themselves, name or no name.)
+	const BOXES = ['head', 'headCard', 'time', 'clock', 'label', 'rail', 'week', 'foot', 'title'];
+	const sameBox = (/** @type {any} */ a, /** @type {any} */ b, tol = 0.6) =>
+		a === b || (!!a && !!b && ['l', 't', 'w', 'h'].every((k) => Math.abs(a[k] - b[k]) <= tol));
+	/** A Home page, measured, and closed. @param {Parameters<typeof openPage>[0]} o */
+	const homeAt = async (o) => {
+		const p = await openPage({ ready: `!!document.querySelector('.stage-eyebrow')`, ...o });
+		// wait until two looks, a moment apart, are the same: the briefing and the calendar settle by themselves
+		let hm = await p.eval(HOME);
+		for (let i = 0; i < 12; i++) {
+			await sleep(250);
+			const again = await p.eval(HOME);
+			const same = JSON.stringify(again) === JSON.stringify(hm);
+			hm = again;
+			if (same) break;
+		}
+		const nh = await p.eval(NAMEHERO);
+		await p.close();
+		return { hm, nh };
+	};
+	/** The hero's own boxes that must keep their size and their left edge when only the hello line is added. */
+	const FOLLOW = ['head', 'title', 'time', 'clock', 'label', 'rail', 'week', 'facts'];
+	const HERO_CONFIGS = /** @type {[string, Parameters<typeof openPage>[0]][]} */ ([
+		['1280x720 top', { width: 1280, height: 720 }],
+		['1280x720 side', { width: 1280, height: 720, nav: 'side' }],
+		['1440x900 top', { width: 1440, height: 900 }],
+		['1920x1080 side', { width: 1920, height: 1080, nav: 'side' }],
+		['2560x1440 top', { width: 2560, height: 1440 }],
+		['1280x720 top + wallpaper', { width: 1280, height: 720, photo: 'calm-dark' }],
+		['1440x900 side + wallpaper', { width: 1440, height: 900, nav: 'side', photo: 'calm-dark' }],
+		['768x1024 tablet', { width: 768, height: 1024, touch: true }],
+		['390x844 phone', { width: 390, height: 844 }],
+		['360x740 phone', { width: 360, height: 740 }],
+		['320x568 phone', { width: 320, height: 568 }],
+		['390x844 phone + wallpaper', { width: 390, height: 844, photo: 'calm-dark' }],
+		['320x568 phone + wallpaper', { width: 320, height: 568, photo: 'calm-dark' }]
+	]);
+
+	// no name: the same boxes as before, no hello line, whatever is saved
+	for (const [label, o] of HERO_CONFIGS.filter(([l]) =>
+		/1280x720 top$|1280x720 side$|1440x900 side|390x844|320x568|768/.test(l)
+	)) {
+		const base = await homeAt(o);
+		/** @type {string[]} */ const why = [];
+		// a saved name with nothing in it (spaces, only hidden characters), and a stray `name` in the settings (the name has a
+		// saved item of its own, so the settings' copy of the word is just an unknown field and is never read)
+		for (const extra of /** @type {Partial<Parameters<typeof openPage>[0]>[]} */ ([
+			{ yourName: '   ' },
+			{ yourName: '\u200b\u200d\u200e' },
+			{ settings: { name: 'Maya' } },
+			{ settings: { name: 12345 } },
+			{ settings: { name: { first: 'Maya' } } },
+			{ settings: { name: ['Maya'] } }
+		])) {
+			const v = await homeAt({ ...o, ...extra });
+			const moved = BOXES.filter((k) => !sameBox(base.hm[k], v.hm[k]));
+			const tag = JSON.stringify(extra);
+			if (moved.length) why.push(`${tag} moved ${moved.join(',')}`);
+			if (v.nh.hello) why.push(`${tag} drew a hello line`);
+			if (v.nh.eyebrowText !== base.nh.eyebrowText) why.push(`${tag} changed the caption`);
+			if (!sameBox(v.nh.eyebrow, base.nh.eyebrow) || !sameBox(v.nh.state, base.nh.state))
+				why.push(`${tag} moved the caption`);
+		}
+		check(
+			`${label}: with no name (nothing, spaces, only hidden characters, or a stray name field in the settings) Home is exactly the same boxes, with no hello line and the caption as before`,
+			!base.nh.hello &&
+				/^Good morning\s*·\s*Monday, November 16/.test(base.nh.eyebrowText) &&
+				why.length === 0,
+			why.join('; ') || base.nh.eyebrowText
+		);
+	}
+
+	// a name: one quiet line, and nothing else changes except that what is below it moves down together
+	/** @type {Record<string, any>} */ const withMaya = {};
+	for (const [label, o] of HERO_CONFIGS) {
+		const base = await homeAt(o);
+		const named = await homeAt({ ...o, yourName: 'Maya' });
+		withMaya[label] = named;
+		const n = named.nh;
+		const wall = !!o.photo;
+		const dy = named.hm.head.t - base.hm.head.t; // how far the hello line pushed everything below it
+		/** @type {string[]} */ const why = [];
+		if (!n.hello) why.push('no hello line');
+		else {
+			if (n.text !== 'Good morning, Maya') why.push('text ' + JSON.stringify(n.text));
+			if (n.greetings !== 1) why.push(`the greeting is said ${n.greetings} times`);
+			if (!near(n.hello.h, n.lh, 1)) why.push(`not one line: ${n.hello.h}px high, line ${n.lh}`);
+			if (n.inGlass !== wall) why.push(`inGlass ${n.inGlass}`);
+			if (n.hello.t < n.plate.t - 0.5 || n.hello.b > n.date.t + 1)
+				why.push('not above the date inside the head');
+			if (!near(n.hello.l, n.eyebrow.l, 0.6) || !near(n.date.l, n.eyebrow.l, 0.6))
+				why.push('not flush with the caption');
+			if (n.hello.r > n.eyebrow.r + 1) why.push('wider than the caption');
+			if (/Good (morning|afternoon|evening)/.test(n.dateText))
+				why.push('the caption still says the greeting');
+		}
+		if (n.hscroll) why.push('page scrolls sideways');
+		// with a wallpaper the foot is its own card and moves like the rest; flat, it is the one plate that holds the whole hero
+		// (the head card above), which keeps its top and its width and is taller by exactly what was pushed
+		for (const k of wall ? [...FOLLOW, 'foot'] : FOLLOW) {
+			const a = base.hm[k];
+			const b = named.hm[k];
+			if (!a || !b) why.push(`${k} missing`);
+			else if (
+				!near(b.w, a.w, 0.6) ||
+				!near(b.h, a.h, 0.6) ||
+				!near(b.l, a.l, 0.6) ||
+				!near(b.t - a.t, dy, 1.2)
+			)
+				why.push(`${k} changed beyond moving by ${Math.round(dy)}`);
+		}
+		{
+			const a = base.hm.headCard;
+			const b = named.hm.headCard;
+			if (
+				!near(b.t, a.t, 0.6) ||
+				!near(b.w, a.w, 0.6) ||
+				!near(b.l, a.l, 0.6) ||
+				!near(b.h - a.h, dy, 1.2)
+			)
+				why.push('the head card did not grow by what was pushed');
+		}
+		if (
+			n.cards !== base.nh.cards ||
+			n.digitsInGlass ||
+			named.hm.clockStyle !== base.hm.clockStyle ||
+			named.hm.numeralFs !== base.hm.numeralFs
+		)
+			why.push('the countdown or the cards changed');
+		if (!named.hm.ordered) why.push('reading order changed');
+		// one line and its gap at most; on a phone the caption often gets a line shorter, so it can also be a little less
+		if (n.hello && !(dy >= -(n.hello.h + 9.5) && dy <= n.hello.h + 9.5))
+			why.push(`moved things by ${Math.round(dy * 10) / 10}px, a line is ${n.hello.h}`);
+		// whatever was above the fold without a name is still above it with one (the day bar and the foot of the hero)
+		for (const k of ['rail', 'foot']) {
+			const a = base.hm[k];
+			const b = named.hm[k];
+			const fold = /** @type {number} */ (o.height);
+			if (a && b && fold && a.b <= fold && b.b > fold) why.push(`the ${k} fell below the fold`);
+		}
+		check(
+			`${label}: a name adds one quiet line at the top of the caption inside the head; everything below it keeps its size and moves down together, nothing sideways`,
+			why.length === 0,
+			why.join('; ')
+		);
+	}
+	// the first viewport keeps its main promise with a name: the hero, the day bar and the week above the fold, and the facts
+	// begin above it (without a name 38px of them show at 720 high with the top bar; the hello line is 25px of that)
+	for (const label of ['1280x720 top', '1280x720 side']) {
+		const { hm } = withMaya[label];
+		check(
+			`${label} + a name: at 720 high the hero, the day bar and the week are still above the fold and the facts begin above it`,
+			hm.foot.b <= 720 && hm.rail.b <= 720 && hm.facts.t < 720,
+			JSON.stringify({ footBottom: hm.foot.b, factsTop: hm.facts.t })
+		);
+	}
+
+	// long names, emoji, right to left, markup: one line of the same height, nothing sideways, an ellipsis when it is too wide
+	const wide = 'W'.repeat(20);
+	const faces = '\u{1F600}'.repeat(20);
+	const arabic = '\u{645}\u{631}\u{64A}\u{645}';
+	const longNames =
+		/** @type {[string, string, Parameters<typeof openPage>[0], boolean, RegExp, string][]} */ ([
+			[
+				'20 wide letters on a 320px phone',
+				wide,
+				{ width: 320, height: 568 },
+				true,
+				/^Good morning, W+$/,
+				'320x568 phone'
+			],
+			[
+				'20 wide letters on a 320px phone + wallpaper',
+				wide,
+				{ width: 320, height: 568, photo: 'calm-dark' },
+				true,
+				/^Good morning, W+$/,
+				'320x568 phone + wallpaper'
+			],
+			[
+				'20 wide letters on a 360px phone',
+				wide,
+				{ width: 360, height: 740 },
+				true,
+				/^Good morning, W+$/,
+				'360x740 phone'
+			],
+			[
+				'20 wide letters at 1280x720 with the sidebar',
+				wide,
+				{ width: 1280, height: 720, nav: 'side' },
+				false,
+				new RegExp(`^Good morning, ${wide}$`),
+				'1280x720 side'
+			],
+			[
+				'20 emoji on a 320px phone',
+				faces,
+				{ width: 320, height: 568 },
+				true,
+				/^Good morning, \u{1F600}+$/u,
+				'320x568 phone'
+			],
+			[
+				'20 emoji at 1280x720',
+				faces,
+				{ width: 1280, height: 720 },
+				false,
+				new RegExp(`^Good morning, ${faces}$`, 'u'),
+				'1280x720 top'
+			],
+			[
+				'a 34-letter word with no spaces (cut to 20) on a 390px phone',
+				'Supercalifragilisticexpialidocious',
+				{ width: 390, height: 844 },
+				false,
+				/^Good morning, Supercalifragilistic$/,
+				'390x844 phone'
+			],
+			[
+				'a name that reads right to left on a 390px phone',
+				arabic,
+				{ width: 390, height: 844 },
+				false,
+				new RegExp(`^Good morning, ${arabic}$`, 'u'),
+				'390x844 phone'
+			],
+			[
+				'markup typed as a name (shown as text) on a 390px phone',
+				'<b>Maya</b>',
+				{ width: 390, height: 844 },
+				false,
+				/^Good morning, <b>Maya<\/b>$/,
+				'390x844 phone'
+			],
+			[
+				'a name with hidden direction characters and spaces (cleaned) on a 390px phone',
+				'\u{202E}  Ma\u{200B}ya   Jones ',
+				{ width: 390, height: 844 },
+				false,
+				/^Good morning, Maya Jones$/,
+				'390x844 phone'
+			]
+		]);
+	for (const [label, name, o, over, expected, refLabel] of longNames) {
+		const v = await homeAt({ ...o, yourName: name });
+		const ref = withMaya[refLabel];
+		const n = v.nh;
+		/** @type {string[]} */ const why = [];
+		if (!n.hello) why.push('no hello line');
+		else {
+			if (!expected.test(n.text)) why.push('text ' + JSON.stringify(n.text));
+			if (!near(n.hello.h, n.lh, 1)) why.push(`not one line: ${n.hello.h}px, line ${n.lh}`);
+			if (!near(n.hello.h, ref.nh.hello.h, 0.6))
+				why.push(`a different height from a short name: ${n.hello.h} and ${ref.nh.hello.h}`);
+			if (n.over !== over) why.push(`cut off: ${n.over}, expected ${over}`);
+			if (n.over && n.tov !== 'ellipsis') why.push('too wide with no ellipsis');
+			if (n.hello.r > n.eyebrow.r + 1) why.push('wider than the caption');
+			if (n.b || n.script) why.push('markup was drawn');
+			if (!near(v.hm.time.t, ref.hm.time.t, 14))
+				why.push('the countdown is in another place than with a short name');
+		}
+		if (n.hscroll) why.push('page scrolls sideways');
+		check(
+			`${label}: one line, same height as a short name, nothing sideways, an ellipsis only if it does not fit`,
+			why.length === 0,
+			why.join('; ')
+		);
+	}
+
+	// real text, in the caption's ink, no motion
+	for (const [label, o] of /** @type {[string, Parameters<typeof openPage>[0]][]} */ ([
+		['light, 390px', { width: 390, height: 844 }],
+		['dark, 390px', { width: 390, height: 844, scheme: 'dark' }],
+		['light + wallpaper, 390px', { width: 390, height: 844, photo: 'calm-dark' }],
+		['dark + wallpaper, 390px', { width: 390, height: 844, scheme: 'dark', photo: 'calm-dark' }],
+		['light, 1280px with the sidebar', { width: 1280, height: 720, nav: 'side' }],
+		['dark, 1280px with the top bar', { width: 1280, height: 720, scheme: 'dark' }]
+	])) {
+		const { nh: n } = await homeAt({ ...o, yourName: 'Maya' });
+		/** @type {string[]} */ const why = [];
+		if (n.text !== 'Good morning, Maya' || n.media !== 0 || n.bgImg !== 'none')
+			why.push('not plain text');
+		if (n.userSelect === 'none') why.push('cannot be selected');
+		if (n.color !== n.ecolor || n.color === 'rgba(0, 0, 0, 0)')
+			why.push(`ink ${n.color}, caption ${n.ecolor}`);
+		if (n.fw !== '500' || n.tt !== 'none') why.push(`weight ${n.fw}, case ${n.tt}`);
+		if (n.anim !== 'none' || parseFloat(n.trans) !== 0) why.push(`moves: ${n.anim} ${n.trans}`);
+		check(
+			`${label}: the hello line is real selectable text in the caption's own ink, sentence case, with no animation or transition`,
+			why.length === 0,
+			why.join('; ')
+		);
+	}
+	for (const [label, o] of /** @type {[string, Parameters<typeof openPage>[0]][]} */ ([
+		['390px', { width: 390, height: 844 }],
+		['1280px', { width: 1280, height: 720 }]
+	])) {
+		const p = await openPage({
+			...o,
+			media: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+			yourName: 'Maya'
+		});
+		const a = await p.eval(NAMEHERO);
+		await sleep(600);
+		const b = await p.eval(NAMEHERO);
+		await p.close();
+		check(
+			`${label} with reduced motion: the hello line has no animation and does not move`,
+			a.anim === 'none' &&
+				parseFloat(a.trans) === 0 &&
+				sameBox(a.hello, b.hello, 0.01) &&
+				sameBox(a.state, b.state, 0.01),
+			JSON.stringify({ anim: a.anim, trans: a.trans })
+		);
+	}
+
+	// the SCHOOL's clock: the phone is in Tokyo (UTC+9), the greeting follows Los Angeles
+	for (const [iso, word, tokyo] of /** @type {[string, string, string][]} */ ([
+		['2026-11-16T06:30:00', 'Good morning', '23:30 the evening before'],
+		['2026-11-16T11:59:00', 'Good morning', '04:59 the next morning'],
+		['2026-11-16T12:00:00', 'Good afternoon', '05:00 the next morning'],
+		['2026-11-16T17:59:00', 'Good afternoon', '10:59 the next morning'],
+		['2026-11-16T18:00:00', 'Good evening', '11:00 the next morning'],
+		['2026-11-16T19:30:00', 'Good evening', '12:30 the next day']
+	])) {
+		const { nh: n } = await homeAt({
+			width: 390,
+			height: 844,
+			time: at(iso),
+			tz: 'Asia/Tokyo',
+			yourName: 'Maya'
+		});
+		check(
+			`school time ${iso.slice(11, 16)} (${tokyo} in Tokyo, the phone's zone): the hello line says ${word}`,
+			n.text === `${word}, Maya` && n.greetings === 1,
+			String(n.text)
+		);
+	}
+	// ...and when "morning" becomes "afternoon" (noon) or "afternoon" becomes "evening" (6 PM) nothing moves, even for the widest name
+	for (const [a, b] of [
+		['2026-11-16T11:59:00', '2026-11-16T12:00:00'],
+		['2026-11-16T17:59:00', '2026-11-16T18:00:00']
+	]) {
+		const before = await homeAt({ width: 320, height: 568, time: at(a), yourName: wide });
+		const after = await homeAt({ width: 320, height: 568, time: at(b), yourName: wide });
+		check(
+			`320px, the widest name: at ${b.slice(11, 16)} the greeting changes (${before.nh.text.split(',')[0]} to ${after.nh.text.split(',')[0]}) and the line and the caption keep their height and place`,
+			before.nh.text.split(',')[0] !== after.nh.text.split(',')[0] &&
+				sameBox(before.nh.hello, after.nh.hello, 0.01) &&
+				sameBox(before.nh.eyebrow, after.nh.eyebrow, 0.01) &&
+				sameBox(before.nh.state, after.nh.state, 0.01),
+			JSON.stringify({ before: before.nh.hello, after: after.nh.hello })
+		);
+	}
+
+	// Settings: the field is a plain field like the others
+	for (const [label, o] of /** @type {[string, Parameters<typeof openPage>[0]][]} */ ([
+		['1280x900 mouse', { width: 1280, height: 900, path: '/settings' }],
+		['1920x1080 mouse (three columns)', { width: 1920, height: 1080, path: '/settings' }],
+		['390x844 phone', { width: 390, height: 844, path: '/settings' }],
+		['320x568 phone', { width: 320, height: 568, path: '/settings' }]
+	])) {
+		const p = await openPage(o);
+		const f = await p.eval(`(() => {
+			const q = (s) => document.querySelector(s);
+			const i = q('#your-name'); const l = q('label[for="your-name"]'); const d = q('#your-name-d');
+			if (!i) return null;
+			const r = i.getBoundingClientRect(); const card = i.closest('.group');
+			const cs = getComputedStyle(i);
+			return { h: r.height, fs: parseFloat(cs.fontSize), w: r.width, cardW: card ? card.getBoundingClientRect().width : 0,
+				label: l && l.textContent.trim(), desc: d && d.textContent.replace(/\\s+/g, ' ').trim(),
+				caption: card && card.querySelector('h2') && card.querySelector('h2').textContent.trim(),
+				inRect: r.left >= 0 && r.right <= innerWidth, hscroll: document.documentElement.scrollWidth > innerWidth,
+				describedby: i.getAttribute('aria-describedby'), auto: i.getAttribute('autocomplete') };
+		})()`);
+		const phone = o.width < 700;
+		const px = phone || o.width >= 1680 ? 17 : 15; // the Body role: 17 on a phone and on a big window, 15 on a desktop
+		check(
+			`${label}: Settings has "Your name (optional)" in Your school, a plain field (${phone ? 44 : 40}px high, ${px}px text), with the sentence that it stays on the phone`,
+			!!f &&
+				f.label === 'Your name (optional)' &&
+				/stays on this phone/.test(f.desc) &&
+				f.caption === 'Your school' &&
+				f.describedby === 'your-name-d' &&
+				f.auto === 'off' &&
+				near(f.h, phone ? 44 : 40, 1.5) &&
+				f.fs === px &&
+				f.inRect &&
+				!f.hscroll &&
+				f.w <= f.cardW,
+			JSON.stringify(f)
+		);
+		await p.close();
+	}
+
+	// ...and typing a name end to end: it changes Home, is saved on the phone, is left out of the share link, and nothing is sent
+	{
+		/** @type {{ url: string, body: string }[]} */ const requests = [];
+		const p = await openPage({ width: 1280, height: 900, path: '/settings', requests });
+		const field = `document.querySelector('#your-name')`;
+		const saved = () => p.eval(`localStorage.getItem('spartan.name')`);
+		// The name has a saved item of its own and is never a field of the settings, so a share link made from the settings cannot hold it.
+		const inSettings = () =>
+			p.eval(`Object.hasOwn(JSON.parse(localStorage.getItem('spartan.settings') || '{}'), 'name')`);
+		const hello = () =>
+			p.eval(
+				`(() => { const h = document.querySelector('.stage-hello'); return h ? h.textContent : null; })()`
+			);
+		const goto = async (/** @type {string} */ href, /** @type {string} */ ready) => {
+			await p.eval(`document.querySelector('.site-header a[href="${href}"]').click()`);
+			await waitFor(p, ready);
+			await sleep(200);
+		};
+		/** @type {Record<string, any>} */ const got = {};
+		got.empty = (await p.eval(`${field}.value`)) === '' && (await saved()) === null;
+		await p.eval(`${field}.focus()`);
+		await p.type('Maya');
+		got.typed = await saved();
+		got.inSettings = await inSettings();
+		await goto('/', `!!document.querySelector('.stage-clock')`);
+		got.helloAfterTyping = await hello();
+		await goto('/settings', `!!document.querySelector('#your-name')`);
+		got.fieldKeeps = await p.eval(`${field}.value`);
+		// the share link is made by the real button and shown in its field
+		await p.eval(
+			`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Copy share link')).click()`
+		);
+		await waitFor(p, `!!document.querySelector('#share-link')`);
+		got.link = await p.eval(`document.querySelector('#share-link').value`);
+		// emptying the field removes the name; too many characters stop at 20; spaces are tidied when you leave
+		await p.eval(`${field}.focus(); ${field}.select()`);
+		await p.press('Backspace', 8);
+		got.cleared = await saved();
+		await p.type('A'.repeat(30));
+		got.longField = await p.eval(`${field}.value`);
+		got.longSaved = await saved();
+		await p.eval(`${field}.focus(); ${field}.select()`);
+		await p.press('Backspace', 8);
+		await p.type('  Zoe   Lee  ');
+		await p.eval(`${field}.blur()`);
+		got.tidied = await p.eval(`${field}.value`);
+		// Backspacing the last letter of a second word must not eat the space before it (the field is yours while you type).
+		await p.eval(`${field}.focus(); ${field}.select()`);
+		await p.press('Backspace', 1);
+		await p.type('Maya K');
+		await p.press('Backspace', 1);
+		await p.type('im');
+		got.twoWords = await p.eval(`${field}.value`);
+		await p.eval(`${field}.focus(); ${field}.select()`);
+		await p.press('Backspace', 8);
+		got.clearedAgain = await saved();
+		await goto('/', `!!document.querySelector('.stage-clock')`);
+		got.helloAfterClearing = await hello();
+		got.caption = await p.eval(
+			`document.querySelector('.stage-eyebrow').textContent.replace(/\\s+/g, ' ').trim()`
+		);
+		await p.close();
+		const payload = (() => {
+			try {
+				return JSON.parse(
+					decodeURIComponent(
+						escape(atob(decodeURIComponent(String(got.link).split('#import=')[1])))
+					)
+				);
+			} catch {
+				return null;
+			}
+		})();
+		check(
+			'typing a name in Settings: the field starts empty with nothing saved, saves as you type, and Home says it',
+			got.empty &&
+				got.typed === 'Maya' &&
+				got.inSettings === false &&
+				got.helloAfterTyping === 'Good morning, Maya' &&
+				got.fieldKeeps === 'Maya',
+			JSON.stringify(got)
+		);
+		check(
+			'the share link made after typing a name carries the settings, the classes and the rooms, and not the name',
+			!!payload &&
+				Object.keys(payload).sort().join() === 'm,n,s' &&
+				!('name' in payload.s) &&
+				!String(got.link).includes('Maya'),
+			String(got.link).slice(0, 80)
+		);
+		check(
+			'emptying the field removes the name from what is saved, a 30-letter paste stops at 20 characters, spaces are tidied when you leave, and Home goes back to the plain caption',
+			got.cleared === null &&
+				got.longField === 'A'.repeat(20) &&
+				got.longSaved === 'A'.repeat(20) &&
+				got.tidied === 'Zoe Lee' &&
+				got.twoWords === 'Maya Kim' &&
+				got.clearedAgain === null &&
+				got.helloAfterClearing === null &&
+				/^Good morning\s*·\s*Monday/.test(got.caption),
+			JSON.stringify(got)
+		);
+		// (a data: address is the page's own picture, not a request that leaves it)
+		const sent = requests.filter((r) => /^https?:/.test(r.url));
+		const named = sent.filter((r) => /maya|zoe|aaaaaaaa/i.test(r.url + ' ' + r.body));
+		check(
+			`nothing the page asked for while the name was typed, shown and cleared (${sent.length} requests, bodies included) holds the name`,
+			sent.length > 5 && named.length === 0,
+			named.map((r) => r.url).join(' ')
+		);
+	}
 
 	// 7. reduced transparency and more contrast: the one column and the digits hold without glass
 	for (const media of [

@@ -115,7 +115,7 @@ const send = (method, params = {}, sessionId) =>
 
 /**
  * A fresh page (its own browser context, so its storage is empty) with a fake clock and the hooks the checks read.
- * @param {{ width?: number, height?: number, scheme?: 'light' | 'dark', media?: { name: string, value: string }[], time: number, photo?: string | null, settle?: number, dpr?: number }} o
+ * @param {{ width?: number, height?: number, scheme?: 'light' | 'dark', media?: { name: string, value: string }[], time: number, photo?: string | null, settle?: number, dpr?: number, settings?: Record<string, unknown>, yourName?: string, ready?: string }} o
  */
 async function openPage({
 	width = 1280,
@@ -125,7 +125,10 @@ async function openPage({
 	time,
 	photo = null,
 	settle = 500,
-	dpr = 1
+	dpr = 1,
+	settings = {},
+	yourName = '',
+	ready = `!!document.querySelector('.stage-clock')`
 }) {
 	const { browserContextId } = await send('Target.createBrowserContext');
 	const { targetId } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
@@ -217,14 +220,15 @@ async function openPage({
 	await page.goto(ORIGIN + '/robots.txt');
 	await page.eval(`(async () => {
 		localStorage.clear();
-		localStorage.setItem('spartan.settings', JSON.stringify({ grade: 'highSchool' }));
+		localStorage.setItem('spartan.settings', JSON.stringify({ grade: 'highSchool', ...${JSON.stringify(settings)} }));
+		if (${JSON.stringify(yourName)}) localStorage.setItem('spartan.name', ${JSON.stringify(yourName)});
 		localStorage.setItem('spartan.seen', '9.9');
 		const photo = ${JSON.stringify(photo)};
 		if (photo) localStorage.setItem('spartan.wallpaper', await (${drawPhoto})(photo));
 		return true;
 	})()`);
 	await page.goto(ORIGIN + '/');
-	const ok = await waitFor(page, `!!document.querySelector('.stage-clock')`);
+	const ok = await waitFor(page, ready);
 	if (!ok) throw new Error('the clock never appeared');
 	await sleep(settle);
 	return page;
@@ -1373,6 +1377,51 @@ async function run() {
 				c.caps === 'uppercase' &&
 				c.radius,
 			JSON.stringify(c)
+		);
+		await p.close();
+	}
+
+	// 14. the first name for the Home greeting, with the school's clock ticking while the page is open. At noon "Good morning,
+	// Maya" becomes "Good afternoon, Maya" by itself (and at 6 PM "evening"): the same line, not a new one, and nothing on the
+	// page moves, even with the widest name on the narrowest phone (src/lib/guards/homeGreeting.spec.js and
+	// scripts/layout-smoke.mjs measure the rest).
+	for (const [from, to, before, after] of /** @type {[string, number, string, string][]} */ ([
+		['2026-11-16T11:59:40', 30000, 'Good morning', 'Good afternoon'],
+		['2026-11-16T17:59:40', 30000, 'Good afternoon', 'Good evening']
+	])) {
+		const p = await openPage({
+			width: 320,
+			height: 568,
+			time: at(from),
+			yourName: 'W'.repeat(20),
+			// after the last bell there is no countdown, only the caption
+			ready: `!!document.querySelector('.stage-eyebrow')`,
+			settle: 300
+		});
+		const look = `(() => {
+			const b = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((n) => Math.round(n * 100) / 100); };
+			const h = document.querySelector('.stage-hello');
+			return { text: h && h.textContent, hello: h && b(h), eyebrow: b(document.querySelector('.stage-eyebrow')), state: b(document.querySelector('.stage-state')), title: b(document.querySelector('.stage-title')), hscroll: document.documentElement.scrollWidth > innerWidth };
+		})()`;
+		await p.eval(`window.__hello = document.querySelector('.stage-hello'); true`);
+		const a = await p.eval(look);
+		await p.eval(`__advance(${to})`);
+		const b = await p.eval(look);
+		const same = await p.eval(`window.__hello === document.querySelector('.stage-hello')`);
+		check(
+			`a name on a 320px phone at ${from.slice(11, 16)}: when the school clock passes ${after === 'Good afternoon' ? '12:00' : '18:00'} the line goes from ${before} to ${after} by itself, it is the same element, and nothing moves`,
+			!!a.text &&
+				a.text.startsWith(before + ', W') &&
+				!!b.text &&
+				b.text.startsWith(after + ', W') &&
+				same &&
+				JSON.stringify(a.hello) === JSON.stringify(b.hello) &&
+				JSON.stringify(a.eyebrow) === JSON.stringify(b.eyebrow) &&
+				JSON.stringify(a.state) === JSON.stringify(b.state) &&
+				JSON.stringify(a.title) === JSON.stringify(b.title) &&
+				!a.hscroll &&
+				!b.hscroll,
+			JSON.stringify({ a, b, same })
 		);
 		await p.close();
 	}
