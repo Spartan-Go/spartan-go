@@ -20,7 +20,12 @@ export const KEYS = {
 	// Usage counts (added in 2.2): { last: 'YYYY-MM-DD' of the last ping, first: boolean, asks: {instant, ai,
 	// device, offline, none} counted since the last ping, classesSent: boolean, sent: { classes, teachers } }.
 	// NO identifier anywhere in it. A phone that has never run 2.2 simply has no such key.
-	stats: 'spartan.stats'
+	stats: 'spartan.stats',
+	// The first name a student may type in Settings for the Home greeting (added after the first 2.4 release, with no version of its own): ONE plain string (not JSON), at most
+	// 20 characters, cleaned on the way in and on the way out (yourName.js). A key of its own, on purpose, and not a field of
+	// spartan.settings: everything that copies or shares the settings (a share link, a moved code, a build from before the
+	// name) then cannot carry it, whatever it does with the settings. A phone that never typed one has no such key.
+	name: 'spartan.name'
 };
 
 /**
@@ -60,6 +65,18 @@ export function saveText(key, value) {
 		return true;
 	} catch {
 		return false; /* private mode or storage full: the app still works, it just won't remember */
+	}
+}
+
+/**
+ * Takes a saved key away. Nothing happens when storage is blocked.
+ * @param {string} key
+ */
+export function removeText(key) {
+	try {
+		localStorage.removeItem(key);
+	} catch {
+		/* blocked storage: there is nothing saved to take away */
 	}
 }
 
