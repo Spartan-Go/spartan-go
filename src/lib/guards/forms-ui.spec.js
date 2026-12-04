@@ -18,6 +18,7 @@ import LogModal from '../components/LogModal.svelte';
 import PrivacyModal from '../components/PrivacyModal.svelte';
 import CalendarPage from '../../routes/calendar/+page.svelte';
 import { settings, setSetting } from '../state/settings.svelte.js';
+import { setYourName } from '../state/yourName.svelte.js';
 import { ondevice } from '../state/ondevice.svelte.js';
 import { statsUi } from '../state/stats.svelte.js';
 import { ui } from '../state/ui.svelte.js';
@@ -104,6 +105,46 @@ describe('the Settings page', () => {
 		}
 		expect(textOf(html, 'sw-notify')).toBe('Class reminders');
 		expect(textOf(html, 'sw-h24')).toBe('24-hour time');
+	});
+
+	it('has an optional name field in Your school: a visible label, a hint that says it stays on the phone, and plain text-field behaviour', () => {
+		const input = tags(html, 'input').find((i) => i.a.id === 'your-name');
+		expect(input, 'the name field').toBeDefined();
+		const a = input?.a ?? {};
+		expect(a.type).toBe('text');
+		expect(hasClass(a, 'input')).toBe(true); // the same field as every other: 44px on a phone, 40px on a mouse
+		// a visible label tied to it, and the hint tied to it as its description
+		expect(html).toMatch(/<label class="lbl[^"]*" for="your-name">Your name \(optional\)<\/label>/);
+		expect(ids(html).has(a['aria-describedby'])).toBe(true);
+		expect(textOf(html, a['aria-describedby'])).toBe(
+			'Home says hello with it. It stays on this phone and is never sent anywhere.'
+		);
+		// a first name is suggested, not required; the browser neither remembers nor corrects it
+		expect(a.placeholder).toBe('First name');
+		expect(a.autocomplete).toBe('off');
+		expect(a.autocapitalize).toBe('words');
+		expect(a.autocorrect).toBe('off');
+		expect(a.spellcheck).toBe('false');
+		expect(a.dir).toBe('auto'); // an Arabic or Hebrew name types from the right
+		// no length limit in UTF-16 units: the limit is 20 whole characters, kept by the cleaner (an emoji is two units)
+		expect(a).not.toHaveProperty('maxlength');
+		// it sits in the first card, "Your school", after the switches and not inside a switch row
+		const school = html.slice(html.indexOf('Your school'), html.indexOf('>Display<'));
+		expect(school).toContain('id="your-name"');
+		expect(school.indexOf('24-hour time')).toBeLessThan(school.indexOf('id="your-name"'));
+		// empty until a student types one
+		expect(a.value ?? '').toBe('');
+	});
+
+	it('shows the saved name in the field, and the Share card says the name stays on the phone', () => {
+		setYourName('Maya');
+		try {
+			const named = render(SettingsPage).body;
+			expect(tags(named, 'input').find((i) => i.a.id === 'your-name')?.a.value).toBe('Maya');
+		} finally {
+			setYourName('');
+		}
+		expect(html).toContain('Your name stays on your phone.');
 	});
 
 	it('makes the whole row the target: each switch row is a <label> around the text and the switch', () => {

@@ -18,6 +18,8 @@
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { wallpaper, setWallpaperFromFile, clearWallpaper } from '#lib/state/wallpaper.svelte.js';
 	import { APP_VERSION } from '#lib/updates/changelog.js';
+	import { cleanName, nameTooLong } from '#lib/state/yourName.js';
+	import { yourName, setYourName } from '#lib/state/yourName.svelte.js';
 	import { PRIVACY } from '#lib/stats/privacy.js';
 	import { statsUi, checkCollecting, clearAskCounts } from '#lib/state/stats.svelte.js';
 	import Icon from '#lib/components/Icon.svelte';
@@ -58,6 +60,37 @@
 		accentKeys.slice(0, Math.ceil(accentKeys.length / 2)),
 		accentKeys.slice(Math.ceil(accentKeys.length / 2))
 	];
+
+	// The name field saves as you type, like the class fields. It stops growing at the limit (in whole characters, so an
+	// emoji counts as one), and when you leave it shows exactly what was kept (spaces tidied, hidden characters gone). While you
+	// type, the field is yours: it is set once when the page opens and never written back, because the saved name is the
+	// tidy one ("Maya " is "Maya"), and writing that back would eat the space before the next letter of "Maya Jones".
+	/** The text the field showed after the last key, to put back when one more typed letter would pass the limit. */
+	let nameShown = untrack(() => yourName.value);
+	/** @param {Event & {currentTarget: HTMLInputElement, isComposing?: boolean, inputType?: string}} e */
+	function typeName(e) {
+		const el = e.currentTarget;
+		// A keyboard that is still composing a word (Japanese, Chinese, a phone's word suggestions) must not have its text
+		// replaced under it: only save what is kept, and tidy the field when the word is done (the compositionend event).
+		if (e.isComposing) return setYourName(el.value);
+		if (nameTooLong(el.value)) {
+			const added = el.value.length - nameShown.length;
+			if (e.inputType === 'insertText' && added > 0 && added <= 2) {
+				// one more typed letter past the limit is refused where it was typed, and the caret stays put
+				const at = Math.max(0, (el.selectionStart ?? 0) - added);
+				el.value = nameShown;
+				el.setSelectionRange(at, at);
+			} else el.value = cleanName(el.value); // a paste or a drop is cut at the limit
+		}
+		nameShown = el.value;
+		setYourName(el.value);
+	}
+	/** @param {Event & {currentTarget: HTMLInputElement}} e */
+	function leaveName(e) {
+		// Switching to another window blurs the field too, but it is still the one in front: leave the text alone then.
+		if (document.activeElement === e.currentTarget) return;
+		nameShown = e.currentTarget.value = yourName.value;
+	}
 
 	let shareLink = $state('');
 	// The result is a toast, not a label that flips back after a few seconds. The link
@@ -265,6 +298,33 @@
 				settings.h24,
 				(v) => setSetting('h24', v)
 			)}
+			<!-- Optional. Home says hello with it. It is saved on this phone, in an item of its own, and goes nowhere else:
+			     not a request, not a usage count, not the share link (the Share card says so too). -->
+			<div class="setting name-row">
+				<div>
+					<label class="lbl" for="your-name">Your name (optional)</label>
+					<div class="desc" id="your-name-d">
+						Home says hello with it. It stays on this phone and is never sent anywhere.
+					</div>
+				</div>
+				<input
+					class="input"
+					type="text"
+					id="your-name"
+					placeholder="First name"
+					aria-describedby="your-name-d"
+					autocomplete="off"
+					autocapitalize="words"
+					autocorrect="off"
+					spellcheck="false"
+					dir="auto"
+					enterkeyhint="done"
+					value={untrack(() => yourName.value)}
+					oninput={typeName}
+					oncompositionend={typeName}
+					onblur={leaveName}
+				/>
+			</div>
 		</div>
 	</section>
 
@@ -483,6 +543,7 @@
 		<div class="surface card">
 			<div class="desc lead">
 				Send your classes + settings to a friend — opening the link sets up their app instantly.
+				Your name stays on your phone.
 			</div>
 			<!-- The one solid primary in this group. -->
 			<div class="share-row">
@@ -622,6 +683,16 @@
 	}
 	.setting + .setting {
 		border-top: 0.5px solid var(--border);
+	}
+	/* The name row: the field goes under its label at every width (a text field is too wide to sit beside it), and stops
+	   short of the card's edge on a big screen. */
+	.setting.name-row {
+		flex-direction: column;
+		align-items: stretch;
+		gap: var(--space-3);
+	}
+	.name-row .input {
+		max-width: 22rem;
 	}
 	/* A switch row is a <label>: the whole row, 52px tall or more, is the touch target. */
 	.switch-row {

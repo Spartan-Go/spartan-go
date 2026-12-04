@@ -7,6 +7,8 @@
 	import Facts from './Facts.svelte';
 	import StageClock from './StageClock.svelte';
 	import { wallpaper } from '#lib/state/wallpaper.svelte.js';
+	import { yourName } from '#lib/state/yourName.svelte.js';
+	import { cleanName } from '#lib/state/yourName.js';
 	import { titleTier, holdTogether } from '#lib/ui/hero.js';
 
 	/** @type {{ M: import('#lib/schedule/home.js').StageModel, today: {y:number,m:number,d:number} }} */
@@ -22,6 +24,9 @@
 
 	// The line under the title, its times and counts held whole, so a narrow phone wraps it between parts (src/lib/ui/hero.js).
 	const meta = $derived(holdTogether(stageMeta(M)));
+	// The first name a student typed in Settings, or '' (the usual case: nothing below changes). It is read here, on its own,
+	// and never goes into M, which Ask and the briefing also read. Cleaned again on the way in: a saved value is only text.
+	const name = $derived(cleanName(yourName.value));
 	const eyebrowDate = $derived(
 		fmtDate(M.p.y, M.p.m, M.p.d, { weekday: 'long', month: 'long', day: 'numeric' })
 	);
@@ -63,9 +68,15 @@
 </script>
 
 {#snippet head()}
-	<!-- One caption line: the greeting, the date and the day type. -->
+	<!-- One caption line: the greeting, the date and the day type. With a name the greeting becomes its own quiet line
+	     above (once, by the school's clock) and the caption keeps the date and the type, so nothing is said twice. -->
 	<div class="stage-eyebrow">
-		<span>{greeting(M.p.hour)}&nbsp;&middot; {eyebrowDate}</span>
+		{#if name}
+			<p class="stage-hello">{greeting(M.p.hour)}, <bdi>{name}</bdi></p>
+			<span>{eyebrowDate}</span>
+		{:else}
+			<span>{greeting(M.p.hour)}&nbsp;&middot; {eyebrowDate}</span>
+		{/if}
 		<!-- The colour dot and its word are one unit, so a narrow card wraps before the pair, never between them
 		     ("a status colour always travels with its word"). -->
 		<span class="stage-type"
@@ -185,6 +196,26 @@
 	   not a full line and a lone "16". */
 	.stage-eyebrow > span:first-child {
 		text-wrap: balance;
+	}
+	/* With a name, the date is no longer the first child: it still splits into two even lines, never a lone "16". */
+	.stage-hello + span {
+		text-wrap: balance;
+	}
+	/* The hello line, only when a student typed a name in Settings. Its own row at the top of the caption (it fills the
+	   row, so the date and the type wrap under it), in sentence case and a lighter weight so it stays quiet, in primary ink
+	   for the same reason as the caption. One line of a fixed height whatever the name is: it never wraps (a name is cut
+	   with an ellipsis), so the hero never moves when "morning" becomes "afternoon" at noon, and it has no animation. */
+	.stage-hello {
+		flex: 0 0 100%;
+		min-width: 0;
+		margin: 0;
+		font-size: var(--type-secondary);
+		font-weight: var(--fw-small);
+		letter-spacing: normal;
+		text-transform: none;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	/* State, title and meta are one block: tight proximity inside, the larger
 	   gap of the column outside. */
