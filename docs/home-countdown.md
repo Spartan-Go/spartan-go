@@ -47,6 +47,11 @@ eyebrow, the state, the day's name, the schedule line, on ONE line where it fits
 numerals on their own row, the caption, the day bar and the week; with a wallpaper the same order is the glass head card, the
 countdown on its plate, and the glass foot card.
 
+A student who typed a first name in Settings gets one more line at the top of the head: "Good morning, Maya" (the school
+clock's morning, afternoon or evening), quiet, on one line of its own that never wraps (a name too wide for the card ends
+in an ellipsis), and the caption under it then keeps only the date and the day type, so the greeting is said once. With no
+name nothing is added and nothing moves: the hero is exactly what it was.
+
 The plate's digits are sized to the column less the capsule's padding (up to
 the same cap on a desktop, so a wallpaper does not change the size of the countdown). Over a photo the label IS a Regular glass chip and
 follows glass/chips (padding 7px 14px, `--font-size-xs` on a phone and `--font-size-md` on a desktop, `--fw-tap`, no shadow of its own; the padding and the missing

@@ -7,11 +7,18 @@
 Students already have data saved and the app installed, so these stay fixed:
 
 - localStorage keys `spartan.settings`, `spartan.names`, `spartan.meta`,
-  `spartan.live`, `spartan.wallpaper`, `spartan.seen`, `spartan.stats` and
+  `spartan.live`, `spartan.wallpaper`, `spartan.seen`, `spartan.stats`, `spartan.name` and
   `spartan.brief.<MM/DD/YYYY>.<grade>.<early|late>`
 - `spartan.settings` gained two fields in 2.2, `shareStats` (default `true`) and `shareClasses` (default
   `false`). They are the student's own privacy choices: they never go in a share link, and an imported link
   cannot change them. Saved settings from before 2.2 simply get the defaults
+- `spartan.name` is one plain string (not JSON): the first name a student can type for the Home greeting ("Good morning,
+  Maya"). It was added after the first 2.4 release (the greeting), so a phone that never typed one has no such key.
+  It is at most 20 characters and is cleaned on the way in and again on the way out (`src/lib/state/yourName.js`)
+- The name is a key of its own, and not a field of `spartan.settings`, on purpose: a share link, a moved code and every
+  older build copy the settings whole, so a name inside them would leave the phone. Nothing that sends reads it, and
+  `src/lib/guards/nameStaysOnPhone.spec.js` fails if it ever reaches a request, a link or a count. Rolling the site back
+  to an older build is safe for the same reason: that build never reads `spartan.name`
 - `spartan.stats` is JSON: `{ last, first, on, told, asks, classesSent, sent }`: the date (YYYY-MM-DD) of the
   last usage count, whether the first one went, whether the server was collecting the last time it was asked,
   the date the one-time note was shown, the Ask tallies waiting to go, and which class and teacher names this

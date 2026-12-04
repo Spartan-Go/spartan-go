@@ -9,7 +9,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { APP_VERSION, CHANGELOG } from './changelog.js';
-import { hasCard } from './whatsnew.js';
+import { hasCard, decideWhatsNew, compareVersions } from './whatsnew.js';
 import { chooseClockStyle } from '../clock/clock-style.js';
 import { parseColor } from '../ui/tokens.js';
 import { PRIVACY } from '../stats/privacy.js';
@@ -542,5 +542,132 @@ describe('the docs say the same thing', () => {
 		expect(top).toContain('ON HOLD');
 		expect(top).toContain('keep **both addresses up**');
 		expect(top).toContain('plan for later');
+	});
+});
+
+// =====================================================================================================================
+// The 2.4 card is how people learn about the new address. A later change (the optional first name for the Home greeting
+// shipped without a version of its own) must not take it away from a phone that has not seen it yet. A phone is shown ONE
+// card, the newest medium or large update it has not been through, so a newer card would hide this one, and a version
+// bump of any size would make a phone that has data but never recorded a version (last opened before 2.2) skip it. Both
+// are tested here against the real changelog and the real saved-version code.
+describe('a phone that has not seen 2.4 still gets the 2.4 announcement', () => {
+	/** A phone with saved settings and a first name for the Home greeting (its own saved item, never part of the settings). */
+	const named = {
+		'spartan.settings': JSON.stringify({ grade: 'highSchool', nav: 'top' }),
+		'spartan.name': 'Maya'
+	};
+	/** In-memory localStorage. @param {Record<string, string>} seed */
+	function memoryStorage(seed) {
+		const m = new Map(Object.entries(seed));
+		return {
+			/** @param {string} k */ getItem: (k) => (m.has(k) ? m.get(k) : null),
+			/** @param {string} k @param {string} v */ setItem: (k, v) => void m.set(k, String(v)),
+			/** @param {string} k */ removeItem: (k) => void m.delete(k),
+			/** @param {string} k */ peek: (k) => m.get(k) ?? null
+		};
+	}
+	/** A cold start with the real saved-version code. @param {Record<string, string>} seed */
+	async function boot(seed) {
+		vi.resetModules();
+		const store = memoryStorage(seed);
+		vi.stubGlobal('localStorage', store);
+		return { ...(await import('../state/whatsnew.svelte.js')), store };
+	}
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('the running version is still 2.4, and nothing newer than 2.4 has a card that would hide it', () => {
+		expect(APP_VERSION).toBe('2.4');
+		const newer = CHANGELOG.filter((e) => compareVersions(e.v, '2.4') > 0);
+		expect(
+			newer.filter((e) => hasCard(e)).map((e) => e.v),
+			'A newer medium or large entry would be the only card a phone is shown, and the new-address card in 2.4 would never appear on a phone that last saw 2.3 or earlier. Read docs/release-notes.md first.'
+		).toEqual([]);
+		expect(
+			newer,
+			'Nothing newer than 2.4 may be added until the 2.4 card has done its job (docs/release-notes.md says when); then delete or relax this test.'
+		).toEqual([]);
+	});
+
+	it('2.4 is the newest card, and it is the one that names the new address', () => {
+		const cards = CHANGELOG.filter((e) => hasCard(e));
+		expect(cards[0]).toBe(note);
+		const said = flat(
+			[note?.headline, ...highlights.flatMap((h) => [h.title, h.text]), ...items].join(' ')
+		);
+		expect(said).toContain(NEW_ADDRESS);
+	});
+
+	it.each(['2.3', '2.2', '2.1', '2.0', '1.4'])(
+		'a phone whose last seen version is %s is shown the 2.4 card, by the pure rule',
+		(seen) => {
+			const d = decideWhatsNew({
+				seen,
+				hasData: true,
+				current: APP_VERSION,
+				changelog: CHANGELOG
+			});
+			expect(d.entry?.v).toBe('2.4');
+			expect(d.record).toBeNull(); // the old record stays until the card is dismissed
+		}
+	);
+
+	it('and by the real code at startup, with a saved first name on the phone: the card is the 2.4 one, it is due, and dismissing it records 2.4', async () => {
+		const { planWhatsNew, isWhatsNewDue, markWhatsNewSeen, whatsNew, store } = await boot({
+			...named,
+			'spartan.seen': '2.3'
+		});
+		planWhatsNew();
+		expect(whatsNew.entry?.v).toBe('2.4');
+		expect(whatsNew.entry?.headline).toBe('Spartan Go 2.4');
+		expect(flat(JSON.stringify(whatsNew.entry))).toContain(NEW_ADDRESS);
+		expect(store.peek('spartan.seen')).toBe('2.3'); // still the old record: not skipped
+		expect(isWhatsNewDue()).toBe(true);
+		markWhatsNewSeen();
+		expect(store.peek('spartan.seen')).toBe(APP_VERSION);
+		expect(whatsNew.entry).toBeNull();
+	});
+
+	it('the same for a phone with data that never recorded a version (last opened before 2.2): it gets the 2.4 card, not a silent skip', async () => {
+		const { planWhatsNew, whatsNew, store } = await boot({ ...named });
+		planWhatsNew();
+		expect(whatsNew.entry?.v).toBe('2.4');
+		expect(store.peek('spartan.seen')).toBeNull();
+	});
+
+	it('a phone that already saw 2.4 is not shown it again, and a brand-new phone is not shown it at all', async () => {
+		const seen = await boot({ ...named, 'spartan.seen': '2.4' });
+		seen.planWhatsNew();
+		expect(seen.whatsNew.entry).toBeNull();
+		expect(seen.store.peek('spartan.seen')).toBe('2.4');
+		const fresh = await boot({});
+		fresh.planWhatsNew();
+		expect(fresh.whatsNew.entry).toBeNull();
+		expect(fresh.store.peek('spartan.seen')).toBe(APP_VERSION);
+	});
+
+	it('the 2.4 note says nothing about the first name: it is a setting a student finds in Settings, and the note is the record of the day it shipped', () => {
+		expect(spoken.toLowerCase()).not.toMatch(/\bgreeting\b|your name|first name/);
+	});
+
+	it('a share link made on a phone with a name carries what the 2.4 note says and no name', async () => {
+		vi.resetModules();
+		vi.stubGlobal(
+			'localStorage',
+			memoryStorage({
+				'spartan.settings': JSON.stringify({ grade: 'middleSchool', nav: 'side' }),
+				'spartan.name': 'Maya',
+				'spartan.names': JSON.stringify({ PERIOD_1: 'Spanish 3' })
+			})
+		);
+		const { buildShareLink } = await import('../state/settings.svelte.js');
+		const link = buildShareLink(`https://${OLD_ADDRESS}`, '/');
+		const code = decodeURIComponent(link.split('#import=')[1]);
+		const payload = JSON.parse(decodeURIComponent(escape(atob(code))));
+		expect(Object.keys(payload).sort()).toEqual(['m', 'n', 's']);
+		expect(payload.s).toMatchObject({ grade: 'middleSchool', nav: 'side' });
+		expect(payload.s).not.toHaveProperty('name');
+		expect(payload.s).not.toHaveProperty('shareStats');
+		expect(JSON.stringify(payload)).not.toContain('Maya');
 	});
 });

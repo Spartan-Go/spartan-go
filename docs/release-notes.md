@@ -17,6 +17,16 @@ up to date, a phone with data but no record gets the current update (when that i
 recorded as up to date, so a phone last opened before 2.2 never sees 2.2's card: a known edge), a phone that skipped versions gets only
 the newest medium or large one, and the same version is never shown twice.
 
+**A small addition needs no release note.** A new optional setting that changes nothing for a student who does not use it
+(the first name for the Home greeting is one) ships without a new version or a changelog entry. The reason:
+
+- A phone is shown only ONE card, the newest medium or large update it has not seen, so a newer card would hide the 2.4
+  "new address" card from every phone that last saw 2.3 or earlier.
+- Even a small new version makes a phone with data but no saved version (last opened before 2.2) skip the 2.4 card.
+
+`release-2-4.spec.js` tests both against the real changelog. Once the 2.4 card has done its job, this rule can go and the
+next release gets a normal entry.
+
 The decision is made in
 `+layout.svelte` before anything else writes to storage (a share-link import or the first calendar sync
 would make a new phone look like a returning one), the card waits about a second after the app is up, and it

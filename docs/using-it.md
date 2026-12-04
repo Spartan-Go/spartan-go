@@ -22,12 +22,13 @@ It works like an app once it is on your Home Screen, and it keeps working with n
 ## Settings, card by card
 
 - **Your school:** your grade level (7 / 8 or 9-12, which have different bell times), your lunch (Auto, Early or Late), Show Period 0 if you have a zero period, and 24-hour time.
+- **Your name (optional):** type a first name in the Your school card and Home greets you with it, like "Good morning, Maya". It stays on your phone and is never sent anywhere. Empty the field to turn it off.
 - **Display:** a top bar, or a left sidebar on wide screens.
 - **Appearance:** light, dark, or match your device; an accent color; and a wallpaper, which is a photo from your own device.
 - **Notifications:** optional class reminders, 2, 5 or 10 minutes before each class, while Spartan Go is open in a tab.
 - **Offline:** only on Chrome, and only when it can run it: an optional download (a few GB) of the AI built into Chrome, so Ask can answer with no internet.
 - **My classes:** give each period your own class name, room and teacher.
-- **Share:** Copy share link makes a link that carries your settings, class names, rooms and teachers to another browser or phone.
+- **Share:** Copy share link makes a link that carries your settings, class names, rooms and teachers to another browser or phone (not your name, which stays on your phone).
 - **Privacy:** switch the anonymous usage counts off, and decide whether to share class names (the second switch is off by default). "What is shared" lists exactly what is counted.
 - **About:** what the app is, the update log, and the credits.
 
@@ -39,7 +40,7 @@ Type a question like "when is lunch?" or "what is my next class?". Ask answers f
 
 Spartan Go lives at two addresses, and both stay up: the new address, <https://spartan-go.pages.dev>, and the old address, <https://spartan-go.netlify.app>.
 
-A phone keeps its saved data apart for each address. To move your settings from one to the other, open Settings, Copy share link at the address you used before, and open that link at the other address. The wallpaper does not come along. What comes over and what stays behind is in the update log and in [privacy.md](privacy.md).
+A phone keeps its saved data apart for each address. To move your settings from one to the other, open Settings, Copy share link at the address you used before, and open that link at the other address. The wallpaper does not come along, and neither does your name: type it again in Settings. What comes over and what stays behind is in the update log and in [privacy.md](privacy.md).
 
 ## Privacy
 

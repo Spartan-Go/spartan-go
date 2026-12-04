@@ -2,7 +2,7 @@
 
 For the school's IT team, parents and students. Written in plain English, and checked against the code:
 the sentences marked as "what the app shows" are the same ones the Settings screen shows, and a test fails if
-this page and the screen stop matching. Last updated 2 December 2026 (the app now has two addresses, and both stay up), app version 2.4.
+this page and the screen stop matching. Last updated 4 December 2026 (Home can greet a first name that stays on the phone; the app has two addresses, and both stay up), app version 2.4.
 
 Spartan Go is a student-made bell-schedule app for La Cañada High School. It is **not an official school app**.
 It has no accounts and no sign-in. It does not use student records, and nothing in it comes from the school's
@@ -280,7 +280,7 @@ In detail, checked against the code:
 - When the server reads the school's public calendar, it can also send a few event titles its own rules cannot place (for example
   "Homecoming Assembly") to the same provider, to sort them into day types. Those titles come from the school's calendar, not from
   a student, and nothing from the phone goes with them.
-- There is no account and no ID in any of these. The app's own server does not store the question or the answer.
+- There is no account and no ID in any of these, and the first name a student can type for the Home greeting is not in them either. The app's own server does not store the question or the answer.
 - The AI providers have their own terms and their own handling of what they receive. The app cannot control that.
 - If a student has set up Chrome's on-device AI, Ask can answer with it, and then nothing leaves the phone.
 
@@ -293,12 +293,15 @@ described above:
 | ------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `spartan.settings`                    | The student's settings, including the two privacy switches.                                  |
 | `spartan.names`, `spartan.meta`       | The class names, rooms and teachers the student typed.                                       |
+| `spartan.name`                        | The first name for the Home greeting, if the student typed one.                              |
 | `spartan.live`                        | The last copy of the school calendar, for offline use.                                       |
 | `spartan.wallpaper`                   | The wallpaper photo, if the student chose one.                                               |
 | `spartan.seen`                        | The last version whose "What's new" card the student has seen.                               |
 | `spartan.stats`                       | The date of the last count, whether the first one went, whether the server was collecting the last time it was asked, the date the one-time note was shown, the Ask tallies waiting to go, and which class and teacher names this phone has already counted. No ID. |
 | `spartan.stats.probe`                 | A throwaway test value, written and removed at once, to find out whether this phone can save anything. It is never left behind. |
 | `spartan.brief.…`                     | Today's briefing text.                                                                       |
+
+**The first name for the Home greeting.** A student can type a first name in Settings, and Home then says "Good morning, Maya". It is kept on the phone, in a saved item of its own (`spartan.name`), and nowhere else. It is never sent anywhere: not to the server, not to the AI service, not in a usage count and not in a share link. Emptying the field deletes it.
 
 The **Share** card in Settings can make a link containing the student's settings, class names, rooms and teachers. That link
 is made and kept on the phone. Everything in it is kept after a `#` in the address, and a browser never sends the part after a
@@ -321,7 +324,7 @@ the account's synced history, if the student has sync on), so a student should t
 
 A share link brings the settings (grade level, lunch, Period 0, 24-hour time, navigation, theme, accent color and the reminder
 lead time), the class names, and the rooms and teachers. It does not bring the wallpaper, the saved calendar, the briefing, the
-usage record or the "What's new" record, and it never carries the two privacy switches: the new address keeps its own. The Class
+usage record or the "What's new" record, and it never carries the two privacy switches (the new address keeps its own) or the first name typed for the Home greeting. The Class
 reminders permission belongs to one address, so a student turns reminders on again at the new address (a link can bring the
 Class reminders switch over as on, and it then looks on with no permission behind it until the student turns it off and on
 again). Opening a link at an address that already has the student's own settings, class names, rooms or teachers replaces them

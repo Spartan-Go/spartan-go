@@ -28,7 +28,9 @@ src/lib/schedule/   pure logic, no UI: bell tables (data.js), the day-type
 src/lib/state/      shared $state: settings, live calendar (saved for offline),
                     clock, briefing, the Chrome on-device AI, the wallpaper
                     (wallpaper.svelte.js), the "What's new" card's saved
-                    version (whatsnew.svelte.js), the anonymous usage counts (stats.svelte.js)
+                    version (whatsnew.svelte.js), the anonymous usage counts (stats.svelte.js),
+                    yourName.js (cleans the first name for the Home greeting) and yourName.svelte.js (where it is
+                    saved, on the phone only, as `spartan.name`; read by Settings and Home and nothing else)
 src/lib/ai/         the Ask prompt, answer validator and cleaner, shared by the
                     server and the on-device model; model-label.js: the model named under an
                     Ask reply
@@ -69,7 +71,9 @@ src/lib/guards/     tests that read the code, the CSS and the docs and fail when
                     fixture), fonts.spec.js, layout.spec.js, sizes.spec.js, forms-ui.spec.js,
                     adminShell.spec.js (what keeps /admin private), cfConfig.spec.js (the Cloudflare
                     settings), netlifyConfig.spec.js (the Netlify build's settings) and
-                    deployingNetlify.spec.js (its runbook), serviceWorker.spec.js; and the three that guard the repo's public
+                    deployingNetlify.spec.js (its runbook), serviceWorker.spec.js, nameStaysOnPhone.spec.js (the first
+                    name typed for the Home greeting never leaves the phone) and homeGreeting.spec.js (the greeting
+                    itself); and the three that guard the repo's public
                     face: publicDocs.spec.js (links, the README's shape, the folder maps, the credits),
                     publicSafety.spec.js (no home paths, e-mail addresses or keys in any file) and
                     docs.js (the file lists they share)

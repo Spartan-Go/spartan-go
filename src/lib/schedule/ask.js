@@ -62,6 +62,16 @@ export function askChips(M) {
 }
 
 /**
+ * The body of the one request Ask makes (POST /api/ask): the question and the fact sheet, and nothing else. A function of
+ * its own so that a test can read exactly what leaves the phone (src/lib/guards/nameStaysOnPhone.spec.js does).
+ * @param {string} question
+ * @param {string} facts
+ */
+export function askBody(question, facts) {
+	return JSON.stringify({ question, facts });
+}
+
+/**
  * The grounded fact sheet. Everything is computed locally, so the model only
  * rephrases what we already know. The server caps it at 20k characters.
  * @param {Parts} p

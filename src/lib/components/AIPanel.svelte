@@ -5,7 +5,7 @@
 	import { brief, loadBrief } from '#lib/state/brief.svelte.js';
 	import { ui } from '#lib/state/ui.svelte.js';
 	import { nowParts } from '#lib/state/clock.svelte.js';
-	import { askLocal, askChips, askFacts } from '#lib/schedule/ask.js';
+	import { askLocal, askChips, askFacts, askBody } from '#lib/schedule/ask.js';
 	import { askOnDevice } from '#lib/state/ondevice.svelte.js';
 	import { countAsk } from '#lib/state/stats.svelte.js';
 	import { modelLabel } from '#lib/ai/model-label.js';
@@ -63,7 +63,7 @@
 				const r = await fetch('/api/ask', {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ question: q, facts })
+					body: askBody(q, facts)
 				});
 				const j = await r.json();
 				text = j.answer || null;

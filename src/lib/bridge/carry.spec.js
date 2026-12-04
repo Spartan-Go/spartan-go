@@ -546,6 +546,28 @@ describe('the code is built exactly like the app builds a share link', () => {
 		expect(encodeURIComponent(encodeCode({ ...payload, s: rest }))).toBe(appCode);
 	});
 
+	it('a first name typed for the Home greeting stays out of both: it has a saved item of its own, so neither a share link nor the bridge code ever reads it', async () => {
+		const named = { ...SAVED, 'spartan.name': 'Maya' };
+		const { buildShareLink } = await app(named);
+		const link = buildShareLink('https://x.example', '/');
+		const appCode = link.split('#import=')[1];
+		const payload = readPayload(plainStorage(named));
+		expect(Object.keys(/** @type {object} */ (payload.s))).not.toContain('name');
+		const code = movedHash(payload);
+		expect(code).toBe('#moved=' + appCode); // still character for character the share link's
+		for (const form of ['Maya', btoa('Maya')]) {
+			expect(code).not.toContain(form);
+			expect(decodeURIComponent(code)).not.toContain(form);
+			expect(JSON.stringify(payload)).not.toContain(form);
+		}
+	});
+
+	it('a phone whose only saved item is the name carries nothing at all', () => {
+		const payload = readPayload(plainStorage({ 'spartan.name': 'Maya' }));
+		expect(payload).toEqual({});
+		expect(movedHash(payload)).toBe('');
+	});
+
 	it('encodeCode is the app formula', () => {
 		const p = { s: { a: 'é' }, n: { b: '🎵' }, m: {} };
 		expect(encodeCode(p)).toBe(btoa(unescape(encodeURIComponent(JSON.stringify(p)))));
